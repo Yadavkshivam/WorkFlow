@@ -8,7 +8,13 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to a release this Playwright version doesn't support.
+    runs-on: ubuntu-24.04
+
+    env:
+      # The end-to-end steps need a Clerk instance and a database; they run once
+      # these repository secrets are set and are skipped before then.
+      HAS_E2E_SECRETS: ${{ secrets.CLERK_SECRET_KEY != '' && secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY != '' && secrets.DATABASE_URL != '' }}
 
     # Throwaway database for migrations and integration tests. CI never changes
     # the schema of the shared DATABASE_URL database.
@@ -67,9 +73,11 @@ jobs:
         TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
       
     - name: Install Playwright Browsers
+      if: ${{ env.HAS_E2E_SECRETS == 'true' }}
       run: npx playwright install --with-deps chromium
 
     - name: Start App Server
+      if: ${{ env.HAS_E2E_SECRETS == 'true' }}
       run: |
         npx next start --hostname 127.0.0.1 --port 3000 > next-server.log 2>&1 &
         echo $! > next-server.pid
@@ -91,6 +99,7 @@ jobs:
         TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
       
     - name: Run E2E Tests
+      if: ${{ env.HAS_E2E_SECRETS == 'true' }}
       run: npm run test:e2e
       env:
         PLAYWRIGHT_SKIP_WEBSERVER: "1"

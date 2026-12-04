@@ -103,7 +103,7 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 
 ## 10. CI
 
-`.github/workflows/ci.yml` runs type-check, lint, tests (against a throwaway Postgres service) and the build. It needs these repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
+`.github/workflows/ci.yml` runs type-check, lint, tests (against a throwaway Postgres service) and the build. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
 
 ## 11. Smoke test after deploy
 
