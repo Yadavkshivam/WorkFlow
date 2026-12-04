@@ -1,0 +1,519 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  OPERATOR
+  VIEWER
+}
+
+enum RunStatus {
+  running
+  success
+  failed
+  partial
+}
+
+enum RunScope {
+  full
+  partial
+  single
+}
+
+enum DocumentStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  REJECTED
+}
+
+enum InvoiceStatus {
+  UPLOADED
+  EXTRACTING
+  NEEDS_REVIEW
+  APPROVED
+  REJECTED
+  EXPORTED
+  FAILED
+}
+
+enum DuplicateReason {
+  SAME_NUMBER
+  SAME_AMOUNT_DATE
+}
+
+enum DuplicateResolution {
+  OPEN
+  NOT_DUPLICATE
+  CONFIRMED
+}
+
+enum PurchaseOrderStatus {
+  OPEN
+  CLOSED
+}
+
+enum ExportFormat {
+  SUMMARY
+  LINES
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum LeadLabel {
+  HOT
+  WARM
+  COLD
+}
+
+enum QualificationStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+enum LeadSourceKind {
+  FORM
+  WEBHOOK
+}
+
+enum DraftStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+enum ReminderStatus {
+  SCHEDULED
+  SENT
+  DONE
+  CANCELLED
+}
+
+// A business tenant. Either backed by a Clerk Organization (clerkOrgId) or a
+// user's personal workspace (personalOwnerId). Every business record carries
+// workspaceId.
+model Workspace {
+  id                   String    @id @default(uuid())
+  name                 String
+  slug                 String    @unique
+  clerkOrgId           String?   @unique
+  personalOwnerId      String?   @unique // Clerk user ID for personal workspaces
+  plan                 String    @default("free")
+  timezone             String    @default("UTC")
+  // Billing (Stripe). planStatus mirrors the subscription status.
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  planStatus           String?
+  planRenewsAt         DateTime?
+  // Lead qualification and follow-up drafting context, written by the workspace.
+  icpText              String?
+  toneText             String?
+  deletedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  members   Member[]
+  auditLogs AuditLog[]
+  usage     Usage[]
+  workflows Workflow[]
+  runs      WorkflowRun[]
+
+  documents          Document[]
+  invoices           Invoice[]
+  invoiceLines       InvoiceLine[]
+  duplicateFlags     DuplicateFlag[]
+  purchaseOrders     PurchaseOrder[]
+  purchaseOrderLines PurchaseOrderLine[]
+  invoiceExports     InvoiceExport[]
+  leadSources        LeadSource[]
+  leads              Lead[]
+  leadEvents         LeadEvent[]
+  followUpDrafts     FollowUpDraft[]
+  reminders          Reminder[]
+}
+
+model Member {
+  id          String        @id @default(uuid())
+  workspaceId String
+  clerkUserId String
+  role        WorkspaceRole @default(OPERATOR)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, clerkUserId])
+  @@index([clerkUserId])
+}
+
+// Append-only record of sensitive actions. No update or delete path in code.
+model AuditLog {
+  id          String   @id @default(uuid())
+  workspaceId String
+  actorId     String // Clerk user ID, or "system"
+  action      String
+  targetType  String
+  targetId    String?
+  meta        Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+model Usage {
+  id          String @id @default(uuid())
+  workspaceId String
+  period      String // YYYY-MM
+  invoices    Int    @default(0)
+  leads       Int    @default(0)
+  aiCalls     Int    @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, period])
+}
+
+model Workflow {
+  id          String   @id @default(uuid())
+  workspaceId String
+  userId      String // Clerk user ID of the creator
+  name        String   @default("Untitled Workflow")
+  nodes       Json     @default("[]")
+  edges       Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs      WorkflowRun[]
+
+  @@index([userId])
+  @@index([workspaceId, updatedAt])
+}
+
+model WorkflowRun {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workflowId  String
+  userId      String // Clerk user ID that started the run
+  status      RunStatus
+  scope       RunScope
+  duration    Int? // Execution time in ms
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  nodeDetails Json      @default("[]") // Detailed status per node
+  outputs     Json? // Full per-node outputs; the workflow definition is never mutated by a run
+  definition  Json? // Snapshot of { nodes, edges } the run executed
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflow  Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([workflowId])
+  @@index([workspaceId, startedAt])
+}
+
+// An uploaded file in private object storage. The bytes are validated (type
+// sniffed from content, size, page count, hash) before an Invoice is created.
+model Document {
+  id           String         @id @default(uuid())
+  workspaceId  String
+  uploadedById String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String?
+  pages        Int?
+  storageKey   String         @unique
+  status       DocumentStatus @default(PENDING_UPLOAD)
+  rejectReason String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice   Invoice?
+
+  // The same file cannot be uploaded twice into one workspace.
+  @@unique([workspaceId, sha256])
+  @@index([workspaceId, createdAt])
+}
+
+model Invoice {
+  id               String        @id @default(uuid())
+  workspaceId      String
+  documentId       String        @unique
+  createdById      String
+  status           InvoiceStatus @default(UPLOADED)
+  vendorName       String?
+  vendorKey        String? // normalized vendor name for matching
+  invoiceNumber    String?
+  invoiceNumberKey String? // normalized invoice number for duplicate checks
+  poNumber         String?
+  invoiceDate      DateTime?     @db.Date
+  dueDate          DateTime?     @db.Date
+  currency         String?
+  subtotal         Decimal?      @db.Decimal(14, 2)
+  taxTotal         Decimal?      @db.Decimal(14, 2)
+  total            Decimal?      @db.Decimal(14, 2)
+  confidence       Json? // { fieldName: 0..1 } from extraction
+  exceptions       Json          @default("[]") // computed by checks, see src/modules/invoices/checks.ts
+  extractionModel  String?
+  extractionError  String?
+  extractedAt      DateTime?
+  purchaseOrderId  String?
+  // Approval (Day 4). An override means an Admin approved despite open errors.
+  approvedById     String?
+  approvedAt       DateTime?
+  approvalOverride Boolean       @default(false)
+  approvalNote     String?
+  rejectedById     String?
+  rejectedAt       DateTime?
+  rejectionReason  String?
+  exportedAt       DateTime?
+  lastExportId     String?
+  version          Int           @default(1)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  workspace        Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  document         Document        @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  purchaseOrder    PurchaseOrder?  @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  lines            InvoiceLine[]
+  duplicateFlags   DuplicateFlag[] @relation("FlaggedInvoice")
+  duplicateOfFlags DuplicateFlag[] @relation("CandidateInvoice")
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, vendorKey])
+}
+
+model InvoiceLine {
+  id          String   @id @default(uuid())
+  workspaceId String
+  invoiceId   String
+  position    Int
+  description String
+  quantity    Decimal? @db.Decimal(14, 4)
+  unitPrice   Decimal? @db.Decimal(14, 4)
+  taxRate     Decimal? @db.Decimal(7, 4)
+  amount      Decimal? @db.Decimal(14, 2)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice   Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, position])
+}
+
+// "invoiceId may duplicate candidateId". Kept with its resolution so a
+// reviewer's "not a duplicate" decision survives re-checks.
+model DuplicateFlag {
+  id           String              @id @default(uuid())
+  workspaceId  String
+  invoiceId    String
+  candidateId  String
+  reason       DuplicateReason
+  resolution   DuplicateResolution @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime            @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice   Invoice   @relation("FlaggedInvoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  candidate Invoice   @relation("CandidateInvoice", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, candidateId, reason])
+  @@index([workspaceId])
+}
+
+model PurchaseOrder {
+  id          String              @id @default(uuid())
+  workspaceId String
+  createdById String
+  poNumber    String
+  poNumberKey String
+  vendorName  String
+  vendorKey   String
+  currency    String
+  total       Decimal             @db.Decimal(14, 2)
+  orderDate   DateTime?           @db.Date
+  status      PurchaseOrderStatus @default(OPEN)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lines     PurchaseOrderLine[]
+  invoices  Invoice[]
+
+  @@unique([workspaceId, poNumberKey])
+  @@index([workspaceId, vendorKey])
+}
+
+model PurchaseOrderLine {
+  id              String  @id @default(uuid())
+  workspaceId     String
+  purchaseOrderId String
+  position        Int
+  description     String
+  quantity        Decimal @db.Decimal(14, 4)
+  unitPrice       Decimal @db.Decimal(14, 4)
+  amount          Decimal @db.Decimal(14, 2)
+
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId, position])
+}
+
+// A generated CSV of approved invoices. The file lives in private storage.
+model InvoiceExport {
+  id             String       @id @default(uuid())
+  workspaceId    String
+  createdById    String
+  format         ExportFormat
+  invoiceIds     String[]
+  invoiceCount   Int
+  storageKey     String       @unique
+  idempotencyKey String
+  createdAt      DateTime     @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, createdAt])
+}
+
+// Where leads come from: a hosted form (public link) or a signed webhook.
+model LeadSource {
+  id               String         @id @default(uuid())
+  workspaceId      String
+  kind             LeadSourceKind
+  name             String
+  publicId         String         @unique // used in public URLs; not the database id
+  secretCiphertext String? // webhook signing secret, encrypted at rest
+  isActive         Boolean        @default(true)
+  createdById      String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  leads     Lead[]
+
+  @@index([workspaceId])
+}
+
+model Lead {
+  id                  String              @id @default(uuid())
+  workspaceId         String
+  sourceId            String?
+  source              String // manual | form | webhook
+  externalId          String? // the sender's id, for idempotent webhook retries
+  name                String
+  email               String?
+  emailKey            String? // lower-cased email for de-duplication
+  company             String?
+  phone               String?
+  message             String? // what the lead wrote; untrusted input
+  stage               LeadStage           @default(NEW)
+  ownerId             String?
+  score               Int?
+  label               LeadLabel?
+  qualificationReason String?
+  qualificationStatus QualificationStatus @default(PENDING)
+  qualificationError  String?
+  lastContactAt       DateTime?
+  nextFollowUpAt      DateTime?
+  createdById         String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  workspace  Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  leadSource LeadSource?     @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  events     LeadEvent[]
+  drafts     FollowUpDraft[]
+  reminders  Reminder[]
+
+  @@unique([workspaceId, emailKey])
+  @@unique([workspaceId, sourceId, externalId])
+  @@index([workspaceId, stage])
+  @@index([workspaceId, createdAt])
+}
+
+// Timeline: created, stage changes, notes, drafts, reminders.
+model LeadEvent {
+  id          String   @id @default(uuid())
+  workspaceId String
+  leadId      String
+  type        String
+  actorId     String?
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+}
+
+model FollowUpDraft {
+  id           String      @id @default(uuid())
+  workspaceId  String
+  leadId       String
+  subject      String
+  body         String
+  status       DraftStatus @default(DRAFT)
+  model        String?
+  createdById  String
+  approvedById String?
+  approvedAt   DateTime?
+  rejectedById String?
+  rejectedAt   DateTime?
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([leadId, createdAt])
+}
+
+model Reminder {
+  id          String         @id @default(uuid())
+  workspaceId String
+  leadId      String
+  ownerId     String
+  dueAt       DateTime
+  note        String?
+  status      ReminderStatus @default(SCHEDULED)
+  sentAt      DateTime?
+  createdById String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([status, dueAt])
+  @@index([workspaceId, ownerId, status])
+}

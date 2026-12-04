@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "@playwright/test"
+    ],
+    "moduleResolution": "node",
+    "module": "commonjs"
+  },
+  "include": [
+    "./**/*.ts"
+  ],
+  "exclude": []
+}

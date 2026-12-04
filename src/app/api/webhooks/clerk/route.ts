@@ -1,0 +1,103 @@
+import { NextResponse } from 'next/server';
+import { verifyWebhook } from '@clerk/nextjs/webhooks';
+import { db } from '@/lib/db';
+import { recordAudit } from '@/lib/audit';
+import { orgWorkspaceSlug, roleFromClerkOrgRole } from '@/lib/auth/roles';
+
+export const runtime = 'nodejs';
+
+const ACTOR = 'system:clerk';
+
+async function upsertOrgWorkspace(org: { id: string; name: string; slug?: string | null }) {
+  return db.workspace.upsert({
+    where: { clerkOrgId: org.id },
+    update: { name: org.name },
+    create: { clerkOrgId: org.id, name: org.name, slug: orgWorkspaceSlug(org.id, org.slug) },
+  });
+}
+
+// Keeps Workspace/Member rows in step with Clerk Organizations. Requests are
+// verified with CLERK_WEBHOOK_SIGNING_SECRET; /api/webhooks is public in proxy.ts.
+export async function POST(req: Request) {
+  let evt;
+  try {
+    evt = await verifyWebhook(req as any);
+  } catch {
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+  }
+
+  try {
+    switch (evt.type) {
+      case 'organization.created':
+      case 'organization.updated': {
+        await upsertOrgWorkspace(evt.data);
+        break;
+      }
+
+      case 'organization.deleted': {
+        if (!evt.data.id) break;
+        // Soft delete: data stays until the retention job (not built yet) removes it.
+        const workspace = await db.workspace.findUnique({ where: { clerkOrgId: evt.data.id } });
+        if (!workspace || workspace.deletedAt) break;
+        await db.$transaction(async (tx) => {
+          await tx.workspace.update({ where: { id: workspace.id }, data: { deletedAt: new Date() } });
+          await recordAudit(
+            { workspaceId: workspace.id, actorId: ACTOR, action: 'workspace.deleted', targetType: 'workspace', targetId: workspace.id },
+            tx
+          );
+        });
+        break;
+      }
+
+      case 'organizationMembership.created':
+      case 'organizationMembership.updated': {
+        const userId = evt.data.public_user_data?.user_id;
+        if (!userId) break;
+        const workspace = await upsertOrgWorkspace(evt.data.organization);
+        const role = roleFromClerkOrgRole(evt.data.role);
+        await db.$transaction(async (tx) => {
+          await tx.member.upsert({
+            where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },
+            update: { role },
+            create: { workspaceId: workspace.id, clerkUserId: userId, role },
+          });
+          await recordAudit(
+            {
+              workspaceId: workspace.id,
+              actorId: ACTOR,
+              action: evt.type === 'organizationMembership.created' ? 'member.added' : 'member.role_changed',
+              targetType: 'member',
+              targetId: userId,
+              meta: { role },
+            },
+            tx
+          );
+        });
+        break;
+      }
+
+      case 'organizationMembership.deleted': {
+        const userId = evt.data.public_user_data?.user_id;
+        const workspace = await db.workspace.findUnique({ where: { clerkOrgId: evt.data.organization.id } });
+        if (!userId || !workspace) break;
+        await db.$transaction(async (tx) => {
+          await tx.member.deleteMany({ where: { workspaceId: workspace.id, clerkUserId: userId } });
+          await recordAudit(
+            { workspaceId: workspace.id, actorId: ACTOR, action: 'member.removed', targetType: 'member', targetId: userId },
+            tx
+          );
+        });
+        break;
+      }
+
+      default:
+        break;
+    }
+  } catch (error) {
+    console.error('Clerk webhook handling failed', { type: evt.type, error });
+    // 500 makes Clerk (Svix) retry the delivery.
+    return NextResponse.json({ error: 'Webhook handling failed' }, { status: 500 });
+  }
+
+  return NextResponse.json({ received: true });
+}

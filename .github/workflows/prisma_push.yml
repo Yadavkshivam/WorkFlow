@@ -1,0 +1,25 @@
+name: Prisma Migrate Deploy (manual)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  db-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install
+        run: npm ci
+      - name: Generate Prisma Client
+        run: npx prisma generate
+      # First run against a database created with `db push`: baseline it once with
+      #   npx prisma migrate resolve --applied 0_init
+      # (see docs/DAY1_WORKSPACES.md), otherwise this step fails without changes.
+      - name: Apply Prisma migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx prisma migrate deploy

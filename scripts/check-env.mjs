@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Checks that production configuration is complete before a deploy.
+//   npm run check:env              -> reads the shell env plus .env.production*.local / .env
+//   vercel env pull .env.production.local && npm run check:env
+// Exits 1 if anything required is missing or invalid. Never prints secret values.
+import nextEnv from '@next/env';
+
+nextEnv.loadEnvConfig(process.cwd(), false, { info: () => {}, error: console.error });
+const env = process.env;
+
+const problems = [];
+const warnings = [];
+const has = (key) => Boolean(env[key] && env[key].trim());
+const need = (key, why) => {
+  if (!has(key)) problems.push(`${key} is missing — ${why}`);
+};
+const want = (key, why) => {
+  if (!has(key)) warnings.push(`${key} is not set — ${why}`);
+};
+
+// Core
+need('DATABASE_URL', 'Neon Postgres connection string');
+if (has('DATABASE_URL') && /localhost|127\.0\.0\.1/.test(env.DATABASE_URL)) problems.push('DATABASE_URL points to localhost; production refuses it');
+need('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'Clerk production instance');
+need('CLERK_SECRET_KEY', 'Clerk production instance');
+if (has('CLERK_SECRET_KEY') && env.CLERK_SECRET_KEY.startsWith('sk_test_')) warnings.push('CLERK_SECRET_KEY is a development key (sk_test_); use the production instance for launch');
+need('APP_URL', 'public https URL used in links, emails and Stripe redirects');
+if (has('APP_URL') && !env.APP_URL.startsWith('https://')) problems.push('APP_URL must start with https://');
+
+// Security
+need('APP_ENCRYPTION_KEY', 'encrypts webhook secrets (openssl rand -base64 32)');
+if (has('APP_ENCRYPTION_KEY') && Buffer.from(env.APP_ENCRYPTION_KEY, 'base64').length !== 32) problems.push('APP_ENCRYPTION_KEY must be 32 bytes, base64-encoded');
+need('CRON_SECRET', 'protects /api/cron/reminders');
+want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled');
+
+// AI
+need('ANTHROPIC_API_KEY', 'invoice extraction, lead scoring and drafts');
+for (const key of ['AI_PROVIDER', 'INVOICE_AI_PROVIDER', 'LEAD_AI_PROVIDER']) {
+  if (env[key] === 'mock') problems.push(`${key}=mock is for development only; remove it`);
+}
+
+// Storage
+for (const key of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET']) need(key, 'private invoice file storage');
+
+// Background jobs: without Trigger.dev they run after the response inside the
+// web function (no automatic retries, bounded by the function's max duration).
+want('TRIGGER_PROJECT_REF', 'durable background jobs with retries (Trigger.dev); jobs otherwise run in the web function');
+if (has('TRIGGER_PROJECT_REF')) need('TRIGGER_SECRET_KEY', 'Trigger.dev secret key for the project');
+
+// Billing
+const billing = ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_STARTER', 'STRIPE_PRICE_GROWTH'];
+if (billing.some(has)) for (const key of billing) need(key, 'all four Stripe settings are needed together');
+else warnings.push('Stripe is not configured — only the Free plan can be used');
+if (has('STRIPE_SECRET_KEY') && env.STRIPE_SECRET_KEY.startsWith('sk_test_')) warnings.push('STRIPE_SECRET_KEY is a test-mode key');
+
+// Optional services
+want('RESEND_API_KEY', 'reminder emails (reminders still show in the app)');
+if (has('RESEND_API_KEY')) need('EMAIL_FROM', 'sender address for reminder emails');
+want('UPSTASH_REDIS_REST_URL', 'rate limits shared across server instances');
+if (has('UPSTASH_REDIS_REST_URL')) need('UPSTASH_REDIS_REST_TOKEN', 'Upstash token');
+
+// Public details shown on legal pages
+want('NEXT_PUBLIC_LEGAL_ENTITY', 'company name on legal pages and footer');
+want('NEXT_PUBLIC_LEGAL_ADDRESS', 'registered address on legal pages');
+want('NEXT_PUBLIC_CONTACT_EMAIL', 'support address on legal pages');
+want('NEXT_PUBLIC_LEGAL_JURISDICTION', 'governing law in the terms');
+if (env.NEXT_PUBLIC_LEGAL_REVIEWED !== 'true') warnings.push('NEXT_PUBLIC_LEGAL_REVIEWED is not "true" — legal pages show the "template" banner until reviewed');
+
+for (const line of warnings) console.log(`  warn  ${line}`);
+for (const line of problems) console.log(`  FAIL  ${line}`);
+console.log(problems.length ? `\n${problems.length} required setting(s) need attention.` : '\nAll required production settings are present.');
+process.exit(problems.length ? 1 : 0);

@@ -1,0 +1,23 @@
+name: Lead reminders
+
+# Calls the reminder runner every 10 minutes. Works on any hosting plan.
+# Set the repository variable APP_URL (e.g. https://app.example.com) and the
+# secret CRON_SECRET (same value as in the app's environment).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    if: ${{ vars.APP_URL != '' }}
+    steps:
+      - name: Fire due reminders
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 60 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${APP_URL}/api/cron/reminders"

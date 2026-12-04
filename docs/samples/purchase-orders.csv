@@ -1,0 +1,5 @@
+po_number,vendor,currency,order_date,description,quantity,unit_price
+PO-100,Mock Supplies Pvt Ltd,INR,2026-10-01,Sample item (mock extraction),1,100
+PO-101,Acme Pvt Ltd,INR,2026-10-05,Widgets,10,100
+PO-101,Acme Pvt Ltd,INR,2026-10-05,Steel bolts M8,50,2.50
+PO-102,Globex,USD,,Paper,abc,4

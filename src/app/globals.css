@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --font-geist-sans: Arial, Helvetica, sans-serif;
+  --font-geist-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+@keyframes executionGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(129, 140, 248, 0.42),
+      0 0 0 10px rgba(129, 140, 248, 0.1),
+      0 0 34px rgba(129, 140, 248, 0.22),
+      0 16px 42px rgba(129, 140, 248, 0.16);
+    transform: translateZ(0) scale(1);
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(129, 140, 248, 0.62),
+      0 0 0 18px rgba(129, 140, 248, 0.18),
+      0 0 58px rgba(129, 140, 248, 0.38),
+      0 22px 56px rgba(129, 140, 248, 0.26);
+    transform: translateZ(0) scale(1.016);
+  }
+}
+
+.execution-glow {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  animation: executionGlow 1.55s ease-in-out infinite;
+  will-change: box-shadow, transform;
+}
+
+.execution-glow::before,
+.execution-glow::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 1.15rem;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.execution-glow::before {
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  opacity: 0.85;
+  animation: executionGlow 1.55s ease-in-out infinite;
+}
+
+.execution-glow::after {
+  inset: -16px;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(167, 139, 250, 0.28), transparent 58%),
+    radial-gradient(circle at 50% 50%, rgba(96, 165, 250, 0.22), transparent 72%);
+  filter: blur(16px);
+  opacity: 0.78;
+  animation: executionAura 1.55s ease-in-out infinite;
+}
+
+@keyframes executionAura {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scale(0.98);
+  }
+
+  50% {
+    opacity: 0.96;
+    transform: scale(1.05);
+  }
+}

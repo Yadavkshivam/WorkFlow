@@ -1,0 +1,123 @@
+# Deploying NextFlow
+
+Target setup: **Vercel** (web app) + **Neon** (Postgres) + **Clerk** (sign-in) + **Cloudflare R2** (files) + **Anthropic** (AI), with **Trigger.dev** (background jobs with retries), **Stripe**, **Resend** and **Upstash** recommended. Budget about 2–3 hours the first time.
+
+Run `npm run check:env` at any point. It lists what's still missing, without printing secret values.
+
+## 1. Database (Neon)
+
+1. Create a project and copy the **pooled** connection string as `DATABASE_URL`.
+2. **If your Neon database already has data from the old `db push` setup**, back it up first (Neon → Branches → create a branch). Then baseline it once:
+
+   ```bash
+   DATABASE_URL="<neon url>" npx prisma migrate resolve --applied 0_init
+   ```
+
+3. Apply all migrations (safe to repeat):
+
+   ```bash
+   DATABASE_URL="<neon url>" npm run db:migrate
+   ```
+
+   Every migration after `0_init` is additive or converts data in place; none deletes rows.
+
+## 2. Sign-in (Clerk)
+
+1. Create a **production instance** for your domain and copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. `sk_test_` keys are development keys.
+2. Team workspaces (optional):
+   - Turn on Organizations. Optionally add the roles `org:viewer` and `org:owner`.
+   - Set `NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED=true`.
+   - Add a webhook to `https://<domain>/api/webhooks/clerk` for `organization.*` and `organizationMembership.*` events.
+   - Set its signing secret as `CLERK_WEBHOOK_SIGNING_SECRET`.
+
+## 3. File storage (Cloudflare R2)
+
+1. Create a **private** bucket (no public access) and an API token with Object Read & Write on it. Set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
+2. Add a CORS rule so browsers can upload directly:
+
+   ```json
+   [{ "AllowedOrigins": ["https://<domain>"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
+   ```
+
+## 4. AI (Anthropic)
+
+Set `ANTHROPIC_API_KEY`. Make sure `AI_PROVIDER`, `INVOICE_AI_PROVIDER` and `LEAD_AI_PROVIDER` are **not** `mock`. The default model is `claude-opus-5-5`; override it with `INVOICE_AI_MODEL` / `LEAD_AI_MODEL`. Server-side refusal fallback is turned on in the request.
+
+## 5. Background jobs (Trigger.dev, recommended)
+
+Without Trigger.dev, invoice extraction, lead scoring and workflow runs happen right after the response, inside the same Vercel function (Next.js `after()`). That works, but a job that fails isn't retried and must finish within the function's maximum duration. With Trigger.dev, each job retries up to 3 times.
+
+1. Create a project; set `TRIGGER_PROJECT_REF` and the production `TRIGGER_SECRET_KEY`.
+2. Give the Trigger.dev project the same `DATABASE_URL`, `ANTHROPIC_API_KEY`, `R2_*` and `GROQ_API_KEY` values (Trigger.dev → Environment variables).
+3. Deploy the tasks (`execute-workflow`, `groq`, `crop-image`, `extract-invoice`, `qualify-lead`):
+
+   ```bash
+   npx trigger.dev@3.3.12 deploy
+   ```
+
+Redeploy the tasks whenever `src/trigger/` or the modules they call change.
+
+`trigger.config.ts` builds tasks with the `react-server` condition so the app's `server-only` modules load. A real `trigger.dev deploy` hasn't been run for this version. If the deploy reports a Prisma client or engine problem, add Trigger.dev's Prisma build extension (`@trigger.dev/build`, `prismaExtension`) as their docs describe. Until then, leave `TRIGGER_PROJECT_REF` unset and jobs run in the web function.
+
+## 6. Billing (Stripe, optional)
+
+1. Create two products with **monthly recurring** prices: Starter $29 and Growth $79. Set the price ids as `STRIPE_PRICE_STARTER` and `STRIPE_PRICE_GROWTH`.
+2. Set `STRIPE_SECRET_KEY` (live key for launch).
+3. Add a webhook endpoint `https://<domain>/api/webhooks/stripe` with events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
+4. Turn on the customer portal (Billing → Customer portal) and allow plan switching between the two prices and cancellation.
+
+Without Stripe, everyone stays on the Free plan and the upgrade buttons explain that billing isn't configured.
+
+## 7. Secrets and optional services
+
+- Security:
+  - `APP_ENCRYPTION_KEY`: generate with `openssl rand -base64 32`, set once and never change it. Changing it makes existing webhook secrets unreadable; rotate those instead.
+  - `CRON_SECRET`: a long random string.
+- `APP_URL=https://<domain>`
+- Email (optional): `RESEND_API_KEY` and a verified `EMAIL_FROM` address.
+- Rate limits across instances (recommended): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+- Legal pages: `NEXT_PUBLIC_LEGAL_ENTITY`, `NEXT_PUBLIC_LEGAL_ADDRESS`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`. After a lawyer reviews `/privacy`, `/terms` and `/dpa`, set `NEXT_PUBLIC_LEGAL_REVIEWED=true` to remove the template banner.
+
+## 8. Web app (Vercel)
+
+1. Import the GitHub repository. The framework is detected from `vercel.json`. Build command `npm run build`, install command `npm ci --legacy-peer-deps`.
+2. Add every variable above under Project → Settings → Environment Variables (Production).
+3. Check them:
+
+   ```bash
+   vercel env pull .env.production.local && npm run check:env
+   ```
+
+4. Deploy, then add your domain and update `APP_URL`, Clerk, Stripe, R2 CORS and webhooks to use it.
+
+## 9. Reminder runner
+
+`/api/cron/reminders` must be called every few minutes. Pick one option:
+
+- **GitHub Actions (any Vercel plan):** `.github/workflows/reminders.yml` runs every 10 minutes. Set the repository variable `APP_URL` and the secret `CRON_SECRET`.
+- **Vercel Cron (Pro plan):** add this to `vercel.json`. Vercel sends the `CRON_SECRET` automatically.
+
+  ```json
+  "crons": [{ "path": "/api/cron/reminders", "schedule": "*/5 * * * *" }]
+  ```
+
+## 10. CI
+
+`.github/workflows/ci.yml` runs type-check, lint, tests (against a throwaway Postgres service) and the build. It needs these repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
+
+## 11. Smoke test after deploy
+
+1. `https://<domain>/api/health?deep=1` → `{"ok":true,"database":"ok"}`.
+2. Open `/`, `/pricing`, `/docs`, `/privacy` while signed out.
+3. Sign up with a new account. You land in a personal workspace.
+4. Upload a real invoice. It reaches *Needs review* with sensible fields. Approve it and export the CSV.
+5. Create a hosted form source, submit it from a private window, and check the lead is scored. Draft and approve a follow-up.
+6. Schedule a reminder 10 minutes out. After the runner fires, it shows as sent (and is emailed if Resend is set up).
+7. Stripe test or live: upgrade to Starter. Settings shows Starter within seconds. Open Manage billing.
+8. Restore drill: create a Neon branch from a point in time and connect to it once. That proves backups work.
+
+## Rollback
+
+- **App:** Vercel → Deployments → promote the previous deployment.
+- **Database:** migrations are forward-only. If you have to undo, create a Neon branch from before the release and point `DATABASE_URL` at it.
+- **Trigger.dev:** redeploy the previous tasks version from its dashboard.

@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    # Throwaway database for migrations and integration tests. CI never changes
+    # the schema of the shared DATABASE_URL database.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: nextflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+      
+    - name: Run Prisma Generate
+      run: npx prisma generate
+    
+    - name: Apply Database Migrations (CI database)
+      run: npx prisma migrate deploy
+      env:
+        DATABASE_URL: postgresql://postgres:ci@localhost:5432/nextflow_ci?sslmode=disable
+      
+    - name: Type Check
+      run: npx tsc --noEmit
+      
+    - name: Run Linter
+      run: npm run lint
+      
+    - name: Run Unit and Integration Tests
+      # In band: the integration suites share one database and truncate it.
+      run: npm run test -- --passWithNoTests --runInBand
+      env:
+        TEST_DATABASE_URL: postgresql://postgres:ci@localhost:5432/nextflow_ci?sslmode=disable
+
+    - name: Build App
+      run: npm run build
+      env:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+        CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
+      
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps chromium
+
+    - name: Start App Server
+      run: |
+        npx next start --hostname 127.0.0.1 --port 3000 > next-server.log 2>&1 &
+        echo $! > next-server.pid
+        for i in {1..90}; do
+          if curl --silent --fail http://127.0.0.1:3000/api/health > /dev/null; then
+            echo "Server is healthy"
+            exit 0
+          fi
+          echo "Waiting for server... ($i/90)"
+          sleep 2
+        done
+        echo "Server health check failed. Logs:"
+        cat next-server.log
+        exit 1
+      env:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+        CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
+      
+    - name: Run E2E Tests
+      run: npm run test:e2e
+      env:
+        PLAYWRIGHT_SKIP_WEBSERVER: "1"
+        PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+        CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
+
+    - name: Stop App Server
+      if: always()
+      run: |
+        if [ -f next-server.pid ]; then
+          kill "$(cat next-server.pid)" || true
+        fi
