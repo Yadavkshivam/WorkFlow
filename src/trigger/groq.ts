@@ -2,10 +2,11 @@ import { task } from "@trigger.dev/sdk/v3";
 import Groq from "groq-sdk";
 
 const GROQ_MODELS = [
-  "llama3-70b-8192",
-  "llama3-8b-8192",
-  "mixtral-8x7b-32768",
-];
+  process.env.GROQ_TEXT_MODEL,
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+].filter((m): m is string => !!m);
 
 async function executeGroqWithFallback(
   prompt: string,
