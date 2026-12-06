@@ -36,7 +36,9 @@ function normalizeNodeData(node: Node) {
 
     return {
       ...data,
+      // Keep field settings (label, required, options, ...) used by published apps.
       fields: rawFields.map((field: any) => ({
+        ...field,
         id: field.id ?? field.name,
         name: field.name ?? field.id,
         type: normalizeFieldType(field.type),

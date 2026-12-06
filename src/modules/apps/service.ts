@@ -1,0 +1,367 @@
+import 'server-only';
+import { Prisma } from '@prisma/client';
+import type { Edge, Node } from '@xyflow/react';
+import { z } from 'zod';
+import { db } from '@/lib/db';
+import { recordAudit } from '@/lib/audit';
+import { NotFoundError } from '@/lib/errors';
+import type { WorkspaceContext } from '@/lib/auth/workspace';
+import { dispatchWorkflowRun } from '@/lib/execution/runner';
+import { canonicalNodeType } from '@/lib/execution/engine';
+import { APP_ICONS, APP_LAYOUT_VALUES, slugify, STEP_NAMES } from './constants';
+import { breakingInputChanges, inputsForHistory, validateInputs, type PublishedField } from './fields';
+import { checkWorkflowForPublish, injectInputs, parseInputSchema, resultFromRun } from './graph';
+
+export const publishSettingsSchema = z.object({
+  name: z.string().trim().min(1, 'Give the app a name.').max(60, 'Keep the name under 60 characters.'),
+  description: z.string().trim().max(280, 'Keep the description under 280 characters.').optional().default(''),
+  icon: z.enum(APP_ICONS).default('sparkles'),
+  layout: z.enum(APP_LAYOUT_VALUES).default('form_result'),
+  acknowledgeBreaking: z.boolean().optional().default(false),
+});
+
+export type PublishSettings = z.input<typeof publishSettingsSchema>;
+
+export type PublishOutcome =
+  | { ok: true; slug: string; version: number }
+  | { ok: false; errors: string[] }
+  | { ok: false; breaking: string[] };
+
+export async function getPublishState(workspaceId: string, workflowId: string) {
+  const workflow = await db.workflow.findFirst({
+    where: { id: workflowId, workspaceId },
+    select: {
+      id: true,
+      name: true,
+      app: {
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          description: true,
+          icon: true,
+          layout: true,
+          isActive: true,
+          currentVersion: { select: { version: true, createdAt: true } },
+        },
+      },
+    },
+  });
+  if (!workflow) throw new NotFoundError('Workflow not found.');
+  return { workflowName: workflow.name, app: workflow.app };
+}
+
+async function uniqueSlug(tx: Prisma.TransactionClient, workspaceId: string, name: string) {
+  const base = slugify(name) || 'app';
+  const taken = new Set(
+    (
+      await tx.workflowApp.findMany({
+        where: { workspaceId, slug: { startsWith: base } },
+        select: { slug: true },
+      })
+    ).map((app) => app.slug)
+  );
+  if (!taken.has(base)) return base;
+  for (let n = 2; n < 1000; n += 1) {
+    if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+  }
+  return `${base}-${crypto.randomUUID().slice(0, 6)}`;
+}
+
+// Freezes the saved workflow as a new version and shows it in the sidebar.
+export async function publishApp(ctx: WorkspaceContext, workflowId: string, input: PublishSettings): Promise<PublishOutcome> {
+  const parsed = publishSettingsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errors: parsed.error.issues.map((issue) => issue.message) };
+  const settings = parsed.data;
+
+  const workflow = await db.workflow.findFirst({
+    where: { id: workflowId, workspaceId: ctx.workspace.id },
+    select: { id: true, nodes: true, edges: true },
+  });
+  if (!workflow) throw new NotFoundError('Workflow not found.');
+
+  const check = checkWorkflowForPublish(workflow.nodes, workflow.edges);
+  if (check.errors.length > 0) return { ok: false, errors: check.errors };
+
+  const existing = await db.workflowApp.findUnique({
+    where: { workflowId },
+    select: { id: true, currentVersion: { select: { inputSchema: true } } },
+  });
+  if (existing?.currentVersion && !settings.acknowledgeBreaking) {
+    const breaking = breakingInputChanges(parseInputSchema(existing.currentVersion.inputSchema), check.fields);
+    if (breaking.length > 0) return { ok: false, breaking };
+  }
+
+  const result = await db.$transaction(async (tx) => {
+    let app = existing
+      ? await tx.workflowApp.update({
+          where: { id: existing.id },
+          data: {
+            name: settings.name,
+            description: settings.description || null,
+            icon: settings.icon,
+            layout: settings.layout,
+            isActive: true,
+          },
+        })
+      : null;
+
+    if (!app) {
+      const order = await tx.workflowApp.count({ where: { workspaceId: ctx.workspace.id } });
+      app = await tx.workflowApp.create({
+        data: {
+          workspaceId: ctx.workspace.id,
+          workflowId,
+          slug: await uniqueSlug(tx, ctx.workspace.id, settings.name),
+          name: settings.name,
+          description: settings.description || null,
+          icon: settings.icon,
+          layout: settings.layout,
+          sidebarOrder: order,
+          createdById: ctx.userId,
+        },
+      });
+    }
+
+    const last = await tx.workflowAppVersion.findFirst({
+      where: { appId: app.id },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    });
+    const version = await tx.workflowAppVersion.create({
+      data: {
+        workspaceId: ctx.workspace.id,
+        appId: app.id,
+        version: (last?.version ?? 0) + 1,
+        nodes: check.nodes as unknown as Prisma.InputJsonValue,
+        edges: check.edges as unknown as Prisma.InputJsonValue,
+        inputSchema: check.fields as unknown as Prisma.InputJsonValue,
+        publishedById: ctx.userId,
+      },
+    });
+    await tx.workflowApp.update({ where: { id: app.id }, data: { currentVersionId: version.id } });
+
+    await recordAudit(
+      {
+        workspaceId: ctx.workspace.id,
+        actorId: ctx.userId,
+        action: 'app.published',
+        targetType: 'workflow_app',
+        targetId: app.id,
+        meta: { workflowId, version: version.version },
+      },
+      tx
+    );
+    return { slug: app.slug, version: version.version };
+  });
+
+  return { ok: true, ...result };
+}
+
+export async function unpublishApp(ctx: WorkspaceContext, workflowId: string) {
+  const app = await db.workflowApp.findFirst({
+    where: { workflowId, workspaceId: ctx.workspace.id },
+    select: { id: true },
+  });
+  if (!app) throw new NotFoundError('This workflow is not published.');
+
+  await db.$transaction(async (tx) => {
+    await tx.workflowApp.update({ where: { id: app.id }, data: { isActive: false } });
+    await recordAudit(
+      { workspaceId: ctx.workspace.id, actorId: ctx.userId, action: 'app.unpublished', targetType: 'workflow_app', targetId: app.id },
+      tx
+    );
+  });
+}
+
+export async function listSidebarApps(workspaceId: string) {
+  return db.workflowApp.findMany({
+    where: { workspaceId, isActive: true, currentVersionId: { not: null } },
+    orderBy: [{ sidebarOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true, slug: true, name: true, icon: true, description: true, workflowId: true },
+  });
+}
+
+export async function getAppBySlug(workspaceId: string, slug: string) {
+  const app = await db.workflowApp.findFirst({
+    where: { workspaceId, slug, isActive: true },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      description: true,
+      icon: true,
+      layout: true,
+      workflowId: true,
+      currentVersion: { select: { id: true, version: true, inputSchema: true, createdAt: true } },
+    },
+  });
+  if (!app?.currentVersion) return null;
+  return { ...app, version: app.currentVersion.version, fields: parseInputSchema(app.currentVersion.inputSchema) };
+}
+
+export type AppRunSummary = {
+  id: string;
+  status: string;
+  startedAt: string;
+  duration: number | null;
+  version: number | null;
+  source: string;
+};
+
+export async function listAppRuns(workspaceId: string, appId: string, take = 25): Promise<AppRunSummary[]> {
+  const runs = await db.workflowRun.findMany({
+    where: { workspaceId, appVersion: { appId }, source: { not: 'test' } },
+    orderBy: { startedAt: 'desc' },
+    take,
+    select: { id: true, status: true, startedAt: true, duration: true, source: true, appVersion: { select: { version: true } } },
+  });
+  return runs.map((run) => ({
+    source: run.source,
+    id: run.id,
+    status: run.status,
+    startedAt: run.startedAt.toISOString(),
+    duration: run.duration,
+    version: run.appVersion?.version ?? null,
+  }));
+}
+
+export type StartRunOutcome = { ok: true; runId: string } | { ok: false; fieldErrors: Record<string, string> };
+
+export type RunSource = 'app' | 'api' | 'schedule' | 'mcp' | 'test';
+
+// Validates the form against the current version and runs that frozen version.
+export async function startAppRun(ctx: WorkspaceContext, appId: string, submitted: unknown): Promise<StartRunOutcome> {
+  return startAppRunAs({ workspaceId: ctx.workspace.id, actorId: ctx.userId, appId, submitted, source: 'app' });
+}
+
+// Shared by every way an app can start: the form, the API/webhook, the
+// schedule, MCP and test cases. `require` limits it to apps that opted in.
+export async function startAppRunAs(input: {
+  workspaceId: string;
+  actorId: string;
+  appId: string;
+  submitted: unknown;
+  source: RunSource;
+  testCaseId?: string;
+  require?: 'apiEnabled' | 'mcpEnabled';
+}): Promise<StartRunOutcome> {
+  const app = await db.workflowApp.findFirst({
+    where: { id: input.appId, workspaceId: input.workspaceId, isActive: true, ...(input.require ? { [input.require]: true } : {}) },
+    select: {
+      id: true,
+      workflowId: true,
+      currentVersion: { select: { id: true, nodes: true, edges: true, inputSchema: true } },
+    },
+  });
+  if (!app?.currentVersion) throw new NotFoundError('This app is not published.');
+
+  const fields: PublishedField[] = parseInputSchema(app.currentVersion.inputSchema);
+  const validation = validateInputs(fields, input.submitted);
+  if (!validation.ok) return { ok: false, fieldErrors: validation.fieldErrors };
+
+  const nodes = injectInputs(app.currentVersion.nodes as unknown as Node[], validation.values);
+  const edges = app.currentVersion.edges as unknown as Edge[];
+
+  const run = await db.workflowRun.create({
+    data: {
+      workspaceId: input.workspaceId,
+      workflowId: app.workflowId,
+      userId: input.actorId,
+      source: input.source,
+      testCaseId: input.testCaseId ?? null,
+      scope: 'full',
+      status: 'running',
+      nodeDetails: [],
+      definition: { nodes, edges } as unknown as Prisma.InputJsonValue,
+      appVersionId: app.currentVersion.id,
+      inputs: inputsForHistory(fields, validation.values) as Prisma.InputJsonValue,
+    },
+    select: { id: true },
+  });
+
+  try {
+    await dispatchWorkflowRun({
+      runId: run.id,
+      workspaceId: input.workspaceId,
+      workflowId: app.workflowId,
+      nodes,
+      edges,
+      scope: 'full',
+      targetNodeIds: [],
+      immediate: input.source === 'mcp',
+    });
+  } catch (error) {
+    await db.workflowRun.updateMany({
+      where: { id: run.id, workspaceId: input.workspaceId },
+      data: {
+        status: 'failed',
+        completedAt: new Date(),
+        nodeDetails: [{ id: 'workflow', name: 'Workflow', status: 'failed', error: 'The run could not be started.' }],
+      },
+    });
+    throw error;
+  }
+
+  return { ok: true, runId: run.id };
+}
+
+export type AppRunDetail = {
+  id: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  duration: number | null;
+  version: number | null;
+  inputs: Record<string, unknown>;
+  result: unknown;
+  error: string | null;
+  source: string;
+  reviews: { id: string; title: string; instructions: string | null; value: unknown }[];
+  steps: { id: string; name: string; status: string; duration?: number; error?: string }[];
+};
+
+export async function getAppRun(workspaceId: string, runId: string): Promise<AppRunDetail | null> {
+  const run = await db.workflowRun.findFirst({
+    where: { id: runId, workspaceId, appVersionId: { not: null } },
+    select: {
+      id: true,
+      status: true,
+      startedAt: true,
+      completedAt: true,
+      duration: true,
+      inputs: true,
+      outputs: true,
+      definition: true,
+      nodeDetails: true,
+      source: true,
+      appVersion: { select: { version: true } },
+      reviews: { where: { status: 'PENDING' }, select: { id: true, title: true, instructions: true, value: true } },
+    },
+  });
+  if (!run) return null;
+
+  const details = Array.isArray(run.nodeDetails) ? (run.nodeDetails as any[]) : [];
+  const steps = details.map((detail) => ({
+    id: String(detail?.id ?? ''),
+    name: STEP_NAMES[canonicalNodeType(detail?.type)] ?? String(detail?.name ?? 'Step'),
+    status: String(detail?.status ?? 'running'),
+    ...(typeof detail?.duration === 'number' ? { duration: detail.duration } : {}),
+    ...(detail?.error ? { error: String(detail.error) } : {}),
+  }));
+
+  return {
+    id: run.id,
+    status: run.status,
+    startedAt: run.startedAt.toISOString(),
+    completedAt: run.completedAt?.toISOString() ?? null,
+    duration: run.duration,
+    version: run.appVersion?.version ?? null,
+    inputs: (run.inputs ?? {}) as Record<string, unknown>,
+    result: run.status === 'success' ? resultFromRun(run.definition, run.outputs) : null,
+    error: steps.find((step) => step.error)?.error ?? null,
+    source: run.source,
+    reviews: run.reviews,
+    steps,
+  };
+}

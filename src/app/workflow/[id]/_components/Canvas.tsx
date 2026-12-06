@@ -17,7 +17,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/workflowStore';
 import { updateWorkflow } from '@/actions/workflow';
-import { Plus, Loader2, Save, CheckCircle, Play, Waypoints, Download, Upload, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
+import { Plus, Loader2, Save, CheckCircle, Play, Waypoints, Download, Upload, RotateCcw, RotateCw, Trash2, Rocket } from 'lucide-react';
 import { workflowTransferSchema } from '@/lib/workflow-schema';
 import { buildWorkflowTransferPayload, sanitizeWorkflowGraph } from '@/lib/workflow-normalize';
 
@@ -25,13 +25,36 @@ import { RequestInputsNode } from './nodes/RequestInputsNode';
 import { ResponseNode } from './nodes/ResponseNode';
 import { GroqNode } from './nodes/GroqNode';
 import { CropImageNode } from './nodes/CropImageNode';
+import { TemplateNode } from './nodes/TemplateNode';
+import { AiStructuredNode, ExtractNode } from './nodes/AiStructuredNode';
+import { ConditionNode } from './nodes/ConditionNode';
+import { HttpNode } from './nodes/HttpNode';
+import { HumanReviewNode } from './nodes/HumanReviewNode';
+import { SaveRecordNode } from './nodes/SaveRecordNode';
+import { PublishDialog } from './PublishDialog';
 
 const nodeTypes = {
   requestInputs: RequestInputsNode,
   responseNode: ResponseNode,
   groqNode: GroqNode,
   cropImageNode: CropImageNode,
+  templateNode: TemplateNode,
+  aiStructuredNode: AiStructuredNode,
+  extractNode: ExtractNode,
+  conditionNode: ConditionNode,
+  httpNode: HttpNode,
+  humanReviewNode: HumanReviewNode,
+  saveRecordNode: SaveRecordNode,
 };
+
+// Platform steps offered in the Add Node menu (besides Groq and Crop Image).
+const PLATFORM_NODES: { type: string; label: string; data: () => Record<string, unknown> }[] = [
+  { type: 'extractNode', label: 'Extract from File', data: () => ({ instruction: '', fields: [{ id: crypto.randomUUID(), name: 'title', type: 'text', description: '' }] }) },
+  { type: 'conditionNode', label: 'Condition', data: () => ({ left: '', operator: 'equals', right: '' }) },
+  { type: 'httpNode', label: 'HTTP Request', data: () => ({ method: 'GET', url: '', headers: '', body: '' }) },
+  { type: 'humanReviewNode', label: 'Human Review', data: () => ({ title: 'Review this step', instructions: '' }) },
+  { type: 'saveRecordNode', label: 'Save Record', data: () => ({ collection: 'records' }) },
+];
 
 interface FlowCanvasProps {
   workflowId: string;
@@ -105,6 +128,7 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
   const [isSaving, setIsSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const didHydrate = useRef(false);
   const skipNextAutosave = useRef(false);
@@ -486,6 +510,15 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
               <Waypoints className="w-4 h-4" />
               {selectedNodeIds.length <= 1 ? 'Run Selected' : `Run ${selectedNodeIds.length} Selected`}
             </button>
+
+            <button
+              onClick={() => setPublishOpen(true)}
+              className="px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-colors bg-pink-600 hover:bg-pink-500 text-white"
+              title="Publish this workflow as an app in the sidebar"
+            >
+              <Rocket className="w-4 h-4" />
+              Publish
+            </button>
           </div>
           <input
             ref={fileInputRef}
@@ -535,11 +568,61 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
                 >
                   <span className="flex items-center gap-2">Crop Image</span>
                 </button>
+                <button
+                  onClick={() =>
+                    useWorkflowStore.getState().addNode({
+                      id: crypto.randomUUID(),
+                      type: 'aiStructuredNode',
+                      position: { x: 400, y: 250 },
+                      data: { instruction: '', fields: [{ id: crypto.randomUUID(), name: 'summary', type: 'text', description: '' }] },
+                    })
+                  }
+                  className="w-full text-left px-3 py-2 text-sm hover:bg-fuchsia-50 dark:hover:bg-fuchsia-900/20 hover:text-fuchsia-700 rounded-md transition-colors"
+                >
+                  <span className="flex items-center gap-2">AI Structured Output</span>
+                </button>
+                <button
+                  onClick={() =>
+                    useWorkflowStore.getState().addNode({
+                      id: crypto.randomUUID(),
+                      type: 'templateNode',
+                      position: { x: 400, y: 550 },
+                      data: { template: '' },
+                    })
+                  }
+                  className="w-full text-left px-3 py-2 text-sm hover:bg-sky-50 dark:hover:bg-sky-900/20 hover:text-sky-700 rounded-md transition-colors"
+                >
+                  <span className="flex items-center gap-2">Template</span>
+                </button>
+                {PLATFORM_NODES.map((item, index) => (
+                  <button
+                    key={item.type}
+                    onClick={() =>
+                      useWorkflowStore.getState().addNode({
+                        id: crypto.randomUUID(),
+                        type: item.type,
+                        position: { x: 700, y: 100 + index * 120 },
+                        data: item.data(),
+                      })
+                    }
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-purple-50 dark:hover:bg-purple-900/20 hover:text-purple-700 rounded-md transition-colors"
+                  >
+                    <span className="flex items-center gap-2">{item.label}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
         </Panel>
       </ReactFlow>
+      {publishOpen && (
+        <PublishDialog
+          workflowId={workflowId}
+          nodes={nodes}
+          edges={edges}
+          onClose={() => setPublishOpen(false)}
+        />
+      )}
     </div>
   );
 }
