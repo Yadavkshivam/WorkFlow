@@ -17,7 +17,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/workflowStore';
 import { updateWorkflow } from '@/actions/workflow';
-import { Plus, Loader2, Save, CheckCircle, Play, Waypoints, Download, Upload, RotateCcw, RotateCw, Trash2, Rocket } from 'lucide-react';
+import { Plus, Loader2, Save, CheckCircle, Play, Waypoints, Download, Upload, RotateCcw, RotateCw, Trash2, Rocket, Sparkles } from 'lucide-react';
 import { workflowTransferSchema } from '@/lib/workflow-schema';
 import { buildWorkflowTransferPayload, sanitizeWorkflowGraph } from '@/lib/workflow-normalize';
 
@@ -32,6 +32,8 @@ import { HttpNode } from './nodes/HttpNode';
 import { HumanReviewNode } from './nodes/HumanReviewNode';
 import { SaveRecordNode } from './nodes/SaveRecordNode';
 import { PublishDialog } from './PublishDialog';
+import { AssistantPanel } from './AssistantPanel';
+import { isEmptyCanvas } from '@/modules/apps/assistant-spec';
 
 const nodeTypes = {
   requestInputs: RequestInputsNode,
@@ -56,8 +58,15 @@ const PLATFORM_NODES: { type: string; label: string; data: () => Record<string, 
   { type: 'saveRecordNode', label: 'Save Record', data: () => ({ collection: 'records' }) },
 ];
 
+// Toolbar styles
+const toolbarButton = 'h-9 px-3 rounded-lg font-medium shadow-md flex items-center gap-2 whitespace-nowrap transition-colors border';
+const toolbarIdle = 'bg-white border-zinc-200 text-zinc-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300';
+const iconButton =
+  'h-9 w-9 flex items-center justify-center text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-purple-700 disabled:cursor-not-allowed disabled:text-zinc-300 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-purple-300 dark:disabled:text-zinc-600';
+
 interface FlowCanvasProps {
   workflowId: string;
+  workflowName?: string;
   initialNodes: Node[];
   initialEdges: Edge[];
 }
@@ -102,7 +111,7 @@ function withExecutionStatus(nodes: Node[], activeIds: Set<string>, status: 'run
   }));
 }
 
-function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps) {
+function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges }: FlowCanvasProps) {
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
   const router = useRouter();
   const {
@@ -129,6 +138,8 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
   const [savedOk, setSavedOk] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
+  // The assistant opens by itself on a new, empty workflow.
+  const [assistantOpen, setAssistantOpen] = useState(() => isEmptyCanvas(initialNodes ?? []));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const didHydrate = useRef(false);
   const skipNextAutosave = useRef(false);
@@ -409,111 +420,87 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
         <MiniMap className="!bottom-6 !right-6 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-sm" />
         <Controls className="!bottom-6 !left-6" showInteractive={false} />
 
-        {/* Top-right button panel */}
-        <Panel position="top-right" className="m-4">
-          <div className="flex items-center gap-2">
-            {/* Save Button */}
+        {/* Top-right toolbar. Secondary actions are icon-only (with tooltips) so
+            the bar stays on one line and never runs under the workflow title. */}
+        <Panel position="top-right" className="m-4 max-w-[calc(100%-22rem)]">
+          <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
             <button
-              disabled={isSaving}
-              onClick={handleSave}
-              className={`px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-all border ${
-                savedOk
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-800 dark:text-emerald-400'
-                  : isSaving
-                  ? 'bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-700'
-                  : 'bg-white border-zinc-200 text-zinc-700 hover:border-purple-400 hover:text-purple-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-purple-600'
+              onClick={() => setAssistantOpen((open) => !open)}
+              className={`${toolbarButton} ${
+                assistantOpen
+                  ? 'bg-pink-50 border-pink-300 text-pink-700 dark:bg-pink-500/15 dark:border-pink-500/40 dark:text-pink-300'
+                  : `${toolbarIdle} hover:border-pink-400 hover:text-pink-700 dark:hover:border-pink-500 dark:hover:text-pink-300`
               }`}
+              title="Describe a workflow or a change in plain language"
             >
-              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : savedOk ? <CheckCircle className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-              {isSaving ? 'Saving...' : savedOk ? 'Saved' : 'Save Layout'}
+              <Sparkles className="w-4 h-4" />
+              AI Assistant
             </button>
 
-            <button
-              onClick={handleExport}
-              className="px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-all border bg-white border-zinc-200 text-zinc-700 hover:border-purple-400 hover:text-purple-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-purple-600"
-            >
-              <Download className="w-4 h-4" />
-              Export JSON
-            </button>
+            <div className="flex items-center rounded-lg border border-zinc-200 bg-white shadow-md dark:border-zinc-700 dark:bg-zinc-900">
+              <button
+                disabled={isSaving}
+                onClick={handleSave}
+                className={`${iconButton} rounded-l-lg ${savedOk ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
+                title={isSaving ? 'Saving…' : savedOk ? 'Saved' : 'Save layout'}
+                aria-label="Save layout"
+              >
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : savedOk ? <CheckCircle className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+              </button>
+              <button onClick={handleExport} className={iconButton} title="Export JSON" aria-label="Export JSON">
+                <Download className="w-4 h-4" />
+              </button>
+              <button onClick={handleImportClick} className={iconButton} title="Import JSON" aria-label="Import JSON">
+                <Upload className="w-4 h-4" />
+              </button>
+              <span className="mx-0.5 h-5 w-px bg-zinc-200 dark:bg-zinc-700" />
+              <button disabled={past.length === 0} onClick={undo} className={iconButton} title="Undo (⌘Z)" aria-label="Undo">
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button disabled={future.length === 0} onClick={redo} className={iconButton} title="Redo (⇧⌘Z)" aria-label="Redo">
+                <RotateCw className="w-4 h-4" />
+              </button>
+              <button
+                disabled={!nodes.some((node) => node.selected && node.deletable !== false) && !edges.some((edge: any) => edge.selected)}
+                onClick={deleteSelection}
+                className={`${iconButton} rounded-r-lg hover:!text-red-600`}
+                title="Delete selected (Delete key)"
+                aria-label="Delete selected"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
 
             <button
-              onClick={handleImportClick}
-              className="px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-all border bg-white border-zinc-200 text-zinc-700 hover:border-purple-400 hover:text-purple-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-purple-600"
-            >
-              <Upload className="w-4 h-4" />
-              Import JSON
-            </button>
-
-            {/* Run Button */}
-            <button
-              disabled={past.length === 0}
-              onClick={undo}
-              className={`px-3 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-all border ${
-                past.length === 0
-                  ? 'bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-700'
-                  : 'bg-white border-zinc-200 text-zinc-700 hover:border-purple-400 hover:text-purple-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-purple-600'
+              disabled={isExecuting || selectedNodeIds.length === 0}
+              onClick={() => runWorkflow(selectedNodeIds.length === 1 ? 'single' : 'partial')}
+              className={`${toolbarButton} ${
+                isExecuting || selectedNodeIds.length === 0
+                  ? 'bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-500'
+                  : `${toolbarIdle} hover:border-purple-400 hover:text-purple-700 dark:hover:border-purple-600`
               }`}
+              title={selectedNodeIds.length === 0 ? 'Select one or more nodes to run them' : 'Run only the selected nodes'}
             >
-              <RotateCcw className="w-4 h-4" />
-              Undo
-            </button>
-
-            <button
-              disabled={future.length === 0}
-              onClick={redo}
-              className={`px-3 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-all border ${
-                future.length === 0
-                  ? 'bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-700'
-                  : 'bg-white border-zinc-200 text-zinc-700 hover:border-purple-400 hover:text-purple-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-purple-600'
-              }`}
-            >
-              <RotateCw className="w-4 h-4" />
-              Redo
-            </button>
-
-            <button
-              disabled={!nodes.some((node) => node.selected && node.deletable !== false) && !edges.some((edge: any) => edge.selected)}
-              onClick={deleteSelection}
-              className={`px-3 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-all border ${
-                !nodes.some((node) => node.selected && node.deletable !== false) && !edges.some((edge: any) => edge.selected)
-                  ? 'bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-700'
-                  : 'bg-white border-zinc-200 text-zinc-700 hover:border-red-400 hover:text-red-600 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-red-500'
-              }`}
-            >
-              <Trash2 className="w-4 h-4" />
-              Delete
+              <Waypoints className="w-4 h-4" />
+              {selectedNodeIds.length <= 1 ? 'Run selected' : `Run ${selectedNodeIds.length}`}
             </button>
 
             <button
               disabled={isExecuting}
               onClick={() => runWorkflow('full')}
-              className={`px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-colors ${
+              className={`${toolbarButton} border-transparent ${
                 isExecuting
                   ? 'bg-zinc-400 cursor-not-allowed text-white'
                   : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white'
               }`}
             >
               {isExecuting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              {isExecuting ? 'Processing...' : 'Run Workflow'}
-            </button>
-
-            <button
-              disabled={isExecuting || selectedNodeIds.length === 0}
-              onClick={() => runWorkflow(selectedNodeIds.length === 1 ? 'single' : 'partial')}
-              className={`px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-colors ${
-                isExecuting || selectedNodeIds.length === 0
-                  ? 'bg-zinc-100 border border-zinc-200 text-zinc-400 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-700'
-                  : 'bg-white border border-zinc-200 text-zinc-700 hover:border-purple-400 hover:text-purple-700 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-purple-600'
-              }`}
-              title={selectedNodeIds.length === 0 ? 'Select one or more nodes to run them' : undefined}
-            >
-              <Waypoints className="w-4 h-4" />
-              {selectedNodeIds.length <= 1 ? 'Run Selected' : `Run ${selectedNodeIds.length} Selected`}
+              {isExecuting ? 'Running…' : 'Run'}
             </button>
 
             <button
               onClick={() => setPublishOpen(true)}
-              className="px-4 py-2 rounded-lg font-medium shadow-md flex items-center gap-2 transition-colors bg-pink-600 hover:bg-pink-500 text-white"
+              className={`${toolbarButton} border-transparent bg-pink-600 hover:bg-pink-500 text-white`}
               title="Publish this workflow as an app in the sidebar"
             >
               <Rocket className="w-4 h-4" />
@@ -615,6 +602,14 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
           </div>
         </Panel>
       </ReactFlow>
+      {assistantOpen && (
+        <AssistantPanel
+          workflowId={workflowId}
+          workflowName={workflowName}
+          disabled={isExecuting}
+          onClose={() => setAssistantOpen(false)}
+        />
+      )}
       {publishOpen && (
         <PublishDialog
           workflowId={workflowId}
@@ -629,6 +624,7 @@ function FlowCanvas({ workflowId, initialNodes, initialEdges }: FlowCanvasProps)
 
 export default function CanvasWrapper({
   workflowId,
+  workflowName,
   initialNodes,
   initialEdges,
 }: FlowCanvasProps) {
@@ -636,6 +632,7 @@ export default function CanvasWrapper({
     <ReactFlowProvider>
       <FlowCanvas
         workflowId={workflowId}
+        workflowName={workflowName}
         initialNodes={initialNodes}
         initialEdges={initialEdges}
       />

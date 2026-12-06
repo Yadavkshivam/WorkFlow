@@ -32,6 +32,8 @@ import { GET as publicStatus } from '@/app/api/public/apps/runs/[runId]/route';
 import { POST as mcp } from '@/app/api/public/mcp/route';
 import { GET as cronApps } from '@/app/api/cron/apps/route';
 import { addApiKey, addTestCase, loadAppRecords, loadTestCases, saveTriggerSettings } from '@/actions/apps';
+import { assistWorkflow } from '@/actions/assistant';
+import { createWorkflow } from '@/actions/workflow';
 
 const TEST_URL = process.env.TEST_DATABASE_URL ?? '';
 const describeDb = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(TEST_URL) ? describe : describe.skip;
@@ -489,5 +491,35 @@ describeDb('published workflow apps', () => {
     const scheduled = await db.workflowRun.findFirstOrThrow({ where: { source: 'schedule' } });
     expect(scheduled.inputs).toEqual({ job_description: 'Daily role', candidate: 'Sam', resume: 'Python', must_haves: [] });
     expect((await waitForRun(scheduled.id)).status).toBe('success');
+  });
+
+  it('canvas AI assistant builds and changes a workflow', async () => {
+    asAlice();
+    const id = await createWorkflow('Untitled Workflow');
+    const fresh = await db.workflow.findUniqueOrThrow({ where: { id } });
+    const { workspace } = await getActiveWorkspace();
+    const usageBefore = (await db.usage.findFirst({ where: { workspaceId: workspace.id } }))?.aiCalls ?? 0;
+
+    const created = ok(await assistWorkflow(id, { request: 'Read a contract PDF and extract the key terms', mode: 'create', nodes: fresh.nodes as any, edges: [] }));
+    expect(created.nodes.map((node) => node.type)).toEqual(['requestInputs', 'extractNode', 'responseNode']);
+    expect(created.nodes[0].id).toBe('request-inputs');
+    expect(created.warnings).toEqual([]);
+    expect((await db.usage.findFirstOrThrow({ where: { workspaceId: workspace.id } })).aiCalls).toBe(usageBefore + 1);
+
+    const changed = ok(await assistWorkflow(id, { request: 'add a human review step', mode: 'modify', nodes: created.nodes as any, edges: created.edges as any, history: ['Read a contract PDF'] }));
+    expect(changed.nodes.map((node) => node.type)).toContain('humanReviewNode');
+
+    // The assistant never saves; the canvas autosave does.
+    expect((await db.workflow.findUniqueOrThrow({ where: { id } })).nodes).toEqual(fresh.nodes);
+
+    // Saved and published, the generated workflow works as an app.
+    await updateWorkflow(id, changed.nodes as any, changed.edges as any);
+    expect((await publishWorkflowApp(id, { name: 'Contract terms' })).ok).toBe(true);
+
+    expect(await assistWorkflow(id, { request: 'x', mode: 'create', nodes: [], edges: [] })).toEqual({ ok: false, error: 'Some fields are invalid.' });
+    asBob();
+    expect(await assistWorkflow(id, { request: 'Build something', mode: 'create', nodes: [], edges: [] })).toEqual({ ok: false, error: 'Workflow not found.' });
+    asViewer();
+    expect((await assistWorkflow(id, { request: 'Build something', mode: 'create', nodes: [], edges: [] })).ok).toBe(false);
   });
 });
