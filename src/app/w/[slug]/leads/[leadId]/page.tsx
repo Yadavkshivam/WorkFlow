@@ -158,6 +158,10 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
                 version: draft.version,
                 createdAt: draft.createdAt.toISOString(),
                 model: draft.model,
+                sendStatus: draft.sendStatus,
+                scheduledSendAt: draft.scheduledSendAt?.toISOString() ?? null,
+                sentAt: draft.sentAt?.toISOString() ?? null,
+                sendError: draft.sendError,
               }))}
             />
           </section>

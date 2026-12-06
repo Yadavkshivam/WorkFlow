@@ -1,14 +1,17 @@
 import { logger } from "@/lib/logger";
 
+// Groq retires models regularly; override with GROQ_VISION_MODEL / GROQ_TEXT_MODEL.
 const VISION_MODEL_PREFERENCES = [
-  "llama-3.2-11b-vision-preview",
-  "llama-3.2-90b-vision-preview",
-];
+  process.env.GROQ_VISION_MODEL,
+  "qwen/qwen3.8-27b",
+].filter((m): m is string => !!m);
 
 const TEXT_MODEL_PREFERENCES = [
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
-];
+  process.env.GROQ_TEXT_MODEL,
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+].filter((m): m is string => !!m);
 
 export async function executeGroq(prompt: string, imageBase64?: string | string[]) {
   const apiKey = process.env.GROQ_API_KEY;
