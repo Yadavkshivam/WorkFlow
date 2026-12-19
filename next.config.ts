@@ -11,6 +11,13 @@ const nextConfig: NextConfig = {
   // Tell Next.js/Turbopack NOT to bundle sharp (native binary — must run in Node)
   serverExternalPackages: ["sharp"],
 
+  // Production builds skip webpack's on-disk cache (~390 MB in .next/cache).
+  // The deploy host has a small disk quota and never reuses the cache.
+  webpack: (config, { dev }) => {
+    if (!dev) config.cache = false;
+    return config;
+  },
+
   experimental: {
     serverActions: {
       // Raise body size limit so Base64 image payloads don't get rejected
