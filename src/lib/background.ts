@@ -34,7 +34,8 @@ export async function withRetries(label: string, work: () => Promise<unknown>, o
   const backoffMs = options.backoffMs ?? 2_000;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await traced(`job.${label}`, 'job', { attempt }, work);
+      // Span names stay low-cardinality: ids are moved out of the name.
+      return await traced(`job.${label.replace(/\s*[0-9a-f]{8}-[0-9a-f-]{27}/gi, '').trim()}`, 'job', { attempt }, work);
     } catch (error) {
       if (attempt >= attempts) {
         logger.error(`${label} failed`, { attempts: attempt, error });
