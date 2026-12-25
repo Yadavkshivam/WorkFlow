@@ -12,6 +12,9 @@ import { checkAll, expectationSchema, type Expectation } from './test-checks';
 // result. Test runs approve human reviews automatically and skip side effects
 // (saved records, non-GET HTTP calls). They run after every publish.
 
+// Saved inputs per test case, measured as JSON (files are stored as data URLs).
+export const MAX_TEST_INPUT_CHARS = 12_000_000;
+
 export const testCaseSchema = z.object({
   name: z.string().trim().min(1, 'Name the test case.').max(80),
   inputs: z.record(z.string(), z.unknown()),
@@ -27,7 +30,8 @@ export async function createTestCase(ctx: { workspaceId: string; userId: string 
   if (!app?.currentVersion) throw new NotFoundError('App not found.');
   const validation = validateInputs(parseInputSchema(app.currentVersion.inputSchema), parsed.inputs);
   if (!validation.ok) return { ok: false as const, fieldErrors: validation.fieldErrors };
-  if (JSON.stringify(validation.values).length > 1_000_000) throw new InputError('Test inputs must be under 1 MB; use smaller files.');
+  // A 4 MB file (the form's limit) is about 5.4 MB as a data URL; allow a couple of those.
+  if (JSON.stringify(validation.values).length > MAX_TEST_INPUT_CHARS) throw new InputError('Test inputs must be under 12 MB in total; use smaller files.');
   if ((await db.appTestCase.count({ where: { appId } })) >= 50) throw new InputError('An app can have at most 50 test cases.');
 
   const created = await db.appTestCase.create({
