@@ -7,6 +7,7 @@ import { validateInputs } from './fields';
 import { parseInputSchema, resultFromRun } from './graph';
 import { startAppRunAs } from './service';
 import { checkAll, expectationSchema, type Expectation } from './test-checks';
+import { asRecord } from '@/lib/execution/node-data';
 
 // Test cases ("evals") for a published app: saved inputs plus checks on the
 // result. Test runs approve human reviews automatically and skip side effects
@@ -102,7 +103,7 @@ export async function listTestCases(workspaceId: string, appId: string) {
         lastStatus = graded.passed ? 'passed' : 'failed';
         lastDetails = { checks: graded.checks, result: JSON.stringify(result ?? null).slice(0, 2_000) };
       } else {
-        const failed = (Array.isArray(run.nodeDetails) ? (run.nodeDetails as any[]) : []).find((detail) => detail?.error);
+        const failed = (Array.isArray(run.nodeDetails) ? run.nodeDetails.map(asRecord) : []).find((detail) => detail.error);
         lastStatus = 'failed';
         lastDetails = { error: failed?.error ?? `The run ended with status "${run.status}".` };
       }

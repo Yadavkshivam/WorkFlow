@@ -1,6 +1,15 @@
 import { task } from "@trigger.dev/sdk/v3";
 import Groq from "groq-sdk";
 
+// Provider errors carry an HTTP status on .status (or .error.status in the SDK).
+type ProviderError = { message: string; status?: number };
+function toProviderError(error: unknown): ProviderError {
+  const record = (error && typeof error === "object" ? error : {}) as { message?: unknown; status?: unknown; error?: { status?: unknown } };
+  const status = typeof record.status === "number" ? record.status : typeof record.error?.status === "number" ? record.error.status : undefined;
+  return { message: typeof record.message === "string" ? record.message : String(error ?? ""), status };
+}
+
+
 const GROQ_MODELS = [
   process.env.GROQ_TEXT_MODEL,
   "openai/gpt-oss-120b",
@@ -18,12 +27,12 @@ async function executeGroqWithFallback(
   }
 
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-  let lastError: any = null;
+  let lastError: ProviderError | null = null;
   const attemptSummaries: string[] = [];
 
   for (const modelName of GROQ_MODELS) {
     try {
-      const messages: any[] = [];
+      const messages: Groq.Chat.ChatCompletionMessageParam[] = [];
 
       if (systemPrompt) {
         messages.push({ role: "system", content: systemPrompt });
@@ -31,7 +40,7 @@ async function executeGroqWithFallback(
 
       // Groq vision support (only on llava or future vision models)
       if (visionImages && visionImages.length > 0) {
-        const contentParts: any[] = [{ type: "text", text: prompt }];
+        const contentParts: Groq.Chat.ChatCompletionContentPart[] = [{ type: "text", text: prompt }];
         for (const image of visionImages) {
           contentParts.push({
             type: "image_url",
@@ -53,9 +62,10 @@ async function executeGroqWithFallback(
       const result = response.choices[0]?.message?.content ?? "";
       console.log(`[Groq Task] Successfully used model: ${modelName}`);
       return result;
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toProviderError(caught);
       lastError = error;
-      const status = error.status ?? error?.error?.status;
+      const status = error.status;
       const message = error.message ?? "";
       const summary = `${modelName}${status ? ` (${status})` : ''}: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`;
       attemptSummaries.push(summary);

@@ -5,6 +5,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import { authenticateApiKey } from '@/modules/apps/api-keys';
 import { startAppRunAs } from '@/modules/apps/service';
 import { withIdempotency } from '@/lib/idempotency';
+import { asRecord } from '@/lib/execution/node-data';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -32,13 +33,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
 
     const text = await req.text();
     if (text.length > 6_000_000) return NextResponse.json({ error: 'Body too large' }, { status: 413 });
-    let body: any = {};
+    let body: unknown = {};
     try {
       body = text ? JSON.parse(text) : {};
     } catch {
       return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 });
     }
-    const inputs = body && typeof body === 'object' && body.inputs && typeof body.inputs === 'object' ? body.inputs : body;
+    const wrapped = asRecord(body).inputs;
+    const inputs = wrapped && typeof wrapped === 'object' ? wrapped : body;
 
     // Idempotency-Key (optional): a retried call returns the first run instead
     // of starting (and paying for) a second one.

@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import type { PublishedField } from './fields';
 import { parseInputSchema } from './graph';
 import { getAppRun, startAppRunAs } from './service';
+import { asRecord } from '@/lib/execution/node-data';
 
 // A minimal MCP server (JSON-RPC over Streamable HTTP, JSON responses only).
 // Every app with "Expose to AI" turned on becomes a tool; get_app_run fetches
@@ -11,7 +12,7 @@ import { getAppRun, startAppRunAs } from './service';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const WAIT_MS = 45_000;
 
-type JsonRpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
+type JsonRpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: { protocolVersion?: unknown; name?: unknown; arguments?: unknown } };
 
 export function toolName(slug: string) {
   return `run_${slug.replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 64);
@@ -95,7 +96,8 @@ function runSummary(run: NonNullable<Awaited<ReturnType<typeof getAppRun>>>) {
 
 async function callTool(workspaceId: string, actorId: string, name: string, args: unknown) {
   if (name === 'get_app_run') {
-    const runId = typeof (args as any)?.run_id === 'string' ? (args as any).run_id : '';
+    const runIdArg = asRecord(args).run_id;
+    const runId = typeof runIdArg === 'string' ? runIdArg : '';
     const run = runId ? await getAppRun(workspaceId, runId) : null;
     return run ? textResult(runSummary(run)) : textResult('Run not found.', true);
   }
@@ -123,7 +125,7 @@ export async function handleMcpMessage(message: JsonRpcRequest, auth: { workspac
     case 'initialize': {
       const requested = message.params?.protocolVersion;
       return reply({
-        protocolVersion: PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
+        protocolVersion: typeof requested === 'string' && PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'nextflow-apps', version: '1.0.0' },
         instructions: 'Each tool runs a NextFlow app (a published workflow) and returns its result. Some apps pause for human review; use get_app_run to check on them later.',

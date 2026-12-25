@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth/workspace";
+import { asJson } from '@/lib/json';
 
 export async function getWorkflowRuns(workflowId: string) {
   const { workspace } = await requireWorkspace('VIEWER');
@@ -18,7 +19,7 @@ export async function getWorkflowRuns(workflowId: string) {
   });
 }
 
-export async function createWorkflowRun(workflowId: string, scope: 'full' | 'partial' | 'single', nodeDetails: any) {
+export async function createWorkflowRun(workflowId: string, scope: 'full' | 'partial' | 'single', nodeDetails: unknown) {
   const { userId, workspace } = await requireWorkspace('OPERATOR');
 
   const workflow = await db.workflow.findFirst({
@@ -34,7 +35,7 @@ export async function createWorkflowRun(workflowId: string, scope: 'full' | 'par
       userId,
       scope,
       status: 'running',
-      nodeDetails: nodeDetails as any
+      nodeDetails: asJson(nodeDetails)
     }
   });
 
@@ -42,7 +43,7 @@ export async function createWorkflowRun(workflowId: string, scope: 'full' | 'par
   return run;
 }
 
-export async function completeWorkflowRun(runId: string, status: 'success' | 'failed' | 'partial', duration: number, finalNodeDetails: any) {
+export async function completeWorkflowRun(runId: string, status: 'success' | 'failed' | 'partial', duration: number, finalNodeDetails: unknown) {
   const { workspace } = await requireWorkspace('OPERATOR');
 
   const run = await db.workflowRun.findFirst({
@@ -57,7 +58,7 @@ export async function completeWorkflowRun(runId: string, status: 'success' | 'fa
       status,
       duration,
       completedAt: new Date(),
-      nodeDetails: finalNodeDetails as any
+      nodeDetails: asJson(finalNodeDetails)
     }
   });
 

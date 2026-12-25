@@ -11,6 +11,7 @@ import { canonicalNodeType } from '@/lib/execution/engine';
 import { APP_ICONS, APP_LAYOUT_VALUES, slugify, STEP_NAMES } from './constants';
 import { breakingInputChanges, inputsForHistory, validateInputs, type PublishedField } from './fields';
 import { checkWorkflowForPublish, injectInputs, parseInputSchema, resultFromRun } from './graph';
+import { asRecord } from '@/lib/execution/node-data';
 
 export const publishSettingsSchema = z.object({
   name: z.string().trim().min(1, 'Give the app a name.').max(60, 'Keep the name under 60 characters.'),
@@ -341,10 +342,10 @@ export async function getAppRun(workspaceId: string, runId: string): Promise<App
   });
   if (!run) return null;
 
-  const details = Array.isArray(run.nodeDetails) ? (run.nodeDetails as any[]) : [];
+  const details = Array.isArray(run.nodeDetails) ? run.nodeDetails.map(asRecord) : [];
   const steps = details.map((detail) => ({
     id: String(detail?.id ?? ''),
-    name: STEP_NAMES[canonicalNodeType(detail?.type)] ?? String(detail?.name ?? 'Step'),
+    name: STEP_NAMES[canonicalNodeType(typeof detail.type === 'string' ? detail.type : undefined)] ?? String(detail.name ?? 'Step'),
     status: String(detail?.status ?? 'running'),
     ...(typeof detail?.duration === 'number' ? { duration: detail.duration } : {}),
     ...(detail?.error ? { error: String(detail.error) } : {}),

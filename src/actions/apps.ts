@@ -1,7 +1,6 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { Edge, Node } from '@xyflow/react';
 import { db } from '@/lib/db';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { actionError, type ActionResult } from '@/lib/action-result';
@@ -15,6 +14,7 @@ import { getTriggerSettings, updateTriggerSettings, type TriggerSettings } from 
 import { createApiKey, listApiKeys, revokeApiKey } from '@/modules/apps/api-keys';
 import type { Expectation } from '@/modules/apps/test-checks';
 import { logger } from '@/lib/logger';
+import { asJson } from '@/lib/json';
 
 async function appInWorkspace(workspaceId: string, appId: string) {
   const app = await db.workflowApp.findFirst({ where: { id: appId, workspaceId }, select: { id: true, workflowId: true } });
@@ -102,8 +102,8 @@ export async function createWorkflowFromTemplate(templateId: string): Promise<Ac
         workspaceId: workspace.id,
         userId,
         name: template.name,
-        nodes: nodes as Node[] as any,
-        edges: edges as Edge[] as any,
+        nodes: asJson(nodes),
+        edges: asJson(edges),
       },
       select: { id: true },
     });

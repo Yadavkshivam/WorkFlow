@@ -14,6 +14,7 @@ import { DEFAULT_INPUTS_ID, graphToSpec, specToGraph } from '@/modules/apps/assi
 import { checkWorkflowForPublish } from '@/modules/apps/graph';
 import { getWorkflowAssistant } from '@/integrations/ai/workflow-assistant';
 import { ExtractionError } from '@/integrations/ai/invoice-extractor';
+import { dataFields, nodeData } from '@/lib/execution/node-data';
 
 const assistSchema = z.object({
   request: z.string().trim().min(3, 'Describe what the workflow should do.').max(4_000, 'Keep the request under 4,000 characters.'),
@@ -50,9 +51,9 @@ function redactHeaders(headers: unknown) {
 function forModel(nodes: Node[]) {
   return nodes.map((node) => {
     if (node.type === 'requestInputs') {
-      return { ...node, data: { ...node.data, fields: ((node.data as any)?.fields ?? []).map((field: any) => ({ ...field, value: '' })) } };
+      return { ...node, data: { ...node.data, fields: dataFields(node.data).map((field) => ({ ...field, value: '' })) } };
     }
-    if (node.type === 'httpNode') return { ...node, data: { ...node.data, headers: redactHeaders((node.data as any)?.headers) } };
+    if (node.type === 'httpNode') return { ...node, data: { ...node.data, headers: redactHeaders(nodeData(node).headers) } };
     return node;
   });
 }
@@ -60,11 +61,11 @@ function forModel(nodes: Node[]) {
 // Puts the real header values back where the model kept a hidden one.
 function restoreHeaders(nodes: Node[], previous: Node[]) {
   return nodes.map((node) => {
-    const headers = (node.data as any)?.headers;
+    const headers = nodeData(node).headers;
     const before = previous.find((item) => item.id === node.id && item.type === 'httpNode');
     if (node.type !== 'httpNode' || typeof headers !== 'string' || !before) return node;
     const values = new Map<string, string>();
-    for (const line of String((before.data as any)?.headers ?? '').split('\n')) {
+    for (const line of String(nodeData(before).headers ?? '').split('\n')) {
       const colon = line.indexOf(':');
       if (colon > 0) values.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
     }

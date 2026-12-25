@@ -1,4 +1,5 @@
 import type { NodeLog } from './engine';
+import { asRecord } from './node-data';
 
 // Overlays a run's outputs and per-node status onto a graph for display.
 // Used for live polling and for showing the latest results when the canvas
@@ -18,13 +19,14 @@ export function overlayRunOnNodes(nodes: unknown, nodeDetails: unknown, runOutpu
   return workflowNodes.map((node) => {
     if (!node || typeof node !== 'object' || !('id' in node)) return node;
 
-    const nodeId = String((node as any).id);
+    const record = node as Record<string, unknown>;
+    const nodeId = String(record.id);
     const detail = detailById.get(nodeId);
-    const currentData = ((node as any).data ?? {}) as Record<string, unknown>;
+    const currentData = asRecord(record.data);
     const output = outputsById[nodeId] ?? currentData.output;
 
     return {
-      ...(node as any),
+      ...record,
       data: {
         ...currentData,
         output,

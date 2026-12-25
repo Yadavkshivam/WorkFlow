@@ -1,4 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
+import { dataFields, dataNumber, nodeData } from "@/lib/execution/node-data";
 
 function normalizeNodeType(type?: string) {
   const aliases: Record<string, string> = {
@@ -28,20 +29,16 @@ function normalizeNodeData(node: Node) {
   const data = (node.data ?? {}) as Record<string, unknown>;
 
   if (type === "requestInputs") {
-    const rawFields = Array.isArray((data as any).fields)
-      ? (data as any).fields
-      : Array.isArray((data as any).variables)
-        ? (data as any).variables
-        : [];
+    const rawFields = Array.isArray(data.fields) ? dataFields(data) : dataFields(data, "variables");
 
     return {
       ...data,
       // Keep field settings (label, required, options, ...) used by published apps.
-      fields: rawFields.map((field: any) => ({
+      fields: rawFields.map((field) => ({
         ...field,
         id: field.id ?? field.name,
         name: field.name ?? field.id,
-        type: normalizeFieldType(field.type),
+        type: normalizeFieldType(typeof field.type === "string" ? field.type : undefined),
         value: field.value ?? "",
       })),
     };
@@ -50,10 +47,10 @@ function normalizeNodeData(node: Node) {
   if (type === "cropImageNode") {
     return {
       ...data,
-      x: Number((data as any).x ?? (data as any).params?.x ?? 0),
-      y: Number((data as any).y ?? (data as any).params?.y ?? 0),
-      width: Number((data as any).width ?? (data as any).params?.width ?? 100),
-      height: Number((data as any).height ?? (data as any).params?.height ?? 100),
+      x: dataNumber(data, "x", 0),
+      y: dataNumber(data, "y", 0),
+      width: dataNumber(data, "width", 100),
+      height: dataNumber(data, "height", 100),
     };
   }
 
@@ -97,10 +94,9 @@ export function normalizeWorkflowGraph(nodes: Node[], edges: Edge[]) {
     let targetHandle = normalizeHandle(edge.targetHandle);
 
     if (sourceType === "requestInputs") {
-      const fields = Array.isArray((sourceNode?.data as any)?.fields) ? (sourceNode?.data as any).fields : [];
-      const matchedField = fields.find((field: any) => field.id === edge.sourceHandle || field.name === edge.sourceHandle);
+      const matchedField = dataFields(sourceNode?.data).find((field) => field.id === edge.sourceHandle || field.name === edge.sourceHandle);
       if (matchedField?.name) {
-        sourceHandle = matchedField.name;
+        sourceHandle = String(matchedField.name);
       }
     }
 
@@ -151,17 +147,16 @@ export function normalizeWorkflowGraph(nodes: Node[], edges: Edge[]) {
 
 function sanitizeNodeData(node: Node) {
   const type = normalizeNodeType(node.type);
-  const data = (node.data ?? {}) as Record<string, any>;
+  const data = nodeData(node);
 
   if (type === "requestInputs") {
-    const fields = Array.isArray(data.fields) ? data.fields : [];
     return {
       ...data,
-      fields: fields.map((field: any, index: number) => ({
+      fields: dataFields(data).map((field, index) => ({
         ...field,
         id: String(field.id ?? `field_${index + 1}`),
         name: String(field.name ?? field.id ?? `field_${index + 1}`),
-        type: normalizeFieldType(field.type),
+        type: normalizeFieldType(typeof field.type === "string" ? field.type : undefined),
         value: field.value ?? "",
       })),
     };
@@ -181,7 +176,7 @@ function sanitizeNodeData(node: Node) {
     return {
       ...data,
       variables: Array.isArray(data.variables)
-        ? data.variables.map((item: any, index: number) => ({
+        ? dataFields(data, "variables").map((item, index) => ({
             ...item,
             id: String(item.id ?? `response_${index + 1}`),
             name: String(item.name ?? item.id ?? `response_${index + 1}`),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { asRecord } from '@/lib/execution/node-data';
 
 // One input definition, four uses: the Request Inputs node on the canvas, the
 // generated form of a published app, server-side validation of a run, and the
@@ -96,21 +97,22 @@ export function cleanOptions(value: unknown): string[] {
 }
 
 // Reads one canvas field (any shape it was saved in) as a PublishedField.
-export function toPublishedField(raw: any, index = 0): PublishedField {
-  const name = cleanString(raw?.name ?? raw?.id, 60) || `field_${index + 1}`;
-  const type = canonicalFieldType(raw?.type);
+export function toPublishedField(input: unknown, index = 0): PublishedField {
+  const raw = asRecord(input);
+  const name = cleanString(raw.name ?? raw.id, 60) || `field_${index + 1}`;
+  const type = canonicalFieldType(raw.type);
   const field: PublishedField = {
-    id: cleanString(raw?.id, 100) || name,
+    id: cleanString(raw.id, 100) || name,
     name,
-    label: cleanString(raw?.label, 100) || humanize(name),
+    label: cleanString(raw.label, 100) || humanize(name),
     type,
-    required: raw?.required === true,
+    required: raw.required === true,
   };
-  const placeholder = cleanString(raw?.placeholder, 200);
-  const helpText = cleanString(raw?.helpText, 300);
+  const placeholder = cleanString(raw.placeholder, 200);
+  const helpText = cleanString(raw.helpText, 300);
   if (placeholder) field.placeholder = placeholder;
   if (helpText) field.helpText = helpText;
-  if (type === 'dropdown') field.options = cleanOptions(raw?.options);
+  if (type === 'dropdown') field.options = cleanOptions(raw.options);
   return field;
 }
 

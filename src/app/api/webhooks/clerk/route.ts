@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { verifyWebhook } from '@clerk/nextjs/webhooks';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
@@ -19,10 +19,10 @@ async function upsertOrgWorkspace(org: { id: string; name: string; slug?: string
 
 // Keeps Workspace/Member rows in step with Clerk Organizations. Requests are
 // verified with CLERK_WEBHOOK_SIGNING_SECRET; /api/webhooks is public in proxy.ts.
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   let evt;
   try {
-    evt = await verifyWebhook(req as any);
+    evt = await verifyWebhook(req);
   } catch {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
