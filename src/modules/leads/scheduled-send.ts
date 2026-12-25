@@ -6,6 +6,7 @@ import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { recordAudit } from '@/lib/audit';
 import { getUserContact } from '@/lib/members';
 import { emailConfigured, sendEmail } from '@/integrations/email';
+import { logger } from '@/lib/logger';
 
 const scheduleSchema = z.object({ sendAt: z.string().datetime({ offset: true }) });
 
@@ -101,7 +102,7 @@ export async function processScheduledSends(now = new Date(), limit = 50) {
       sent += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Send failed';
-      console.error('Scheduled follow-up failed', { draftId: draft.id, error });
+      logger.error('Scheduled follow-up failed', { draftId: draft.id, error });
       await db.followUpDraft.updateMany({ where: { id: draft.id, sendStatus: 'SENDING' }, data: { sendStatus: 'FAILED', sendError: message.slice(0, 300) } });
       failed += 1;
     }

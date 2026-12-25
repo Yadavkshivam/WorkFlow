@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { constructStripeEvent, handleStripeEvent } from '@/modules/billing/stripe';
+import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 
@@ -12,14 +13,14 @@ export async function POST(req: Request) {
   try {
     event = constructStripeEvent(raw, req.headers.get('stripe-signature'));
   } catch (error) {
-    console.warn('Rejected Stripe webhook', { reason: error instanceof Error ? error.message : 'unknown' });
+    logger.warn('Rejected Stripe webhook', { reason: error instanceof Error ? error.message : 'unknown' });
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
   try {
     await handleStripeEvent(event);
   } catch (error) {
-    console.error('Stripe webhook handling failed', { type: event.type, id: event.id, error });
+    logger.error('Stripe webhook handling failed', { type: event.type, id: event.id, error });
     // 500 makes Stripe retry the delivery.
     return NextResponse.json({ error: 'Webhook handling failed' }, { status: 500 });
   }

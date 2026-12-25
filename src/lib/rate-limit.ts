@@ -1,4 +1,5 @@
 import 'server-only';
+import { logger } from '@/lib/logger';
 
 export type RateLimitResult = { allowed: boolean; remaining: number; resetSeconds: number };
 
@@ -33,7 +34,7 @@ export async function rateLimit(name: string, id: string, limit: number, windowS
       count = await upstashIncrement(key, windowSeconds);
     } catch (error) {
       // Fail open on a limiter outage rather than dropping real leads.
-      console.error('Rate limiter unavailable', error);
+      logger.error('Rate limiter unavailable', error);
       return { allowed: true, remaining: limit, resetSeconds };
     }
   } else {

@@ -15,6 +15,12 @@ const config: Config = {
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   testPathIgnorePatterns: ['<rootDir>/e2e/'],
+  // Applied when run with --coverage (as CI does). A floor just under today's
+  // numbers: coverage may only go up. Raise it as tests are added.
+  collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts', '!src/**/__tests__/**', '!src/test-utils/**'],
+  coverageThreshold: {
+    global: { statements: 40, branches: 65, functions: 60, lines: 40 },
+  },
 }
  
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async

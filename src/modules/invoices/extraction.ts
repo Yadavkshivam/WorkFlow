@@ -12,6 +12,7 @@ import { assertWithinQuota } from '@/modules/billing/quota';
 import { QuotaExceededError } from '@/lib/errors';
 import type { extractInvoiceTask } from '@/trigger/extractInvoice';
 import { runInBackground } from '@/lib/background';
+import { logger } from '@/lib/logger';
 
 /**
  * Reads the stored file, asks the AI for fields, saves them and runs the checks.
@@ -85,7 +86,7 @@ export async function extractInvoice(invoiceId: string, workspaceId: string) {
     await runInvoiceChecks(invoiceId, workspaceId);
   } catch (error) {
     const safeMessage = error instanceof ExtractionError ? error.message : 'Extraction failed unexpectedly.';
-    if (!(error instanceof ExtractionError)) console.error('Invoice extraction failed', { invoiceId, error });
+    if (!(error instanceof ExtractionError)) logger.error('Invoice extraction failed', { invoiceId, error });
 
     await db.invoice.updateMany({
       where: { id: invoiceId, workspaceId },

@@ -7,6 +7,7 @@ import type { qualifyLeadTask } from '@/trigger/qualifyLead';
 import { runInBackground } from '@/lib/background';
 import { assertWithinQuota } from '@/modules/billing/quota';
 import { QuotaExceededError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
 /**
  * Scores a lead against the workspace's ideal-customer profile. The AI only
@@ -58,7 +59,7 @@ export async function qualifyLead(leadId: string, workspaceId: string) {
     ]);
   } catch (error) {
     const safe = error instanceof LeadAIError ? error.message : 'Qualification failed unexpectedly.';
-    if (!(error instanceof LeadAIError)) console.error('Lead qualification failed', { leadId, error });
+    if (!(error instanceof LeadAIError)) logger.error('Lead qualification failed', { leadId, error });
     await db.lead.updateMany({
       where: { id: leadId, workspaceId },
       data: { qualificationStatus: 'FAILED', qualificationError: safe },

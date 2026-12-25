@@ -3,6 +3,7 @@ import { verifyWebhook } from '@clerk/nextjs/webhooks';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { orgWorkspaceSlug, roleFromClerkOrgRole } from '@/lib/auth/roles';
+import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 
@@ -94,7 +95,7 @@ export async function POST(req: Request) {
         break;
     }
   } catch (error) {
-    console.error('Clerk webhook handling failed', { type: evt.type, error });
+    logger.error('Clerk webhook handling failed', { type: evt.type, error });
     // 500 makes Clerk (Svix) retry the delivery.
     return NextResponse.json({ error: 'Webhook handling failed' }, { status: 500 });
   }

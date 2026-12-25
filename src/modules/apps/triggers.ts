@@ -7,6 +7,7 @@ import { NotFoundError } from '@/lib/errors';
 import { validateInputs } from './fields';
 import { parseInputSchema } from './graph';
 import { startAppRunAs } from './service';
+import { logger } from '@/lib/logger';
 
 export const SCHEDULE_INTERVALS = ['hourly', 'daily', 'weekly'] as const;
 export type ScheduleInterval = (typeof SCHEDULE_INTERVALS)[number];
@@ -128,7 +129,7 @@ export async function processDueSchedules(now = new Date(), limit = 25) {
       }
     } catch (error) {
       skipped += 1;
-      console.error(`Scheduled run of app ${app.id} failed to start`, error);
+      logger.error(`Scheduled run of app ${app.id} failed to start`, error);
     }
   }
   return { due: due.length, started, skipped };

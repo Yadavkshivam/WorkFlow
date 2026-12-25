@@ -1,4 +1,5 @@
 import 'server-only';
+import { logger } from '@/lib/logger';
 
 export type EmailMessage = { to: string; subject: string; text: string; replyTo?: string };
 
@@ -11,7 +12,7 @@ export function emailConfigured() {
 // Returns false when email is not configured.
 export async function sendEmail(message: EmailMessage) {
   if (!emailConfigured()) {
-    console.info('Email not configured; skipped', { subject: message.subject });
+    logger.info('Email not configured; skipped', { subject: message.subject });
     return false;
   }
 

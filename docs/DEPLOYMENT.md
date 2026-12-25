@@ -76,6 +76,8 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 - `APP_URL=https://<domain>`
 - Email (optional): `RESEND_API_KEY` and a verified `EMAIL_FROM` address.
 - Rate limits across instances (recommended): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+- Error tracking (recommended): create a Next.js project in Sentry and set `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser). Optional: `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.1`). Personal data collection is switched off in `src/lib/sentry-privacy.ts`.
+- Logs: production server logs are one JSON object per line; set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change verbosity.
 - Legal pages: `NEXT_PUBLIC_LEGAL_ENTITY`, `NEXT_PUBLIC_LEGAL_ADDRESS`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`. After a lawyer reviews `/privacy`, `/terms` and `/dpa`, set `NEXT_PUBLIC_LEGAL_REVIEWED=true` to remove the template banner.
 
 ## 8. Web app (Vercel)
@@ -90,6 +92,18 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 
 4. Deploy, then add your domain and update `APP_URL`, Clerk, Stripe, R2 CORS and webhooks to use it.
 
+### Alternative: any container host (Docker)
+
+The `Dockerfile` builds a production image (non-root user, health check on `/api/health`). `NEXT_PUBLIC_*` values are compiled into the browser bundle, so pass them as build arguments; pass every server secret at runtime.
+
+```bash
+docker build -t nextflow --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_... .
+docker run --rm -e DATABASE_URL=... nextflow npx prisma migrate deploy
+docker run -d -p 3000:3000 --env-file .env.production nextflow
+```
+
+For local development in containers, `docker compose up --build` starts Postgres, applies migrations and runs the app with hot reload on http://localhost:3000.
+
 ## 9. Reminder runner
 
 `/api/cron/reminders` must be called every few minutes. Pick one option:
@@ -103,7 +117,7 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 
 ## 10. CI
 
-`.github/workflows/ci.yml` runs type-check, lint, tests (against a throwaway Postgres service) and the build. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
+`.github/workflows/ci.yml` runs a production dependency audit (fails on high or critical advisories), type-check, lint, tests with a coverage floor (against a throwaway Postgres service), the build, and a Docker image build. To require these checks before merging, see `docs/BRANCH_PROTECTION.md`. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
 
 ## 11. Smoke test after deploy
 

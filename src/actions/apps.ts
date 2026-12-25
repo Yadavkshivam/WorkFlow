@@ -14,6 +14,7 @@ import { createTestCase, deleteTestCase, listTestCases, runTestCases } from '@/m
 import { getTriggerSettings, updateTriggerSettings, type TriggerSettings } from '@/modules/apps/triggers';
 import { createApiKey, listApiKeys, revokeApiKey } from '@/modules/apps/api-keys';
 import type { Expectation } from '@/modules/apps/test-checks';
+import { logger } from '@/lib/logger';
 
 async function appInWorkspace(workspaceId: string, appId: string) {
   const app = await db.workflowApp.findFirst({ where: { id: appId, workspaceId }, select: { id: true, workflowId: true } });
@@ -69,7 +70,7 @@ export async function publishWorkflowApp(
         const app = await db.workflowApp.findUnique({ where: { workflowId }, select: { id: true } });
         if (app) await runTestCases({ workspaceId: ctx.workspace.id, userId: ctx.userId }, app.id);
       } catch (error) {
-        console.error('Starting test cases after publish failed', error);
+        logger.error('Starting test cases after publish failed', error);
       }
     }
     return outcome;

@@ -1,5 +1,6 @@
 import 'server-only';
 import { after } from 'next/server';
+import { logger } from '@/lib/logger';
 
 /**
  * Runs work after the response is sent. Inside a Next.js request, after()
@@ -11,7 +12,7 @@ import { after } from 'next/server';
 // keeps a serverless function alive until it finishes, even after the response.
 export function runNowAndKeepAlive(label: string, work: () => Promise<unknown>) {
   const promise = work().catch((error) => {
-    console.error(`${label} failed`, error);
+    logger.error(`${label} failed`, error);
   });
   try {
     after(() => promise);
@@ -23,7 +24,7 @@ export function runNowAndKeepAlive(label: string, work: () => Promise<unknown>) 
 export function runInBackground(label: string, work: () => Promise<unknown>) {
   const run = () =>
     work().catch((error) => {
-      console.error(`${label} failed`, error);
+      logger.error(`${label} failed`, error);
     });
   try {
     after(run);

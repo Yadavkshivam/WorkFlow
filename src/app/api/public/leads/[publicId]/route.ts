@@ -5,6 +5,7 @@ import { webhookLeadSchema } from '@/modules/leads/schemas';
 import { findActiveSource, webhookSecretFor } from '@/modules/leads/sources';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyWebhookSignature } from '@/modules/leads/webhook-signature';
 import { QuotaExceededError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 
@@ -57,7 +58,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
     if (error instanceof QuotaExceededError) {
       return NextResponse.json({ error: 'Monthly lead limit reached for this workspace.' }, { status: 402 });
     }
-    console.error('Webhook lead intake failed', { publicId, error });
+    logger.error('Webhook lead intake failed', { publicId, error });
     return NextResponse.json({ error: 'Internal error.' }, { status: 500 });
   }
 }
