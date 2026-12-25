@@ -15,3 +15,4 @@ playwright-report
 .vscode
 *.log
 tsconfig.tsbuildinfo
+backups

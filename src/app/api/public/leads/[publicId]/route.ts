@@ -6,6 +6,7 @@ import { findActiveSource, webhookSecretFor } from '@/modules/leads/sources';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyWebhookSignature } from '@/modules/leads/webhook-signature';
 import { QuotaExceededError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { withIdempotency } from '@/lib/idempotency';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +14,8 @@ const MAX_BODY_BYTES = 64_000;
 
 // Signed webhook intake. Each request carries X-NextFlow-Timestamp and
 // X-NextFlow-Signature: v1=hex(HMAC-SHA256(secret, `${timestamp}.${body}`)).
-// Send external_id so retries are recognised and don't create duplicates.
+// Send external_id (or an Idempotency-Key header) so retries are recognised
+// and don't create duplicates.
 export async function POST(req: Request, { params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
 
@@ -47,18 +49,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
     return NextResponse.json({ error: 'Invalid lead.', details: parsed.error.flatten().fieldErrors }, { status: 422 });
   }
 
-  try {
-    const { external_id: externalId, ...input } = parsed.data;
-    const result = await createLead(source.workspaceId, input, { source: 'webhook', sourceId: source.id, externalId });
-    return NextResponse.json(
-      { id: result.lead.id, created: result.created, deduplicated: result.dedupedBy },
-      { status: result.created ? 201 : 200 }
-    );
-  } catch (error) {
-    if (error instanceof QuotaExceededError) {
-      return NextResponse.json({ error: 'Monthly lead limit reached for this workspace.' }, { status: 402 });
+  // Idempotency-Key (optional): a retried delivery replays the first response.
+  return withIdempotency(req, { workspaceId: source.workspaceId, name: `lead-webhook:${source.id}`, body: raw }, async () => {
+    try {
+      const { external_id: externalId, ...input } = parsed.data;
+      const result = await createLead(source.workspaceId, input, { source: 'webhook', sourceId: source.id, externalId });
+      return {
+        status: result.created ? 201 : 200,
+        body: { id: result.lead.id, created: result.created, deduplicated: result.dedupedBy },
+      };
+    } catch (error) {
+      if (error instanceof QuotaExceededError) {
+        return { status: 402, body: { error: 'Monthly lead limit reached for this workspace.' } };
+      }
+      logger.error('Webhook lead intake failed', { publicId, error });
+      return { status: 500, body: { error: 'Internal error.' } };
     }
-    logger.error('Webhook lead intake failed', { publicId, error });
-    return NextResponse.json({ error: 'Internal error.' }, { status: 500 });
-  }
+  });
 }

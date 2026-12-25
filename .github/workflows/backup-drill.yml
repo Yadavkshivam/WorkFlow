@@ -1,0 +1,56 @@
+name: Backup restore drill
+
+# Weekly proof that production backups restore: dumps the database in the
+# BACKUP_DATABASE_URL secret (use a read-only role) and restores it into a
+# throwaway Postgres inside the runner. Nothing is stored or uploaded.
+# Skipped until the secret is set.
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    env:
+      HAS_SECRET: ${{ secrets.BACKUP_DATABASE_URL != '' }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRET == 'true'
+      - name: Install Postgres 16 client
+        if: env.HAS_SECRET == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Back up
+        if: env.HAS_SECRET == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: scripts/db-backup.sh "$RUNNER_TEMP/backups"
+      - name: Restore into a scratch database and compare counts
+        if: env.HAS_SECRET == 'true'
+        env:
+          ADMIN_DATABASE_URL: postgresql://postgres:drill@localhost:5432/postgres
+          SOURCE_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: scripts/db-restore-check.sh "$(ls -t "$RUNNER_TEMP"/backups/*.dump | head -1)"
+      - name: Delete the dump
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/backups"

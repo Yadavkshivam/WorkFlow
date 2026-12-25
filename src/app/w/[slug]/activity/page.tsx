@@ -2,12 +2,24 @@ import { db } from "@/lib/db";
 import { requireWorkspace } from "@/lib/auth/workspace";
 import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
 export default async function ActivityPage() {
   const { workspace, role } = await requireWorkspace("VIEWER");
   const canExport = hasRole(role, "ADMIN");
+
+  // Background jobs that failed after every retry (dead-letter list).
+  const failedJobs = canExport
+    ? await db.jobFailure.findMany({
+        where: { workspaceId: workspace.id, resolvedAt: null },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      })
+    : [];
+  const targetHref = (type: string | null, id: string | null) =>
+    !id ? null : type === "invoice" ? `/w/${workspace.slug}/invoices/${id}` : type === "lead" ? `/w/${workspace.slug}/leads/${id}` : null;
 
   const entries = await db.auditLog.findMany({
     where: { workspaceId: workspace.id },
@@ -34,6 +46,28 @@ export default async function ActivityPage() {
             </button>
             <span className="text-xs text-zinc-500">Leave both empty for the full log. The export is itself logged.</span>
           </form>
+        )}
+        {failedJobs.length > 0 && (
+          <section className="mb-8 rounded border border-red-900/60 bg-red-950/20 p-4">
+            <h2 className="text-sm font-semibold text-red-300">Failed background jobs ({failedJobs.length})</h2>
+            <p className="mt-1 text-xs text-zinc-400">
+              These failed after every retry. Open the item and use its Retry button; the entry clears once a retry succeeds.
+            </p>
+            <ul className="mt-3 space-y-2 text-sm">
+              {failedJobs.map((job) => {
+                const href = targetHref(job.targetType, job.targetId);
+                return (
+                  <li key={job.id} className="flex flex-wrap items-baseline gap-x-3 text-zinc-300">
+                    <span className="font-mono text-xs text-zinc-500">{job.createdAt.toISOString().replace("T", " ").slice(0, 16)}</span>
+                    <span className="font-mono text-xs">{job.job}</span>
+                    {href ? <Link href={href} className="underline underline-offset-2">Open {job.targetType}</Link> : null}
+                    <span className="text-zinc-400">{job.error}</span>
+                    <span className="text-xs text-zinc-500">after {job.attempts} attempt{job.attempts === 1 ? "" : "s"}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
         {entries.length === 0 ? (
           <EmptyState>No activity yet. Deletes, approvals, exports and member changes appear here.</EmptyState>

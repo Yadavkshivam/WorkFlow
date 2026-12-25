@@ -11,7 +11,8 @@ import { runInvoiceChecks } from './checks-service';
 import { assertWithinQuota } from '@/modules/billing/quota';
 import { QuotaExceededError } from '@/lib/errors';
 import type { extractInvoiceTask } from '@/trigger/extractInvoice';
-import { runInBackground } from '@/lib/background';
+import { inlineJobAttempts, runInBackground } from '@/lib/background';
+import { resolveJobFailures } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
 
 /**
@@ -84,6 +85,7 @@ export async function extractInvoice(invoiceId: string, workspaceId: string) {
     });
 
     await runInvoiceChecks(invoiceId, workspaceId);
+    await resolveJobFailures(workspaceId, 'invoice', invoiceId);
   } catch (error) {
     const safeMessage = error instanceof ExtractionError ? error.message : 'Extraction failed unexpectedly.';
     if (!(error instanceof ExtractionError)) logger.error('Invoice extraction failed', { invoiceId, error });
@@ -106,5 +108,8 @@ export async function enqueueInvoiceExtraction(invoiceId: string, workspaceId: s
     return;
   }
 
-  runInBackground(`Inline invoice extraction ${invoiceId}`, () => extractInvoice(invoiceId, workspaceId));
+  runInBackground(`Inline invoice extraction ${invoiceId}`, () => extractInvoice(invoiceId, workspaceId), {
+    attempts: inlineJobAttempts(),
+    deadLetter: { job: 'extract-invoice', workspaceId, targetType: 'invoice', targetId: invoiceId, payload: { invoiceId, workspaceId } },
+  });
 }

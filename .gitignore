@@ -51,3 +51,6 @@ next-env.d.ts
 
 # local development uploads (LocalStorage driver)
 /.data/
+
+# Database backups (scripts/db-backup.sh)
+backups/
