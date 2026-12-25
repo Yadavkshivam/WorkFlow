@@ -3,6 +3,7 @@ import { safeEqual } from '@/lib/crypto';
 import { processDueReminders } from '@/modules/leads/reminders';
 import { processScheduledSends } from '@/modules/leads/scheduled-send';
 import { purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
+import { purgeDeletedWorkspaces } from '@/modules/workspace/lifecycle';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -21,5 +22,6 @@ export async function GET(req: Request) {
   const reminders = await processDueReminders();
   const followUps = await processScheduledSends();
   const expiredIdempotencyKeys = await purgeExpiredIdempotencyKeys();
-  return NextResponse.json({ ...reminders, followUps, expiredIdempotencyKeys });
+  const erasedWorkspaces = await purgeDeletedWorkspaces();
+  return NextResponse.json({ ...reminders, followUps, expiredIdempotencyKeys, erasedWorkspaces });
 }

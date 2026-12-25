@@ -4,6 +4,8 @@ import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { orgWorkspaceSlug, roleFromClerkOrgRole } from '@/lib/auth/roles';
 import { logger } from '@/lib/logger';
+import { assertSeatAvailable } from '@/modules/billing/seats';
+import { QuotaExceededError } from '@/lib/errors';
 
 export const runtime = 'nodejs';
 
@@ -56,6 +58,20 @@ export async function POST(req: NextRequest) {
         if (!userId) break;
         const workspace = await upsertOrgWorkspace(evt.data.organization);
         const role = roleFromClerkOrgRole(evt.data.role);
+        if (evt.type === 'organizationMembership.created' && role !== 'OWNER') {
+          const existing = await db.member.findUnique({ where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } } });
+          if (!existing) {
+            try {
+              await assertSeatAvailable(workspace.id);
+            } catch (error) {
+              if (!(error instanceof QuotaExceededError)) throw error;
+              // Keep Clerk as the source of membership, but record the refusal;
+              // the person is blocked when they open the workspace.
+              await recordAudit({ workspaceId: workspace.id, actorId: ACTOR, action: 'member.seat_limit_reached', targetType: 'member', targetId: userId });
+              break;
+            }
+          }
+        }
         await db.$transaction(async (tx) => {
           await tx.member.upsert({
             where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },

@@ -79,6 +79,8 @@ describeDb('invoice approval and export', () => {
     await db.$executeRawUnsafe(
       'TRUNCATE "InvoiceExport", "DuplicateFlag", "InvoiceLine", "Invoice", "Document", "PurchaseOrderLine", "PurchaseOrder", "AuditLog", "Usage", "Member", "Workspace" CASCADE'
     );
+    // Member, admin and viewer share this team: a plan with enough seats.
+    await db.workspace.create({ data: { name: 'Acme', slug: ACME.orgSlug, clerkOrgId: ACME.orgId, plan: 'growth', planStatus: 'active' } });
   });
 
   afterAll(async () => {

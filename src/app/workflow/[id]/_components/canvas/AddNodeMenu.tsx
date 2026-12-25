@@ -25,6 +25,7 @@ export const ADD_NODE_ITEMS: MenuItem[] = [
   { type: 'httpNode', label: 'HTTP Request', hover: platformHover, position: { x: 700, y: 340 }, data: () => ({ method: 'GET', url: '', headers: '', body: '' }) },
   { type: 'humanReviewNode', label: 'Human Review', hover: platformHover, position: { x: 700, y: 460 }, data: () => ({ title: 'Review this step', instructions: '' }) },
   { type: 'saveRecordNode', label: 'Save Record', hover: platformHover, position: { x: 700, y: 580 }, data: () => ({ collection: 'records' }) },
+  { type: 'createLeadNode', label: 'Create Lead', hover: platformHover, position: { x: 700, y: 640 }, data: () => ({}) },
 ];
 
 export function AddNodeMenu() {

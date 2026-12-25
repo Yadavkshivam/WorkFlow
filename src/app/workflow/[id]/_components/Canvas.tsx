@@ -17,6 +17,7 @@ import { ConditionNode } from './nodes/ConditionNode';
 import { HttpNode } from './nodes/HttpNode';
 import { HumanReviewNode } from './nodes/HumanReviewNode';
 import { SaveRecordNode } from './nodes/SaveRecordNode';
+import { CreateLeadNode } from './nodes/CreateLeadNode';
 import { PublishDialog } from './PublishDialog';
 import { AssistantPanel } from './AssistantPanel';
 import { AddNodeMenu } from './canvas/AddNodeMenu';
@@ -38,6 +39,7 @@ const nodeTypes = {
   httpNode: HttpNode,
   humanReviewNode: HumanReviewNode,
   saveRecordNode: SaveRecordNode,
+  createLeadNode: CreateLeadNode,
 };
 
 interface FlowCanvasProps {

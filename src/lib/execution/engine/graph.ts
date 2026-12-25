@@ -27,6 +27,8 @@ const NODE_TYPE_ALIASES: Record<string, string> = {
   humanReviewNode: 'humanReviewNode',
   saveRecord: 'saveRecordNode',
   saveRecordNode: 'saveRecordNode',
+  createLead: 'createLeadNode',
+  createLeadNode: 'createLeadNode',
 };
 
 const HANDLE_ALIASES: Record<string, string> = {

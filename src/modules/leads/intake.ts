@@ -7,7 +7,7 @@ import { enqueueLeadQualification } from './qualification';
 import { assertWithinQuota } from '@/modules/billing/quota';
 
 export type LeadOrigin = {
-  source: 'manual' | 'form' | 'webhook';
+  source: 'manual' | 'form' | 'webhook' | 'workflow';
   sourceId?: string | null;
   externalId?: string | null;
   actorId?: string | null; // signed-in user for manual leads
