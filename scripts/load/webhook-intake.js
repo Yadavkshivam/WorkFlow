@@ -26,7 +26,7 @@ export function setup() {
   if (!PUBLIC_ID || !SECRET) throw new Error('Set PUBLIC_ID and SECRET (from a webhook lead source on staging).');
 }
 
-export default function () {
+export default function iteration() {
   const id = `${__VU}-${__ITER}-${Date.now()}`;
   const body = JSON.stringify({ name: `Load ${id}`, email: `load-${id}@example.com`, company: 'k6', message: 'Load test lead', external_id: id });
   const timestamp = Math.floor(Date.now() / 1000);

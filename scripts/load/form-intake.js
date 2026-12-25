@@ -17,7 +17,7 @@ export const options = {
   },
 };
 
-export default function () {
+export default function iteration() {
   const id = `${__VU}-${__ITER}-${Date.now()}`;
   const res = http.post(`${BASE_URL}/api/public/forms/${PUBLIC_ID}`, JSON.stringify({ name: `Form ${id}`, email: `form-${id}@example.com`, message: 'k6' }), {
     headers: { 'Content-Type': 'application/json' },

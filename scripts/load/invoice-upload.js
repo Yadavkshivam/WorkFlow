@@ -25,7 +25,7 @@ export function setup() {
   if (!SESSION) fail('Set SESSION to a signed-in cookie header value.');
 }
 
-export default function () {
+export default function iteration() {
   const headers = { 'Content-Type': 'application/json', Cookie: SESSION };
   const name = `load-${__VU}-${__ITER}-${Date.now()}.pdf`;
   const slotRes = http.post(`${BASE_URL}/api/invoices/uploads`, JSON.stringify({ files: [{ name, size: pdf.byteLength, type: 'application/pdf' }] }), { headers, tags: { step: 'slot' } });
