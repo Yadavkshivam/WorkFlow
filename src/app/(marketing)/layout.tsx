@@ -26,7 +26,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t border-zinc-800/60 text-sm text-zinc-500">
+      <footer className="border-t border-zinc-800/60 text-sm text-zinc-400">
         <div className="mx-auto max-w-6xl px-6 py-8 flex flex-wrap gap-x-6 gap-y-2">
           <span>© {new Date().getFullYear()} {SITE.legalEntity}</span>
           <Link href="/pricing" className="hover:text-zinc-300">Pricing</Link>

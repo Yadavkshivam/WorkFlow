@@ -105,7 +105,7 @@ curl -X POST "$WEBHOOK_URL" -H 'Content-Type: application/json' \\
 
         <Section id="limits" title="Plan limits">
           <table className="w-full text-sm">
-            <thead className="text-left text-zinc-500">
+            <thead className="text-left text-zinc-400">
               <tr>
                 <th className="py-1 pr-4 font-medium">Plan</th>
                 <th className="py-1 pr-4 font-medium">Invoices / month</th>

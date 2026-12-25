@@ -12,7 +12,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
         </p>
       ) : null}
       <h1 className="text-3xl font-bold text-white">{title}</h1>
-      <p className="mt-2 text-sm text-zinc-500">Last updated {updated} · {SITE.legalEntity}, {SITE.address}</p>
+      <p className="mt-2 text-sm text-zinc-400">Last updated {updated} · {SITE.legalEntity}, {SITE.address}</p>
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-zinc-300 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-white [&_h2]:mt-8 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1">
         {children}
       </div>
