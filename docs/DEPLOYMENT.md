@@ -78,6 +78,8 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 - Rate limits (required): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Production refuses to run the in-memory limiter, because each server instance would count separately. On exactly one server (a single Docker container) you may set `RATE_LIMIT_ALLOW_MEMORY=true` instead.
 - Error tracking (recommended): create a Next.js project in Sentry and set `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser). Optional: `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.1`). Personal data collection is switched off in `src/lib/sentry-privacy.ts`.
 - Logs: production server logs are one JSON object per line; set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change verbosity.
+- AI cost (optional): `AI_PRICES_JSON`, your prices in US dollars per million tokens per model, e.g. `{"claude-opus-5-5":{"input":...,"output":...}}`. Without it the Usage page shows tokens but no cost. See `docs/OBSERVABILITY.md`.
+- CI only (optional): `E2E_CLERK_USER_EMAIL` repository secret for the signed-in browser journeys; `ANTHROPIC_API_KEY` secret for the manual AI extraction eval workflow.
 - Legal pages: `NEXT_PUBLIC_LEGAL_ENTITY`, `NEXT_PUBLIC_LEGAL_ADDRESS`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`. After a lawyer reviews `/privacy`, `/terms` and `/dpa`, set `NEXT_PUBLIC_LEGAL_REVIEWED=true` to remove the template banner.
 
 ## 8. Web app (Vercel)
