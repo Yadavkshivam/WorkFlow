@@ -6,6 +6,23 @@ export type RateLimitResult = { allowed: boolean; remaining: number; resetSecond
 // Fixed-window counter. Uses Upstash Redis (REST) when configured so limits are
 // shared across server instances; otherwise an in-process map, which is only
 // suitable for local development and single-instance hosting.
+//
+// Production requires Upstash: on serverless or multi-instance hosting each
+// instance would keep its own counts, so the real limit would be N times higher.
+// Single-instance hosts (one Docker container) can opt out with
+// RATE_LIMIT_ALLOW_MEMORY=true.
+export class RateLimitConfigError extends Error {}
+
+export function assertRateLimitConfigured(env: Record<string, string | undefined> = process.env) {
+  const upstash = Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN);
+  if (!upstash && env.NODE_ENV === 'production' && env.RATE_LIMIT_ALLOW_MEMORY !== 'true') {
+    throw new RateLimitConfigError(
+      'Rate limiting needs UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in production (or RATE_LIMIT_ALLOW_MEMORY=true on a single instance).',
+    );
+  }
+  return upstash;
+}
+
 const memory = new Map<string, { count: number; resetAt: number }>();
 
 async function upstashIncrement(key: string, windowSeconds: number) {
@@ -29,7 +46,7 @@ export async function rateLimit(name: string, id: string, limit: number, windowS
   const resetSeconds = windowStart + windowSeconds - Math.floor(Date.now() / 1000);
 
   let count: number;
-  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
+  if (assertRateLimitConfigured()) {
     try {
       count = await upstashIncrement(key, windowSeconds);
     } catch (error) {

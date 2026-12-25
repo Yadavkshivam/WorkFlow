@@ -1,11 +1,13 @@
 import { db } from "@/lib/db";
 import { requireWorkspace } from "@/lib/auth/workspace";
+import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
 
 export const dynamic = "force-dynamic";
 
 export default async function ActivityPage() {
-  const { workspace } = await requireWorkspace("VIEWER");
+  const { workspace, role } = await requireWorkspace("VIEWER");
+  const canExport = hasRole(role, "ADMIN");
 
   const entries = await db.auditLog.findMany({
     where: { workspaceId: workspace.id },
@@ -17,6 +19,22 @@ export default async function ActivityPage() {
     <div className="min-h-screen bg-zinc-950 text-white">
       <PageHeader title="Activity" description="Sensitive actions in this workspace, newest first." />
       <div className="px-8 py-8 max-w-5xl">
+        {canExport && (
+          <form method="get" action="/api/audit-log/export" className="mb-6 flex flex-wrap items-end gap-3 text-sm">
+            <label className="flex flex-col gap-1 text-zinc-400">
+              From (UTC)
+              <input type="date" name="from" className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-zinc-200" />
+            </label>
+            <label className="flex flex-col gap-1 text-zinc-400">
+              To (UTC)
+              <input type="date" name="to" className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-zinc-200" />
+            </label>
+            <button type="submit" className="rounded bg-zinc-100 px-3 py-1.5 font-medium text-zinc-900 hover:bg-white">
+              Export CSV
+            </button>
+            <span className="text-xs text-zinc-500">Leave both empty for the full log. The export is itself logged.</span>
+          </form>
+        )}
         {entries.length === 0 ? (
           <EmptyState>No activity yet. Deletes, approvals, exports and member changes appear here.</EmptyState>
         ) : (

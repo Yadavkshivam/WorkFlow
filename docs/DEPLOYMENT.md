@@ -75,7 +75,7 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
   - `CRON_SECRET`: a long random string.
 - `APP_URL=https://<domain>`
 - Email (optional): `RESEND_API_KEY` and a verified `EMAIL_FROM` address.
-- Rate limits across instances (recommended): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+- Rate limits (required): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Production refuses to run the in-memory limiter, because each server instance would count separately. On exactly one server (a single Docker container) you may set `RATE_LIMIT_ALLOW_MEMORY=true` instead.
 - Error tracking (recommended): create a Next.js project in Sentry and set `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser). Optional: `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.1`). Personal data collection is switched off in `src/lib/sentry-privacy.ts`.
 - Logs: production server logs are one JSON object per line; set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change verbosity.
 - Legal pages: `NEXT_PUBLIC_LEGAL_ENTITY`, `NEXT_PUBLIC_LEGAL_ADDRESS`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`. After a lawyer reviews `/privacy`, `/terms` and `/dpa`, set `NEXT_PUBLIC_LEGAL_REVIEWED=true` to remove the template banner.

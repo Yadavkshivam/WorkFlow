@@ -27,7 +27,7 @@ export type ExportInvoice = {
 // Text cells starting with these can run as formulas in Excel/Sheets.
 const FORMULA_START = /^[=+\-@\t\r]/;
 
-function textCell(value: string | null | undefined) {
+export function textCell(value: string | null | undefined) {
   if (value === null || value === undefined) return '';
   const safe = FORMULA_START.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
