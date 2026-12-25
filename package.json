@@ -12,6 +12,7 @@
     "test:watch": "jest --watch",
     "test:e2e": "playwright test",
     "check:env": "node scripts/check-env.mjs",
+    "eval:extraction": "RUN_AI_EVAL=1 jest evals/invoices --runInBand --coverage=false",
     "db:migrate": "prisma migrate deploy",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
