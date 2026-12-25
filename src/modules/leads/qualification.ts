@@ -40,7 +40,7 @@ export async function qualifyLead(leadId: string, workspaceId: string) {
       },
       idealCustomer: lead.workspace.icpText,
     });
-    await incrementUsage(workspaceId, { aiCalls: 1 });
+    await incrementUsage(workspaceId, { aiCalls: 1, tokens: result.tokens });
 
     const score = Math.max(0, Math.min(100, Math.round(result.score)));
     await db.$transaction([

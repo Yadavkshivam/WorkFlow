@@ -102,8 +102,8 @@ export async function assistWorkflow(workflowId: string, input: z.input<typeof a
     const currentEdges = parsed.edges as Edge[];
     const current = parsed.mode === 'modify' ? graphToSpec(forModel(currentNodes), currentEdges, workflow.name) : null;
 
-    const { spec } = await getWorkflowAssistant().design({ request: parsed.request, current, history: parsed.history });
-    await incrementUsage(workspace.id, { aiCalls: 1 });
+    const { spec, tokens } = await getWorkflowAssistant().design({ request: parsed.request, current, history: parsed.history });
+    await incrementUsage(workspace.id, { aiCalls: 1, tokens });
 
     // "Start over" keeps only the form and result nodes (their ids and places).
     const base = parsed.mode === 'modify' ? currentNodes : currentNodes.filter((node) => node.type === 'requestInputs' || node.type === 'responseNode');

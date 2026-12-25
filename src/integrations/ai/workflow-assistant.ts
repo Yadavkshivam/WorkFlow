@@ -3,6 +3,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { ExtractionError } from './invoice-extractor';
 import { workflowSpecSchema, type WorkflowSpec } from '@/modules/apps/assistant-spec';
+import type { AiTokenUsage } from '@/lib/ai-usage';
+import { tokensFrom } from '@/lib/ai-usage';
+import { traced } from '@/lib/tracing';
 
 // The canvas AI assistant: turns a plain-language description (or a change
 // request plus the current workflow) into a workflow spec.
@@ -15,7 +18,7 @@ export type AssistantRequest = {
 
 export interface WorkflowAssistant {
   readonly name: string;
-  design(input: AssistantRequest): Promise<{ spec: WorkflowSpec; model: string }>;
+  design(input: AssistantRequest): Promise<{ spec: WorkflowSpec; model: string; tokens?: AiTokenUsage }>;
 }
 
 const SYSTEM_PROMPT = `You design workflows for NextFlow, a no-code tool where business teams build AI workflows on a canvas and publish them as apps with a form.
@@ -74,7 +77,7 @@ class AnthropicWorkflowAssistant implements WorkflowAssistant {
   async design(input: AssistantRequest) {
     let response;
     try {
-      response = await this.client.beta.messages.parse({
+      response = await traced('ai.workflow_assistant', 'ai.request', { model: this.model }, () => this.client.beta.messages.parse({
         model: this.model,
         max_tokens: 16_000,
         betas: ['server-side-fallback-2026-07-01'],
@@ -82,7 +85,7 @@ class AnthropicWorkflowAssistant implements WorkflowAssistant {
         output_config: { effort: 'medium', format: betaZodOutputFormat(workflowSpecSchema) },
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: userMessage(input) }],
-      });
+      }));
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
         throw new ExtractionError('The AI provider rejected the API key. Check ANTHROPIC_API_KEY.');
@@ -95,7 +98,7 @@ class AnthropicWorkflowAssistant implements WorkflowAssistant {
     if (response.stop_reason === 'refusal') throw new ExtractionError('The AI provider declined this request.');
     if (response.stop_reason === 'max_tokens') throw new ExtractionError('The workflow was too large to build in one go. Describe a smaller part first.');
     if (!response.parsed_output) throw new ExtractionError('The AI response was not in the expected format. Try again.', true);
-    return { spec: response.parsed_output, model: response.model };
+    return { spec: response.parsed_output, model: response.model, tokens: tokensFrom(response.usage) };
   }
 }
 

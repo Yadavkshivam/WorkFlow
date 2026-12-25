@@ -46,7 +46,7 @@ export async function extractInvoice(invoiceId: string, workspaceId: string) {
       throw error;
     }
     const result = await getInvoiceExtractor().extract({ bytes, mimeType: document.mimeType });
-    await incrementUsage(workspaceId, { aiCalls: 1 });
+    await incrementUsage(workspaceId, { aiCalls: 1, tokens: result.tokens });
 
     if (!result.data.is_invoice) {
       throw new ExtractionError('This document does not look like an invoice.');

@@ -2,6 +2,7 @@ import 'server-only';
 import { after } from 'next/server';
 import { logger } from '@/lib/logger';
 import { recordJobFailure, type JobRef } from '@/lib/jobs';
+import { traced } from '@/lib/tracing';
 
 /**
  * Runs work after the response is sent. Inside a Next.js request, after()
@@ -33,7 +34,7 @@ export async function withRetries(label: string, work: () => Promise<unknown>, o
   const backoffMs = options.backoffMs ?? 2_000;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await work();
+      return await traced(`job.${label}`, 'job', { attempt }, work);
     } catch (error) {
       if (attempt >= attempts) {
         logger.error(`${label} failed`, { attempts: attempt, error });

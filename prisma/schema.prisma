@@ -204,6 +204,9 @@ model Usage {
   invoices    Int    @default(0)
   leads       Int    @default(0)
   aiCalls     Int    @default(0)
+  // Tokens reported by the AI provider; cost is estimated from AI_PRICES_JSON.
+  aiInputTokens  Int @default(0)
+  aiOutputTokens Int @default(0)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
