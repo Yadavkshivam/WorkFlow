@@ -18,6 +18,7 @@ import {
   updateLead,
   updateLeadSettings,
 } from "@/modules/leads/service";
+import { cancelScheduledSend, scheduleDraftSend } from "@/modules/leads/scheduled-send";
 import { createLeadSource, rotateWebhookSecret, setLeadSourceActive } from "@/modules/leads/sources";
 
 const refresh = () => revalidatePath('/w', 'layout');
@@ -113,4 +114,12 @@ export async function rotateWebhookSecretAction(sourceId: string) {
 
 export async function setLeadSourceActiveAction(sourceId: string, isActive: boolean) {
   return run('Update lead source failed', 'ADMIN', (ctx) => setLeadSourceActive(ctx, sourceId, Boolean(isActive)));
+}
+
+export async function scheduleDraftSendAction(draftId: string, sendAt: string) {
+  return run('Schedule send failed', 'OPERATOR', (ctx) => scheduleDraftSend(ctx, draftId, { sendAt }));
+}
+
+export async function cancelScheduledSendAction(draftId: string) {
+  return run('Cancel scheduled send failed', 'OPERATOR', (ctx) => cancelScheduledSend(ctx, draftId));
 }

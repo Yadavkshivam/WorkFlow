@@ -9,6 +9,8 @@ import {
   closeReminderAction,
   generateDraftAction,
   markDraftSentAction,
+  scheduleDraftSendAction,
+  cancelScheduledSendAction,
   moveLeadStageAction,
   rejectDraftAction,
   requalifyLeadAction,
@@ -105,12 +107,13 @@ export function RequalifyButton({ leadId }: { leadId: string }) {
 }
 
 // ── Drafts ────────────────────────────────────────────────────────────────
-export type DraftView = { id: string; subject: string; body: string; status: string; version: number; createdAt: string; model: string | null };
+export type DraftView = { id: string; subject: string; body: string; status: string; version: number; createdAt: string; model: string | null; sendStatus: string; scheduledSendAt: string | null; sentAt: string | null; sendError: string | null };
 
 function DraftCard({ draft, leadEmail, canEdit }: { draft: DraftView; leadEmail: string | null; canEdit: boolean }) {
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [copied, setCopied] = useState(false);
+  const [sendAt, setSendAt] = useState("");
   const { error, pending, run } = useAction();
   const dirty = subject !== draft.subject || body !== draft.body;
   const editable = canEdit && draft.status === "DRAFT";
@@ -158,6 +161,33 @@ function DraftCard({ draft, leadEmail, canEdit }: { draft: DraftView; leadEmail:
           ) : null}
           <button type="button" className={primary} disabled={pending} onClick={() => run(() => markDraftSentAction(draft.id))}>I sent it</button>
         </div>
+      ) : null}
+
+      {/* Scheduled auto-send: the cron runner emails the lead at the chosen time. */}
+      {canEdit && draft.status === "APPROVED" && leadEmail ? (
+        draft.sendStatus === "SENT" ? (
+          <p className="text-xs text-emerald-400">Sent automatically{draft.sentAt ? <> · <LocalTime iso={draft.sentAt} /></> : null}</p>
+        ) : draft.sendStatus === "SCHEDULED" || draft.sendStatus === "SENDING" ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+            <span>Will be emailed to {leadEmail}{draft.scheduledSendAt ? <> at <LocalTime iso={draft.scheduledSendAt} /></> : null}</span>
+            {draft.sendStatus === "SCHEDULED" ? (
+              <button type="button" className={secondary} disabled={pending} onClick={() => run(() => cancelScheduledSendAction(draft.id))}>Cancel</button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="datetime-local" className={inputClass} style={{ width: "auto" }} value={sendAt} onChange={(e) => setSendAt(e.target.value)} aria-label="Send at" />
+            <button
+              type="button"
+              className={primary}
+              disabled={pending || !sendAt}
+              onClick={() => run(() => scheduleDraftSendAction(draft.id, new Date(sendAt).toISOString()))}
+            >
+              Schedule send
+            </button>
+            {draft.sendStatus === "FAILED" ? <span className="text-xs text-red-400">Last send failed: {draft.sendError ?? "unknown error"}</span> : null}
+          </div>
+        )
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
     </div>

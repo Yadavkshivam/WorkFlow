@@ -102,6 +102,14 @@ enum DraftStatus {
   REJECTED
 }
 
+enum DraftSendStatus {
+  NONE
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+}
+
 enum ReminderStatus {
   SCHEDULED
   SENT
@@ -567,11 +575,19 @@ model FollowUpDraft {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
+  // Scheduled auto-send (approved drafts only)
+  sendStatus      DraftSendStatus @default(NONE)
+  scheduledSendAt DateTime?
+  scheduledById   String?
+  sentAt          DateTime?
+  sendError       String?
+
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, status])
   @@index([leadId, createdAt])
+  @@index([sendStatus, scheduledSendAt])
 }
 
 model Reminder {
