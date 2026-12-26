@@ -144,12 +144,33 @@ export function resolveReference(values: Record<string, unknown>, reference: str
   return current;
 }
 
-export function interpolate(template: string, values: Record<string, unknown>) {
-  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key: string) => {
+// format (optional) adjusts each filled-in value, e.g. to escape it for a URL.
+export function interpolate(
+  template: string,
+  values: Record<string, unknown>,
+  format?: (text: string, offset: number, template: string) => string
+) {
+  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_match, key: string, offset: number) => {
     const value = resolveReference(values, key);
-    if (Array.isArray(value) && value.every((item) => typeof item === 'string')) return value.join('\n');
-    return typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+    const text = Array.isArray(value) && value.every((item) => typeof item === 'string')
+      ? value.join('\n')
+      : typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+    return format ? format(text, offset, template) : text;
   });
+}
+
+// URLs: a value in the path or query is percent-encoded, so it cannot add
+// query parameters or change the path. A value before that (the scheme and
+// host, or a whole URL from an earlier step) is used as it is.
+export function interpolateUrl(template: string, values: Record<string, unknown>) {
+  return interpolate(template, values, (text, offset, source) =>
+    /^\s*[a-z][a-z0-9+.-]*:\/\/[^/?#]+[/?#]/i.test(source.slice(0, offset)) ? encodeURIComponent(text) : text
+  );
+}
+
+// Header lines: line breaks in a value would start a new header, so they become spaces.
+export function interpolateHeaderLines(template: string, values: Record<string, unknown>) {
+  return interpolate(template, values, (text) => text.replace(/[\r\n]+/g, ' '));
 }
 
 // For JSON templates (HTTP bodies): a reference inside a JSON string is
@@ -569,8 +590,8 @@ registerNodeExecutor('httpNode', async ({ node, edges, outputs, inputs, scope, r
   const method = String(data.method ?? 'GET').toUpperCase();
   const request = {
     method,
-    url: interpolate(String(data.url ?? ''), values).trim(),
-    headers: /^\s*\{/.test(String(data.headers ?? '')) ? interpolateJson(String(data.headers ?? ''), values) : interpolate(String(data.headers ?? ''), values),
+    url: interpolateUrl(String(data.url ?? ''), values).trim(),
+    headers: /^\s*\{/.test(String(data.headers ?? '')) ? interpolateJson(String(data.headers ?? ''), values) : interpolateHeaderLines(String(data.headers ?? ''), values),
     body:
       method === 'GET' || method === 'DELETE'
         ? ''

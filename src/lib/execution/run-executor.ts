@@ -111,9 +111,14 @@ export async function executeRun(payload: ExecuteRunPayload) {
     await save(result.status, result.details, result.state);
     return result;
   } catch (error) {
-    // Graph errors (cycles, missing nodes) happen before any step runs.
+    // Graph errors (cycles, missing nodes) happen before any step runs; other
+    // errors (e.g. saving progress) can come mid-run. Keep the steps already
+    // recorded so the history still shows what finished, and add the error.
     const message = error instanceof Error ? error.message : String(error);
-    await save('failed', [{ id: 'workflow', name: 'Workflow', type: 'workflow', status: 'failed', error: message }]);
+    const current = await db.workflowRun.findFirst({ where: runWhere, select: { nodeDetails: true } }).catch(() => null);
+    const recorded = (Array.isArray(current?.nodeDetails) ? current.nodeDetails : []) as unknown as NodeLog[];
+    const kept = recorded.map((detail) => (detail?.status === 'running' ? { ...detail, status: 'failed' as const } : detail));
+    await save('failed', [...kept, { id: 'workflow', name: 'Workflow', type: 'workflow', status: 'failed', error: message }]);
     throw error;
   }
 }

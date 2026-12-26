@@ -25,6 +25,7 @@ import { evaluateCondition, runGraph, buildExtractRequest, buildVariableScope, i
 import { isPrivateAddress, parseHeaders, assertPublicUrl, safeLookup } from '@/lib/execution/http-node';
 import { checkAll } from '../test-checks';
 import { jsonSchemaForFields, toolName } from '../mcp';
+import { interpolateHeaderLines, interpolateUrl } from '@/lib/execution/engine';
 import { WORKFLOW_TEMPLATES } from '../templates';
 import { checkWorkflowForPublish, injectInputs, resultFromRun } from '../graph';
 import { validateInputs } from '../fields';
@@ -262,5 +263,20 @@ describe('test checks and MCP schemas', () => {
       const { nodes, edges } = template.build();
       expect(checkWorkflowForPublish(nodes, edges).errors).toEqual([]);
     }
+  });
+});
+
+describe('HTTP step value escaping', () => {
+  it('encodes values in the path and query but not a whole URL', () => {
+    const values = { inputs: { q: 'a&delete=true#x', id: '../admin', url: 'https://api.example.com/v1?x=1' } };
+    expect(interpolateUrl('https://api.example.com/items/{{inputs.id}}?q={{inputs.q}}', values)).toBe(
+      'https://api.example.com/items/..%2Fadmin?q=a%26delete%3Dtrue%23x'
+    );
+    expect(interpolateUrl('{{inputs.url}}', values)).toBe('https://api.example.com/v1?x=1');
+  });
+
+  it('keeps a value from starting a new header line', () => {
+    const headers = interpolateHeaderLines('X-Name: {{inputs.name}}', { inputs: { name: 'x\r\nAuthorization: Bearer evil' } });
+    expect(headers.split('\n')).toHaveLength(1);
   });
 });

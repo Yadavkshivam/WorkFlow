@@ -86,7 +86,8 @@ export function injectInputs(nodes: Node[], values: InputValues): Node[] {
       ...node,
       data: {
         ...data,
-        fields: fields.map((field) => ({ ...field, value: values[String(field.name)] ?? '' })),
+        // Look values up by the same cleaned name validateInputs used (trimmed, at most 60 characters).
+        fields: fields.map((field, index) => ({ ...field, value: values[toPublishedField(field, index).name] ?? '' })),
       },
     };
   });

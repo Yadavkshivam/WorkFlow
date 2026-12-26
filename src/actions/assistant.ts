@@ -46,14 +46,59 @@ function redactHeaders(headers: unknown) {
     .join('\n');
 }
 
-// Values typed on the canvas (test inputs, images, HTTP header values) never go to the model.
-function forModel(nodes: Node[]) {
+// Query values and token-like text in an HTTP step's URL and body are
+// replaced by numbered placeholders, kept here per node, and put back after.
+type HiddenValues = Map<string, Map<string, string>>;
+
+const TOKEN = /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}/g;
+
+function hideIn(text: unknown, store: Map<string, string>, mode: 'url' | 'body') {
+  if (typeof text !== 'string' || !text) return text;
+  const hide = (value: string) => {
+    const placeholder = `[hidden-${store.size + 1}]`;
+    store.set(placeholder, value);
+    return placeholder;
+  };
+  // {{references}} stay readable so the model can still change them.
+  return text
+    .split(/(\{\{[^}]*\}\})/)
+    .map((part) => {
+      if (part.startsWith('{{')) return part;
+      if (mode === 'url') return part.replace(/([?&][^=&#]+=)([^&#]+)/g, (_match, key: string, value: string) => `${key}${hide(value)}`);
+      return part.replace(TOKEN, (value) => hide(value));
+    })
+    .join('');
+}
+
+// Values typed on the canvas (test inputs, images, HTTP header values, URL
+// query values, keys in bodies) never go to the model.
+function forModel(nodes: Node[], hidden: HiddenValues) {
   return nodes.map((node) => {
     if (node.type === 'requestInputs') {
       return { ...node, data: { ...node.data, fields: ((node.data as any)?.fields ?? []).map((field: any) => ({ ...field, value: '' })) } };
     }
-    if (node.type === 'httpNode') return { ...node, data: { ...node.data, headers: redactHeaders((node.data as any)?.headers) } };
+    if (node.type === 'httpNode') {
+      const store = new Map<string, string>();
+      hidden.set(node.id, store);
+      const data = (node.data ?? {}) as Record<string, unknown>;
+      return {
+        ...node,
+        data: { ...data, headers: redactHeaders(data.headers), url: hideIn(data.url, store, 'url'), body: hideIn(data.body, store, 'body') },
+      };
+    }
     return node;
+  });
+}
+
+// Puts back URL and body values the model kept as placeholders.
+function restoreHidden(nodes: Node[], hidden: HiddenValues) {
+  return nodes.map((node) => {
+    const store = hidden.get(node.id);
+    if (node.type !== 'httpNode' || !store || store.size === 0) return node;
+    const data = (node.data ?? {}) as Record<string, unknown>;
+    const put = (value: unknown) =>
+      typeof value === 'string' ? value.replace(/\[hidden-\d+\]/g, (placeholder) => store.get(placeholder) ?? placeholder) : value;
+    return { ...node, data: { ...data, url: put(data.url), body: put(data.body) } };
   });
 }
 
@@ -99,7 +144,8 @@ export async function assistWorkflow(workflowId: string, input: z.input<typeof a
 
     const currentNodes = parsed.nodes as Node[];
     const currentEdges = parsed.edges as Edge[];
-    const current = parsed.mode === 'modify' ? graphToSpec(forModel(currentNodes), currentEdges, workflow.name) : null;
+    const hidden: HiddenValues = new Map();
+    const current = parsed.mode === 'modify' ? graphToSpec(forModel(currentNodes, hidden), currentEdges, workflow.name) : null;
 
     const { spec } = await getWorkflowAssistant().design({ request: parsed.request, current, history: parsed.history });
     await incrementUsage(workspace.id, { aiCalls: 1 });
@@ -113,7 +159,7 @@ export async function assistWorkflow(workflowId: string, input: z.input<typeof a
     const publishProblems = checkWorkflowForPublish(built.nodes, built.edges).errors.map((error) => `Before publishing: ${error}`);
 
     const result: AssistResult = {
-      nodes: parsed.mode === 'modify' ? restoreHeaders(built.nodes, currentNodes) : built.nodes,
+      nodes: parsed.mode === 'modify' ? restoreHidden(restoreHeaders(built.nodes, currentNodes), hidden) : built.nodes,
       edges: built.edges,
       summary: built.summary,
       name: built.name,
