@@ -1,0 +1,49 @@
+import { NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+import { errorResponse } from '@/lib/api-errors';
+import { rateLimit } from '@/lib/rate-limit';
+import { authenticateApiKey } from '@/modules/apps/api-keys';
+import { startAppRunAs } from '@/modules/apps/service';
+
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
+// Webhook / API trigger for a published app. Authenticate with a workspace
+// API key: "Authorization: Bearer nfk_...". Send { "inputs": { ... } }, or the
+// form values as the whole JSON body (handy for webhooks you can't shape).
+export async function POST(req: Request, { params }: { params: Promise<{ appSlug: string }> }) {
+  try {
+    const auth = await authenticateApiKey(req);
+    if (!auth) return NextResponse.json({ error: 'Invalid or missing API key' }, { status: 401 });
+
+    const limit = await rateLimit('app-api', auth.keyId, 60, 60);
+    if (!limit.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
+    }
+
+    const { appSlug } = await params;
+    const app = await db.workflowApp.findFirst({
+      where: { workspaceId: auth.workspaceId, slug: appSlug, isActive: true, apiEnabled: true },
+      select: { id: true },
+    });
+    if (!app) return NextResponse.json({ error: 'App not found or API access is off' }, { status: 404 });
+
+    const text = await req.text();
+    if (text.length > 6_000_000) return NextResponse.json({ error: 'Body too large' }, { status: 413 });
+    let body: any = {};
+    try {
+      body = text ? JSON.parse(text) : {};
+    } catch {
+      return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 });
+    }
+    const inputs = body && typeof body === 'object' && body.inputs && typeof body.inputs === 'object' ? body.inputs : body;
+
+    const outcome = await startAppRunAs({ workspaceId: auth.workspaceId, actorId: auth.actorId, appId: app.id, submitted: inputs, source: 'api', require: 'apiEnabled' });
+    if (!outcome.ok) return NextResponse.json({ error: 'Some fields are invalid', fieldErrors: outcome.fieldErrors }, { status: 422 });
+
+    const statusUrl = new URL(`/api/public/apps/runs/${outcome.runId}`, req.url).toString();
+    return NextResponse.json({ runId: outcome.runId, statusUrl }, { status: 202 });
+  } catch (error) {
+    return errorResponse(error, 'Public app run error:');
+  }
+}

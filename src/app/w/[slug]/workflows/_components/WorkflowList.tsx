@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Pencil, Trash2, Loader2, Zap, Clock, CheckCircle2, XCircle, PlayCircle, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Zap, Clock, CheckCircle2, XCircle, PlayCircle, ChevronRight, LayoutTemplate } from "lucide-react";
 import { createWorkflow, deleteWorkflow, renameWorkflow } from "@/actions/workflow";
+import { createWorkflowFromTemplate } from "@/actions/apps";
+import { WORKFLOW_TEMPLATES } from "@/modules/apps/templates";
 
 type WorkflowType = {
   id: string;
@@ -44,6 +46,18 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [templateBusy, setTemplateBusy] = useState<string | null>(null);
+
+  const handleTemplate = async (templateId: string) => {
+    setTemplateBusy(templateId);
+    try {
+      const result = await createWorkflowFromTemplate(templateId);
+      if (result.ok && result.data) router.push(`/workflow/${result.data.workflowId}`);
+      else if (!result.ok) alert(result.error);
+    } finally {
+      setTemplateBusy(null);
+    }
+  };
 
   const handleCreate = async () => {
     setIsCreating(true);
@@ -80,14 +94,42 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
       {/* Toolbar */}
       <div className="flex items-center justify-between">
         <p className="text-sm text-zinc-500">{initialWorkflows.length} workflow{initialWorkflows.length !== 1 ? 's' : ''}</p>
-        {canEdit && <button
+        {canEdit && <div className="flex items-center gap-2">
+        <div className="relative group">
+          <button
+            type="button"
+            disabled={templateBusy !== null}
+            className="flex items-center gap-2 border border-zinc-700 text-zinc-300 hover:text-white hover:border-pink-500/60 px-4 py-2 rounded-lg font-medium text-sm transition-all disabled:opacity-50"
+          >
+            {templateBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LayoutTemplate className="w-4 h-4" />}
+            From template
+          </button>
+          <div className="absolute right-0 top-full pt-2 hidden group-hover:block group-focus-within:block z-20">
+            <div className="w-80 rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-xl">
+              {WORKFLOW_TEMPLATES.map((template) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => handleTemplate(template.id)}
+                  disabled={templateBusy !== null}
+                  className="w-full rounded-lg px-3 py-2 text-left hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  <span className="block text-sm font-medium text-zinc-100">{template.name}</span>
+                  <span className="block text-xs text-zinc-500">{template.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <button
           onClick={handleCreate}
           disabled={isCreating}
           className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-lg shadow-purple-900/30 disabled:opacity-50"
         >
           {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
           New Workflow
-        </button>}
+        </button>
+        </div>}
       </div>
 
       {/* Empty state */}

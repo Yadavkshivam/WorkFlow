@@ -24,6 +24,7 @@ enum RunStatus {
   success
   failed
   partial
+  waiting // paused at a human review step
 }
 
 enum RunScope {
@@ -144,6 +145,11 @@ model Workspace {
   usage     Usage[]
   workflows Workflow[]
   runs      WorkflowRun[]
+  apps      WorkflowApp[]
+  reviews   WorkflowReview[]
+  records   AppRecord[]
+  testCases AppTestCase[]
+  apiKeys   WorkspaceApiKey[]
 
   documents          Document[]
   invoices           Invoice[]
@@ -214,31 +220,101 @@ model Workflow {
 
   workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   runs      WorkflowRun[]
+  app       WorkflowApp?
 
   @@index([userId])
   @@index([workspaceId, updatedAt])
 }
 
 model WorkflowRun {
-  id          String    @id @default(uuid())
-  workspaceId String
-  workflowId  String
-  userId      String // Clerk user ID that started the run
-  status      RunStatus
-  scope       RunScope
-  duration    Int? // Execution time in ms
-  startedAt   DateTime  @default(now())
-  completedAt DateTime?
-  nodeDetails Json      @default("[]") // Detailed status per node
-  outputs     Json? // Full per-node outputs; the workflow definition is never mutated by a run
-  definition  Json? // Snapshot of { nodes, edges } the run executed
+  id           String    @id @default(uuid())
+  workspaceId  String
+  workflowId   String
+  userId       String // Clerk user ID that started the run
+  status       RunStatus
+  scope        RunScope
+  duration     Int? // Execution time in ms
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  nodeDetails  Json      @default("[]") // Detailed status per node
+  outputs      Json? // Full per-node outputs; the workflow definition is never mutated by a run
+  definition   Json? // Snapshot of { nodes, edges } the run executed
+  // Set when the run was started from a published app; null for canvas runs.
+  appVersionId String?
+  inputs       Json? // Validated form inputs of an app run (large files replaced by a marker)
+  // Full outputs of finished steps and skipped steps, so a run can resume after
+  // a review or retry from the failed step without repeating earlier steps.
+  state        Json?
+  source       String    @default("canvas") // canvas | app | api | schedule | mcp | test
+  testCaseId   String?
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  workflow  Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflow   Workflow            @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  appVersion WorkflowAppVersion? @relation(fields: [appVersionId], references: [id], onDelete: SetNull)
+  reviews    WorkflowReview[]
 
   @@index([userId])
   @@index([workflowId])
   @@index([workspaceId, startedAt])
+  @@index([appVersionId, startedAt])
+}
+
+// A workflow published as a section of the app ("Apps" in the sidebar).
+// One app per workflow. People use it through a generated form and never see
+// the canvas. Each publish freezes a WorkflowAppVersion; runs use the current one.
+model WorkflowApp {
+  id               String    @id @default(uuid())
+  workspaceId      String
+  workflowId       String    @unique
+  slug             String // stable once created; used in /w/[slug]/apps/[appSlug]
+  name             String
+  description      String?
+  icon             String    @default("sparkles")
+  layout           String    @default("form_result") // form_result | list_detail
+  sidebarOrder     Int       @default(0)
+  isActive         Boolean   @default(true)
+  currentVersionId String?   @unique
+  // Triggers besides the form (Phase 6)
+  apiEnabled       Boolean   @default(false) // webhook / API calls with a workspace API key
+  mcpEnabled       Boolean   @default(false) // listed as a tool on the workspace MCP endpoint
+  scheduleInterval String? // hourly | daily | weekly; null = no schedule
+  scheduleInputs   Json? // form values used for scheduled runs
+  nextScheduledAt  DateTime?
+  createdById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace      Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflow       Workflow             @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  currentVersion WorkflowAppVersion?  @relation("CurrentAppVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  versions       WorkflowAppVersion[] @relation("AppVersions")
+
+  testCases AppTestCase[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, isActive, sidebarOrder])
+  @@index([nextScheduledAt])
+}
+
+// A frozen copy of the workflow at publish time. Never updated after creation,
+// so editing the canvas cannot break the live app.
+model WorkflowAppVersion {
+  id            String   @id @default(uuid())
+  workspaceId   String
+  appId         String
+  version       Int
+  nodes         Json
+  edges         Json
+  inputSchema   Json // PublishedField[], see src/modules/apps/fields.ts
+  publishedById String
+  createdAt     DateTime @default(now())
+
+  app       WorkflowApp   @relation("AppVersions", fields: [appId], references: [id], onDelete: Cascade)
+  currentOf WorkflowApp?  @relation("CurrentAppVersion")
+  runs      WorkflowRun[]
+
+  @@unique([appId, version])
+  @@index([workspaceId])
 }
 
 // An uploaded file in private object storage. The bytes are validated (type
@@ -532,4 +608,84 @@ model Reminder {
 
   @@index([status, dueAt])
   @@index([workspaceId, ownerId, status])
+}
+
+// A run paused at a human review step. Deciding resumes the run.
+model WorkflowReview {
+  id           String    @id @default(uuid())
+  workspaceId  String
+  runId        String
+  nodeId       String
+  title        String
+  instructions String?
+  value        Json? // what the step received; the reviewer may edit it
+  status       String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  decidedById  String?
+  decidedAt    DateTime?
+  note         String?
+  createdAt    DateTime  @default(now())
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  run       WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, nodeId])
+  @@index([workspaceId, status, createdAt])
+}
+
+// Records kept by "Save record" steps: one simple store per workflow, no table per feature.
+model AppRecord {
+  id          String   @id @default(uuid())
+  workspaceId String
+  workflowId  String
+  runId       String?
+  nodeId      String? // the Save Record step that wrote it
+  collection  String   @default("records")
+  data        Json
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // One record per Save Record step per run, even when a run resumes or is retried.
+  @@unique([runId, nodeId])
+  @@index([workspaceId, workflowId, createdAt])
+}
+
+// A saved example for a published app, with checks on its result.
+model AppTestCase {
+  id           String    @id @default(uuid())
+  workspaceId  String
+  appId        String
+  name         String
+  inputs       Json
+  expectations Json      @default("[]") // [{ path, operator, value }]
+  lastRunId    String?
+  lastStatus   String? // running | passed | failed
+  lastDetails  Json?
+  lastRunAt    DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  app       WorkflowApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@index([appId])
+}
+
+// Workspace API keys for app webhooks/API calls and the MCP endpoint. Only a
+// hash is stored; the key is shown once when created.
+model WorkspaceApiKey {
+  id          String    @id @default(uuid())
+  workspaceId String
+  name        String
+  prefix      String
+  keyHash     String    @unique
+  createdById String
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
 }
