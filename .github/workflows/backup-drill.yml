@@ -30,7 +30,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_SECRET == 'true'
       - name: Install Postgres 16 client
         if: env.HAS_SECRET == 'true'
