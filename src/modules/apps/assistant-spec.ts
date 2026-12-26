@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Edge, Node } from '@xyflow/react';
 import { INPUT_FIELD_TYPES, cleanOptions, storedFieldType, canonicalFieldType, type InputFieldType } from './fields';
+import { dataFields, nodeData, type RawField } from '@/lib/execution/node-data';
 
 // The canvas AI assistant writes a compact "workflow spec" instead of raw
 // React Flow JSON. The spec is easy for a model to get right; specToGraph
@@ -166,9 +167,7 @@ export function specToGraph(spec: WorkflowSpec, previousNodes: Node[] = [], prev
   // Reuse the ids the canvas already has for its form and result nodes.
   const INPUTS_ID = previousNodes.find((node) => node.type === 'requestInputs')?.id ?? DEFAULT_INPUTS_ID;
   const RESPONSE_ID = previousNodes.find((node) => node.type === 'responseNode')?.id ?? DEFAULT_RESPONSE_ID;
-  const previousFields = new Map<string, any>(
-    ((previousById.get(INPUTS_ID)?.data as any)?.fields ?? []).map((field: any) => [String(field.name), field])
-  );
+  const previousFields = new Map<string, RawField>(dataFields(previousById.get(INPUTS_ID)?.data).map((field) => [String(field.name), field]));
 
   // Inputs
   const seenInputs = new Set<string>();
@@ -336,10 +335,10 @@ export function specToGraph(spec: WorkflowSpec, previousNodes: Node[] = [], prev
 // Canvas → spec, so the assistant can change the current workflow.
 export function graphToSpec(nodes: Node[], edges: Edge[], name = ''): WorkflowSpec {
   const inputNode = nodes.find((node) => node.type === 'requestInputs');
-  const inputs = ((inputNode?.data as any)?.fields ?? []).map((field: any) => ({
+  const inputs = dataFields(inputNode?.data).map((field) => ({
     name: String(field.name ?? ''),
     label: String(field.label ?? field.name ?? ''),
-    type: canonicalFieldType(field.type),
+    type: canonicalFieldType(typeof field.type === 'string' ? field.type : undefined),
     required: field.required === true,
     options: Array.isArray(field.options) ? field.options.map(String) : [],
     helpText: field.helpText ? String(field.helpText) : '',
@@ -347,7 +346,7 @@ export function graphToSpec(nodes: Node[], edges: Edge[], name = ''): WorkflowSp
   const steps = nodes
     .filter((node) => (ASSISTANT_STEP_TYPES as readonly string[]).includes(String(node.type)))
     .map((node) => {
-      const data = (node.data ?? {}) as Record<string, any>;
+      const data = nodeData(node);
       const text = (value: unknown) => (typeof value === 'string' ? value : '');
       return {
         id: node.id,
@@ -355,7 +354,7 @@ export function graphToSpec(nodes: Node[], edges: Edge[], name = ''): WorkflowSp
         label: String(data.label ?? node.type),
         instruction: text(data.instruction),
         outputFields: Array.isArray(data.fields) && (node.type === 'aiStructuredNode' || node.type === 'extractNode')
-          ? data.fields.map((field: any) => ({ name: String(field.name ?? ''), type: field.type ?? 'text', description: String(field.description ?? '') }))
+          ? dataFields(data).map((field) => ({ name: String(field.name ?? ''), type: String(field.type ?? 'text'), description: String(field.description ?? '') }))
           : [],
         template: text(data.template),
         prompt: text(data.prompt),
@@ -386,7 +385,7 @@ export function graphToSpec(nodes: Node[], edges: Edge[], name = ''): WorkflowSp
 // True when the canvas has nothing beyond the empty Request Inputs and Response.
 export function isEmptyCanvas(nodes: Node[]) {
   const extra = nodes.filter((node) => node.type !== 'requestInputs' && node.type !== 'responseNode');
-  const fields = (nodes.find((node) => node.type === 'requestInputs')?.data as any)?.fields ?? [];
+  const fields = dataFields(nodes.find((node) => node.type === 'requestInputs')?.data);
   return extra.length === 0 && fields.length === 0;
 }
 

@@ -6,6 +6,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { buildSampleWorkflowGraph } from "@/lib/sample-workflow";
 import { requireWorkspace } from "@/lib/auth/workspace";
 import { recordAudit } from "@/lib/audit";
+import { asJson } from '@/lib/json';
 
 function revalidateWorkflowPages(workflowId?: string) {
   if (workflowId) revalidatePath(`/workflow/${workflowId}`);
@@ -82,8 +83,8 @@ export async function updateWorkflow(id: string, nodes: Node[], edges: Edge[]) {
   await db.workflow.updateMany({
     where: { id, workspaceId: workspace.id },
     data: {
-      nodes: nodes as any,
-      edges: edges as any,
+      nodes: asJson(nodes),
+      edges: asJson(edges),
     }
   });
 
@@ -109,8 +110,8 @@ export async function seedSampleWorkflow() {
       workspaceId: workspace.id,
       userId,
       name,
-      nodes: nodes as any,
-      edges: edges as any,
+      nodes: asJson(nodes),
+      edges: asJson(edges),
     }
   });
 

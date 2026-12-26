@@ -118,7 +118,7 @@ export async function generateFollowUpDraft(ctx: WorkspaceContext, leadId: strin
     if (error instanceof LeadAIError) throw new InputError(error.message);
     throw error;
   }
-  await incrementUsage(ctx.workspace.id, { aiCalls: 1 });
+  await incrementUsage(ctx.workspace.id, { aiCalls: 1, tokens: draft.tokens });
 
   return db.$transaction(async (tx) => {
     const created = await tx.followUpDraft.create({

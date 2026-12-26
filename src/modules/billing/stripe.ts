@@ -7,6 +7,7 @@ import { hasRole } from '@/lib/auth/roles';
 import { InputError } from '@/lib/errors';
 import { getUserContact } from '@/lib/members';
 import { PAID_PLANS, planForPriceId, stripePriceId, type PlanId } from './plans';
+import { logger } from '@/lib/logger';
 
 let client: Stripe | null = null;
 
@@ -108,7 +109,7 @@ async function findWorkspaceForSubscription(subscription: Stripe.Subscription) {
 async function applySubscription(subscription: Stripe.Subscription, deleted: boolean) {
   const workspace = await findWorkspaceForSubscription(subscription);
   if (!workspace) {
-    console.warn('Stripe subscription for unknown workspace', { subscriptionId: subscription.id });
+    logger.warn('Stripe subscription for unknown workspace', { subscriptionId: subscription.id });
     return;
   }
 

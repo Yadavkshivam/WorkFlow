@@ -6,6 +6,7 @@ import { dispatchWorkflowRun } from '@/lib/execution/runner';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
 import type { Edge, Node } from '@xyflow/react';
+import { asJson } from '@/lib/json';
 
 // Allow large request bodies (images as Base64 can be several MB)
 export const maxDuration = 60;
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
         scope: normalizedScope,
         status: 'running',
         nodeDetails: [],
-        definition: { nodes, edges } as any,
+        definition: asJson({ nodes, edges }),
       },
     });
 

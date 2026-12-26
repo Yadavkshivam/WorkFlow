@@ -4,6 +4,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import type { PublishedField } from './fields';
 import { parseInputSchema } from './graph';
 import { getAppRun, startAppRunAs } from './service';
+import { asRecord } from '@/lib/execution/node-data';
 
 // A minimal MCP server (JSON-RPC over Streamable HTTP, JSON responses only).
 // Every app with "Expose to AI" turned on becomes a tool; get_app_run fetches
@@ -12,7 +13,7 @@ import { getAppRun, startAppRunAs } from './service';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const WAIT_MS = 40_000;
 
-type JsonRpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
+type JsonRpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: { protocolVersion?: unknown; name?: unknown; arguments?: unknown } };
 
 export type McpAuth = { workspaceId: string; actorId: string; keyId: string };
 
@@ -105,7 +106,9 @@ function runSummary(run: NonNullable<Awaited<ReturnType<typeof getAppRun>>>) {
 async function callTool(auth: McpAuth, name: string, args: unknown, options: McpOptions) {
   const { workspaceId, actorId } = auth;
   if (name === 'get_app_run') {
-    const runId = typeof (args as any)?.run_id === 'string' ? (args as any).run_id : '';
+    const runIdArg = asRecord(args).run_id;
+    const runId = typeof runIdArg === 'string' ? runIdArg : '';
+    // Only runs of apps exposed to AI: a form or API-only app's runs stay private.
     const run = runId ? await getAppRun(workspaceId, runId, { exposedVia: 'mcpEnabled' }) : null;
     return run ? textResult(runSummary(run)) : textResult('Run not found.', true);
   }
@@ -140,7 +143,7 @@ export async function handleMcpMessage(message: JsonRpcRequest, auth: McpAuth, o
     case 'initialize': {
       const requested = message.params?.protocolVersion;
       return reply({
-        protocolVersion: PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
+        protocolVersion: typeof requested === 'string' && PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'nextflow-apps', version: '1.0.0' },
         instructions: 'Each tool runs a NextFlow app (a published workflow) and returns its result. Some apps pause for human review; use get_app_run to check on them later.',

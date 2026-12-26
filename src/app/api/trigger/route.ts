@@ -5,6 +5,7 @@ import type { executeWorkflowTask } from '@/trigger/workflow';
 import { executeWorkflowPayloadSchema } from '@/lib/workflow-schema';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
+import { asJson } from '@/lib/json';
 
 export const runtime = 'nodejs';
 
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
         scope,
         status: "running",
         nodeDetails: [],
-        definition: { nodes, edges } as any,
+        definition: asJson({ nodes, edges }),
       },
     });
 

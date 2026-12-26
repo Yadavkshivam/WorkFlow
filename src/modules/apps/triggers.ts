@@ -7,6 +7,7 @@ import { NotFoundError } from '@/lib/errors';
 import { validateInputs } from './fields';
 import { parseInputSchema } from './graph';
 import { startAppRunAs } from './service';
+import { logger } from '@/lib/logger';
 
 export const SCHEDULE_INTERVALS = ['hourly', 'daily', 'weekly'] as const;
 export type ScheduleInterval = (typeof SCHEDULE_INTERVALS)[number];
@@ -88,7 +89,8 @@ export async function updateTriggerSettings(ctx: { workspaceId: string; userId: 
 // compare-and-set on nextScheduledAt, so overlapping cron calls never start it twice.
 export async function processDueSchedules(now = new Date(), limit = 25) {
   const due = await db.workflowApp.findMany({
-    where: { isActive: true, scheduleInterval: { not: null }, nextScheduledAt: { lte: now }, currentVersionId: { not: null } },
+    // Closed workspaces (waiting for their purge) never start scheduled runs.
+    where: { isActive: true, scheduleInterval: { not: null }, nextScheduledAt: { lte: now }, currentVersionId: { not: null }, workspace: { deletedAt: null } },
     orderBy: { nextScheduledAt: 'asc' },
     take: limit,
     select: { id: true, workspaceId: true, scheduleInterval: true, scheduleInputs: true, nextScheduledAt: true },
@@ -128,7 +130,7 @@ export async function processDueSchedules(now = new Date(), limit = 25) {
       }
     } catch (error) {
       skipped += 1;
-      console.error(`Scheduled run of app ${app.id} failed to start`, error);
+      logger.error(`Scheduled run of app ${app.id} failed to start`, error);
     }
   }
   return { due: due.length, started, skipped };

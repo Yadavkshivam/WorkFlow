@@ -4,6 +4,7 @@ import { createLead } from '@/modules/leads/intake';
 import { leadInputSchema } from '@/modules/leads/schemas';
 import { findActiveSource } from '@/modules/leads/sources';
 import { QuotaExceededError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 
@@ -50,10 +51,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
   } catch (error) {
     if (error instanceof QuotaExceededError) {
       // Don't expose the business's plan to visitors.
-      console.warn('Form lead rejected: plan limit', { publicId });
+      logger.warn('Form lead rejected: plan limit', { publicId });
       return NextResponse.json({ error: 'This form cannot accept submissions right now. Please try again later.' }, { status: 503 });
     }
-    console.error('Form lead intake failed', { publicId, error });
+    logger.error('Form lead intake failed', { publicId, error });
     return NextResponse.json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
   }
 }

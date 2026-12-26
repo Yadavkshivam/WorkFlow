@@ -2,6 +2,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { buildExecutionPlan, canonicalNodeType, registeredNodeTypes } from '@/lib/execution/engine';
 import { normalizeWorkflowGraph } from '@/lib/workflow-normalize';
 import { fieldDefinitionErrors, toPublishedField, type InputValues, type PublishedField } from './fields';
+import { asRecord, dataFields } from '@/lib/execution/node-data';
 
 // Data the canvas puts on nodes for display only; never part of a published version.
 const TRANSIENT_DATA_KEYS = ['executionStatus', 'executionError', 'output', 'result'];
@@ -37,8 +38,7 @@ export function checkWorkflowForPublish(rawNodes: unknown, rawEdges: unknown): P
     if (!known.has(canonicalNodeType(node.type))) errors.push(`Step type "${node.type}" is not supported in published apps.`);
   }
 
-  const rawFields = Array.isArray((inputNodes[0]?.data as any)?.fields) ? (inputNodes[0].data as any).fields : [];
-  const fields: PublishedField[] = rawFields.map((field: unknown, index: number) => toPublishedField(field, index));
+  const fields: PublishedField[] = dataFields(inputNodes[0]?.data).map((field, index) => toPublishedField(field, index));
   errors.push(...fieldDefinitionErrors(fields));
 
   if (inputNodes[0]) {
@@ -60,7 +60,7 @@ export function checkWorkflowForPublish(rawNodes: unknown, rawEdges: unknown): P
     const data = { ...((node.data ?? {}) as Record<string, unknown>) };
     for (const key of TRANSIENT_DATA_KEYS) delete data[key];
     if (canonicalNodeType(node.type) === 'requestInputs' && Array.isArray(data.fields)) {
-      data.fields = (data.fields as any[]).map((field) => ({ ...field, value: '' }));
+      data.fields = dataFields(data).map((field) => ({ ...field, value: '' }));
     }
     const { selected: _selected, dragging: _dragging, measured: _measured, ...rest } = node as Node & { measured?: unknown };
     void _selected; void _dragging; void _measured;
@@ -81,7 +81,7 @@ export function injectInputs(nodes: Node[], values: InputValues): Node[] {
   return nodes.map((node) => {
     if (canonicalNodeType(node.type) !== 'requestInputs') return node;
     const data = (node.data ?? {}) as Record<string, unknown>;
-    const fields = Array.isArray(data.fields) ? (data.fields as any[]) : [];
+    const fields = dataFields(data);
     return {
       ...node,
       data: {
@@ -99,7 +99,8 @@ export function parseInputSchema(value: unknown): PublishedField[] {
 
 // The value(s) the Response node(s) produced in a run.
 export function resultFromRun(definition: unknown, outputs: unknown): unknown {
-  const nodes = Array.isArray((definition as any)?.nodes) ? ((definition as any).nodes as Node[]) : [];
+  const definitionNodes = asRecord(definition).nodes;
+  const nodes = Array.isArray(definitionNodes) ? (definitionNodes as Node[]) : [];
   const values = outputs && typeof outputs === 'object' ? (outputs as Record<string, unknown>) : {};
   const responses = nodes.filter((node) => canonicalNodeType(node.type) === 'responseNode');
   if (responses.length === 1) return values[responses[0].id] ?? null;

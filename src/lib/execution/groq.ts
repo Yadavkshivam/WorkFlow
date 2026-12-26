@@ -1,5 +1,14 @@
 import { logger } from "@/lib/logger";
 
+// Provider errors carry an HTTP status on .status (or .error.status in the SDK).
+type ProviderError = { message: string; status?: number };
+function toProviderError(error: unknown): ProviderError {
+  const record = (error && typeof error === "object" ? error : {}) as { message?: unknown; status?: unknown; error?: { status?: unknown } };
+  const status = typeof record.status === "number" ? record.status : typeof record.error?.status === "number" ? record.error.status : undefined;
+  return { message: typeof record.message === "string" ? record.message : String(error ?? ""), status };
+}
+
+
 // Groq retires models regularly; override with GROQ_VISION_MODEL / GROQ_TEXT_MODEL.
 const VISION_MODEL_PREFERENCES = [
   process.env.GROQ_VISION_MODEL,
@@ -32,18 +41,19 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
 
   logger.info(`Using Groq API... (hasImages: ${hasImages})`);
 
-  let lastError: any = null;
+  let lastError: ProviderError | null = null;
   const attemptSummaries: string[] = [];
 
   for (const modelName of modelsToTry) {
     try {
-      const messages: any[] = [];
-      
-      let content: any = prompt;
+      type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+      const messages: { role: "user"; content: string | ContentPart[] }[] = [];
+
+      let content: string | ContentPart[] = prompt;
       if (hasImages) {
         content = [
           { type: "text", text: prompt },
-          ...validImages.map((image) => ({
+          ...validImages.map((image): ContentPart => ({
             type: "image_url",
             image_url: { url: image }
           }))
@@ -72,9 +82,7 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const errorMessage = errorData.error?.message || response.statusText;
-        const err = new Error(errorMessage) as any;
-        err.status = response.status;
-        throw err;
+        throw Object.assign(new Error(errorMessage), { status: response.status });
       }
 
       const data = await response.json();
@@ -86,7 +94,8 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
 
       logger.info(`Successfully used model: ${modelName}`);
       return text;
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toProviderError(caught);
       lastError = error;
       const status = error.status;
       const message = error.message || "";

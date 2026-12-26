@@ -1,5 +1,5 @@
 import 'server-only';
-import { lookup } from 'node:dns';
+import { lookup, type LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
@@ -95,7 +95,8 @@ export const safeLookup: LookupFunction = (hostname, options, callback) => {
     if (list.some(({ address }) => isPrivateAddress(address))) {
       return callback(new Error('HTTP request: private network addresses are not allowed.'), '', 0);
     }
-    if ((options as { all?: boolean }).all) return (callback as any)(null, list);
+    // Callers that asked for all addresses get the list (Node's lookup overloads).
+    if ((options as { all?: boolean }).all) return (callback as unknown as (error: null, addresses: LookupAddress[]) => void)(null, list);
     callback(null, list[0].address, list[0].family);
   });
 };

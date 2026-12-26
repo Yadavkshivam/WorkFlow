@@ -462,10 +462,27 @@ describeDb('published workflow apps', () => {
     expect(payload).toEqual(expect.objectContaining({ status: 'success', result: expect.objectContaining({ recommendation: expect.any(String) }) }));
     expect(await db.workflowRun.count({ where: { id: payload.run_id, source: 'mcp' } })).toBe(1);
 
+    const runResult = async (runId: string) => (await (await rpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_app_run', arguments: { run_id: runId } } })).json()).result;
+    expect(JSON.parse((await runResult(payload.run_id)).content[0].text)).toEqual(expect.objectContaining({ run_id: payload.run_id, status: 'success' }));
+    // Runs of an app that is not exposed to AI stay private.
+    await db.workflowApp.update({ where: { id: screenerId }, data: { mcpEnabled: false } });
+    try {
+      expect(await runResult(payload.run_id)).toEqual(expect.objectContaining({ isError: true, content: [expect.objectContaining({ text: 'Run not found.' })] }));
+    } finally {
+      await db.workflowApp.update({ where: { id: screenerId }, data: { mcpEnabled: true } });
+    }
+
     const bad = await (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'run_resume_screener', arguments: {} } })).json();
     expect(bad.result.isError).toBe(true);
     expect((await (await rpc({ jsonrpc: '2.0', id: 5, method: 'nope' })).json()).error.code).toBe(-32601);
     expect((await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/list' }, 'nfk_bad')).status).toBe(401);
+
+    // Every message in a batch counts against the 120-per-minute limit.
+    const batch = Array.from({ length: 20 }, (_, i) => ({ jsonrpc: '2.0', id: 100 + i, method: 'ping' }));
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i += 1) statuses.push((await rpc(batch)).status);
+    expect(statuses.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
+    expect(statuses.slice(5)).toEqual([429, 429]);
   });
 
   it('starts scheduled runs exactly once per due time', async () => {
@@ -491,6 +508,40 @@ describeDb('published workflow apps', () => {
     const scheduled = await db.workflowRun.findFirstOrThrow({ where: { source: 'schedule' } });
     expect(scheduled.inputs).toEqual({ job_description: 'Daily role', candidate: 'Sam', resume: 'Python', must_haves: [] });
     expect((await waitForRun(scheduled.id)).status).toBe('success');
+
+    // A closed workspace (waiting for its purge) starts no scheduled runs.
+    const { workspace } = await getActiveWorkspace();
+    await db.workflowApp.update({ where: { id: screenerId }, data: { nextScheduledAt: new Date(Date.now() - 1000) } });
+    await db.workspace.update({ where: { id: workspace.id }, data: { deletedAt: new Date() } });
+    try {
+      expect(await (await cronApps(new Request('http://localhost/api/cron/apps'))).json()).toEqual({ due: 0, started: 0, skipped: 0 });
+    } finally {
+      await db.workspace.update({ where: { id: workspace.id }, data: { deletedAt: null } });
+      await db.workflowApp.update({ where: { id: screenerId }, data: { scheduleInterval: null, nextScheduledAt: null } });
+    }
+  });
+
+  it('counts AI steps against the AI quota', async () => {
+    asAlice();
+    const { workspace } = await getActiveWorkspace();
+    const inputs = { job_description: 'Data engineer', candidate: 'Kim', resume: 'Spark' };
+    const aiCalls = async () => (await db.usage.findFirst({ where: { workspaceId: workspace.id } }))?.aiCalls ?? 0;
+
+    const before = await aiCalls();
+    const done = await waitForRun((await (await run(screenerId, inputs)).json()).runId);
+    expect(done.status).toBe('success');
+    expect(await aiCalls()).toBeGreaterThan(before);
+
+    // At the plan limit the AI step fails with the quota message instead of calling the model.
+    await db.usage.updateMany({ where: { workspaceId: workspace.id }, data: { aiCalls: 200 } });
+    try {
+      const blocked = await waitForRun((await (await run(screenerId, inputs)).json()).runId);
+      expect(blocked.status).toBe('failed');
+      expect(blocked.error).toMatch(/plan includes 200 AI actions/);
+      expect(await aiCalls()).toBe(200);
+    } finally {
+      await db.usage.updateMany({ where: { workspaceId: workspace.id }, data: { aiCalls: 0 } });
+    }
   });
 
   it('canvas AI assistant builds and changes a workflow', async () => {

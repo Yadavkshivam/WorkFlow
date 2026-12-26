@@ -10,7 +10,8 @@
 | Leads: board, form, webhook, AI scoring, drafts, reminders | Done (Day 5) |
 | Plans, usage limits, Stripe billing | Done (Day 6) |
 | Landing, pricing, docs, privacy/terms/DPA templates, security headers, deploy config | Done (Day 7) |
-| Workflow-canvas nodes for invoices/leads, lead CSV import, notification bell, workspace data export/deletion, seat enforcement | Not built (P1 follow-ups) |
+| Workspace data export/deletion, seat limits, Create Lead workflow step, Sentry tracing, usage and AI cost page | Done (hardening) |
+| Invoice workflow nodes, lead CSV import, notification bell | Not built (P1 follow-ups) |
 
 ## Before going live
 
@@ -24,7 +25,7 @@
 - [ ] Neon point-in-time restore tested once
 - [ ] Reminder runner scheduled (GitHub Actions variable + secret, or Vercel Cron)
 - [ ] Uptime monitor on `/api/health?deep=1`
-- [ ] Error alerts: Vercel log drains or an error tracker (not built in — see below)
+- [ ] Error alerts: set `SENTRY_DSN` and the alerts in `docs/OBSERVABILITY.md`
 
 ## Known limits to tell pilot customers
 
@@ -49,7 +50,7 @@
 
 ## After launch (suggested order)
 
-1. Error tracking (e.g. Sentry) and product analytics, privacy-reviewed.
+1. Product analytics, privacy-reviewed.
 2. Email-in invoice inbox; GST fields; lead CSV import.
 3. Accounting exports (Tally, Zoho Books, QuickBooks, Xero) and HubSpot sync.
-4. Approval rules by amount; 3-way matching; workspace data export/deletion in-app.
+4. Approval rules by amount; 3-way matching.

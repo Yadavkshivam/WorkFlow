@@ -46,12 +46,12 @@ function NewLeadForm({ onDone }: { onDone: () => void }) {
   return (
     <div className="rounded-2xl border border-zinc-800 p-4 space-y-3">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-        <input className={inputClass} placeholder="Name *" value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} />
-        <input className={inputClass} placeholder="Email" value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} />
-        <input className={inputClass} placeholder="Company" value={values.company} onChange={(e) => setValues({ ...values, company: e.target.value })} />
-        <input className={inputClass} placeholder="Phone" value={values.phone} onChange={(e) => setValues({ ...values, phone: e.target.value })} />
+        <input className={inputClass} aria-label="Name" required placeholder="Name *" value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} />
+        <input className={inputClass} aria-label="Email" type="email" placeholder="Email" value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} />
+        <input className={inputClass} aria-label="Company" placeholder="Company" value={values.company} onChange={(e) => setValues({ ...values, company: e.target.value })} />
+        <input className={inputClass} aria-label="Phone" placeholder="Phone" value={values.phone} onChange={(e) => setValues({ ...values, phone: e.target.value })} />
       </div>
-      <textarea className={inputClass} rows={2} placeholder="What do they need? (optional)" value={values.message} onChange={(e) => setValues({ ...values, message: e.target.value })} />
+      <textarea className={inputClass} rows={2} aria-label="What do they need?" placeholder="What do they need? (optional)" value={values.message} onChange={(e) => setValues({ ...values, message: e.target.value })} />
       <div className="flex items-center gap-3">
         <button type="button" disabled={pending || !values.name.trim()} onClick={submit} className="rounded-md bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50">
           {pending ? "Adding…" : "Add lead"}

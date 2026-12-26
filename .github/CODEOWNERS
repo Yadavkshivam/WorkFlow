@@ -1,0 +1,10 @@
+# Every change needs a review from the code owner (enforced once branch
+# protection has "Require review from Code Owners" switched on).
+*                      @Yadavkshivam
+
+# Areas where a mistake costs money, data or security.
+/prisma/               @Yadavkshivam
+/src/modules/billing/  @Yadavkshivam
+/src/lib/auth/         @Yadavkshivam
+/src/app/api/webhooks/ @Yadavkshivam
+/.github/              @Yadavkshivam

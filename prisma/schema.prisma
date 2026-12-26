@@ -163,6 +163,8 @@ model Workspace {
   leadEvents         LeadEvent[]
   followUpDrafts     FollowUpDraft[]
   reminders          Reminder[]
+  jobFailures        JobFailure[]
+  idempotencyKeys    IdempotencyKey[]
 }
 
 model Member {
@@ -202,6 +204,9 @@ model Usage {
   invoices    Int    @default(0)
   leads       Int    @default(0)
   aiCalls     Int    @default(0)
+  // Tokens reported by the AI provider; cost is estimated from AI_PRICES_JSON.
+  aiInputTokens  Int @default(0)
+  aiOutputTokens Int @default(0)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -688,4 +693,43 @@ model WorkspaceApiKey {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
+}
+
+// Dead-letter list: background jobs that failed after their last retry.
+// Written by Trigger.dev onFailure hooks and by the in-process fallback runner.
+model JobFailure {
+  id          String    @id @default(uuid())
+  workspaceId String?
+  job         String // e.g. "extract-invoice"
+  targetType  String? // e.g. "invoice"
+  targetId    String?
+  attempts    Int
+  error       String // safe message, never document text or secrets
+  payload     Json?
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, resolvedAt, createdAt])
+  @@index([job, createdAt])
+}
+
+// Idempotency-Key support for public write APIs: a retried request with the
+// same key replays the stored response instead of doing the work twice.
+model IdempotencyKey {
+  id             String   @id @default(uuid())
+  workspaceId    String
+  scope          String // which endpoint, e.g. "app-run:<appSlug>"
+  key            String
+  requestHash    String
+  responseStatus Int? // null while the first request is still running
+  responseBody   Json?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, scope, key])
+  @@index([expiresAt])
 }

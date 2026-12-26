@@ -1,0 +1,38 @@
+name: AI extraction eval
+
+# Runs the labelled invoice samples through the real model and reports field
+# accuracy. Manual (it calls a paid API); run it after changing the extraction
+# prompt, schema or model. Needs the ANTHROPIC_API_KEY repository secret.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model id (blank = app default)"
+        required: false
+      min_accuracy:
+        description: "Minimum overall field accuracy (0-1)"
+        required: false
+        default: "0.9"
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npx prisma generate
+      - name: Run eval
+        run: npm run eval:extraction
+        env:
+          AI_PROVIDER: anthropic
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          INVOICE_AI_MODEL: ${{ inputs.model }}
+          EVAL_MIN_ACCURACY: ${{ inputs.min_accuracy }}

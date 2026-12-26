@@ -1,8 +1,11 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { verifyWebhook } from '@clerk/nextjs/webhooks';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { orgWorkspaceSlug, roleFromClerkOrgRole } from '@/lib/auth/roles';
+import { logger } from '@/lib/logger';
+import { assertSeatAvailable } from '@/modules/billing/seats';
+import { QuotaExceededError } from '@/lib/errors';
 
 export const runtime = 'nodejs';
 
@@ -18,10 +21,10 @@ async function upsertOrgWorkspace(org: { id: string; name: string; slug?: string
 
 // Keeps Workspace/Member rows in step with Clerk Organizations. Requests are
 // verified with CLERK_WEBHOOK_SIGNING_SECRET; /api/webhooks is public in proxy.ts.
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   let evt;
   try {
-    evt = await verifyWebhook(req as any);
+    evt = await verifyWebhook(req);
   } catch {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
@@ -55,6 +58,22 @@ export async function POST(req: Request) {
         if (!userId) break;
         const workspace = await upsertOrgWorkspace(evt.data.organization);
         const role = roleFromClerkOrgRole(evt.data.role);
+        // Any event that would add a new member (created, or an updated event for
+        // someone refused earlier) must fit within the plan's seats.
+        if (role !== 'OWNER') {
+          const existing = await db.member.findUnique({ where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } } });
+          if (!existing) {
+            try {
+              await assertSeatAvailable(workspace.id);
+            } catch (error) {
+              if (!(error instanceof QuotaExceededError)) throw error;
+              // Keep Clerk as the source of membership, but record the refusal;
+              // the person is blocked when they open the workspace.
+              await recordAudit({ workspaceId: workspace.id, actorId: ACTOR, action: 'member.seat_limit_reached', targetType: 'member', targetId: userId });
+              break;
+            }
+          }
+        }
         await db.$transaction(async (tx) => {
           await tx.member.upsert({
             where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },
@@ -94,7 +113,7 @@ export async function POST(req: Request) {
         break;
     }
   } catch (error) {
-    console.error('Clerk webhook handling failed', { type: evt.type, error });
+    logger.error('Clerk webhook handling failed', { type: evt.type, error });
     // 500 makes Clerk (Svix) retry the delivery.
     return NextResponse.json({ error: 'Webhook handling failed' }, { status: 500 });
   }

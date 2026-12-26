@@ -118,6 +118,11 @@ Business rules live in `modules/` as plain functions so the UI, API routes, jobs
 
 ## Documentation
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): system diagram, request flow, code layout; decisions in [docs/adr/](docs/adr/)
+- [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md): how workspaces are kept apart, and how it is tested
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md), [docs/SSO.md](docs/SSO.md)
+- Demo data: `npm run seed:demo -- --user <your Clerk user id>` (local database, mock AI)
+- Quality: `npm test` (unit + integration), `npm run test:e2e` (browser + accessibility), `npm run eval:extraction` (AI accuracy), `scripts/load/` (k6)
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): production setup for Vercel, Neon, Clerk, R2, Stripe and the rest, plus a post-deploy smoke test and rollback
 - [docs/LAUNCH.md](docs/LAUNCH.md): go-live checklist, known limits, launch copy
 - [docs/DAY1_WORKSPACES.md](docs/DAY1_WORKSPACES.md): workspaces, roles and migrations
@@ -140,4 +145,4 @@ Report security issues privately to the maintainer rather than in a public issue
 
 ## Status
 
-Feature-complete for a first paid beta. Not built yet: invoice and lead nodes on the workflow canvas, lead CSV import, a notification bell, in-app workspace data export and deletion, per-plan seat enforcement, and built-in error tracking. See [docs/LAUNCH.md](docs/LAUNCH.md).
+Feature-complete for a first paid beta. Not built yet: invoice nodes on the workflow canvas (invoices enter through the upload pipeline), lead CSV import and a notification bell. See [docs/LAUNCH.md](docs/LAUNCH.md).

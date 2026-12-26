@@ -2,6 +2,7 @@ import 'server-only';
 import { db } from '@/lib/db';
 import { sendEmail } from '@/integrations/email';
 import { getUserContact } from '@/lib/members';
+import { logger } from '@/lib/logger';
 
 /**
  * Fires due reminders across all workspaces. Called by the cron route. Each
@@ -47,7 +48,7 @@ export async function processDueReminders(now = new Date(), limit = 100) {
       });
       sent += 1;
     } catch (error) {
-      console.error('Reminder notification failed', { reminderId: reminder.id, error });
+      logger.error('Reminder notification failed', { reminderId: reminder.id, error });
       await db.reminder.updateMany({ where: { id: reminder.id, status: 'SENT' }, data: { status: 'SCHEDULED', sentAt: null } });
       failed += 1;
     }

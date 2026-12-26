@@ -6,6 +6,7 @@ import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import { AppIcon } from "@/components/apps/AppIcon";
 import {
   Activity,
+  Gauge,
   FileText,
   LayoutDashboard,
   LayoutGrid,
@@ -24,6 +25,7 @@ const NAV = [
   { href: "/approvals", label: "Approvals", icon: ListChecks },
   { href: "/workflows", label: "Workflows", icon: Workflow },
   { href: "/activity", label: "Activity", icon: Activity },
+  { href: "/usage", label: "Usage", icon: Gauge, adminOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -68,7 +70,7 @@ export function WorkspaceSidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-4 pb-4 space-y-1">
-        {NAV.map(({ href, label, icon: Icon }) => {
+        {NAV.filter((item) => !("adminOnly" in item && item.adminOnly) || role === "OWNER" || role === "ADMIN").map(({ href, label, icon: Icon }) => {
           const target = `${base}${href}`;
           const active = href === "" ? pathname === base : pathname.startsWith(target);
           return (

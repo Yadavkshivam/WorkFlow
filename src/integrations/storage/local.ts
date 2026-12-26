@@ -35,8 +35,8 @@ export class LocalStorage implements ObjectStorage {
   async getObject(key: string) {
     try {
       return new Uint8Array(await readFile(this.pathFor(key)));
-    } catch (error: any) {
-      if (error?.code === 'ENOENT') return null;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return null;
       throw error;
     }
   }

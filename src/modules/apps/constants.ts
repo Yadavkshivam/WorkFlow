@@ -49,5 +49,6 @@ export const STEP_NAMES: Record<string, string> = {
   httpNode: 'HTTP request',
   humanReviewNode: 'Human review',
   saveRecordNode: 'Save record',
+  createLeadNode: 'Create lead',
   responseNode: 'Result',
 };

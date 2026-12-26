@@ -1,0 +1,86 @@
+{
+  "01-us-standard.pdf": {
+    "vendorName": "Northwind Office Supply Co.",
+    "invoiceNumber": "NW-10482",
+    "poNumber": "PO-7731",
+    "invoiceDate": "2026-03-03",
+    "dueDate": "2026-04-02",
+    "currency": "USD",
+    "subtotal": "505.00",
+    "taxTotal": "50.50",
+    "total": "555.50",
+    "lineCount": 3,
+    "isInvoice": true
+  },
+  "02-eu-vat.pdf": {
+    "vendorName": "Brightline Logistik GmbH",
+    "invoiceNumber": "2026-0317",
+    "poNumber": null,
+    "invoiceDate": "2026-03-17",
+    "dueDate": "2026-04-16",
+    "currency": "EUR",
+    "subtotal": "1437.50",
+    "taxTotal": "273.13",
+    "total": "1710.63",
+    "lineCount": 2,
+    "isInvoice": true
+  },
+  "03-uk-no-tax.pdf": {
+    "vendorName": "Fern & Hollow Design Ltd",
+    "invoiceNumber": "INV/0091",
+    "poNumber": "PO 5521",
+    "invoiceDate": "2026-02-01",
+    "dueDate": null,
+    "currency": "GBP",
+    "subtotal": "3200.00",
+    "taxTotal": null,
+    "total": "3200.00",
+    "lineCount": 2,
+    "isInvoice": true
+  },
+  "04-india-gst.pdf": {
+    "vendorName": "Saffron Cloud Services Pvt Ltd",
+    "invoiceNumber": "SCS/25-26/0412",
+    "poNumber": null,
+    "invoiceDate": "2026-02-28",
+    "dueDate": "2026-03-15",
+    "currency": "INR",
+    "subtotal": "57000.00",
+    "taxTotal": "10260.00",
+    "total": "67260.00",
+    "lineCount": 2,
+    "isInvoice": true
+  },
+  "05-many-lines.pdf": {
+    "vendorName": "Cedar Street Catering",
+    "invoiceNumber": "3307",
+    "poNumber": "4410-B",
+    "invoiceDate": "2026-01-20",
+    "dueDate": "2026-02-04",
+    "currency": "USD",
+    "subtotal": "1890.00",
+    "taxTotal": "155.93",
+    "total": "2045.93",
+    "lineCount": 6,
+    "isInvoice": true
+  },
+  "06-credit-terms-cad.pdf": {
+    "vendorName": "Maple Ridge Hardware Inc.",
+    "invoiceNumber": "MR-2026-00058",
+    "poNumber": null,
+    "invoiceDate": "2026-03-09",
+    "dueDate": "2026-04-08",
+    "currency": "CAD",
+    "subtotal": "643.47",
+    "taxTotal": "77.21",
+    "total": "720.68",
+    "lineCount": 2,
+    "isInvoice": true
+  },
+  "07-not-an-invoice.pdf": {
+    "isInvoice": false
+  },
+  "08-quote-not-invoice.pdf": {
+    "isInvoice": false
+  }
+}

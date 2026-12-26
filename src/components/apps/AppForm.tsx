@@ -75,6 +75,7 @@ function FieldInput({
         <label htmlFor={id} className="inline-flex items-center gap-2 text-sm text-zinc-300">
           <input id={id} type="checkbox" className="h-4 w-4 accent-purple-600" checked={value === true} disabled={disabled}
             onChange={(event) => onChange(event.target.checked)} />
+          {field.label ? <span className="sr-only">{field.label}: </span> : null}
           {field.placeholder || 'Yes'}
         </label>
       );
@@ -153,11 +154,18 @@ export function AppForm({
     <div className="space-y-5">
       {fields.map((field) => (
         <div key={field.name} className="space-y-1.5">
-          {field.type !== 'checkbox' || field.label ? (
+          {field.type !== 'checkbox' ? (
             <label htmlFor={`field-${field.name}`} className="block text-sm font-medium text-zinc-200">
               {field.label}
               {field.required && <span className="text-pink-400"> *</span>}
             </label>
+          ) : field.label ? (
+            // The checkbox has its own label; this heading is visual only, so the
+            // accessible name is not read twice.
+            <p aria-hidden="true" className="block text-sm font-medium text-zinc-200">
+              {field.label}
+              {field.required && <span className="text-pink-400"> *</span>}
+            </p>
           ) : null}
           <FieldInput
             field={field}

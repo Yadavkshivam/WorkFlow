@@ -60,7 +60,7 @@ export default async function LandingPage() {
           <Link href="/sign-up" className="rounded-md bg-white px-5 py-2.5 font-semibold text-black hover:bg-zinc-200">Start free</Link>
           <Link href="/pricing" className="rounded-md border border-zinc-700 px-5 py-2.5 text-zinc-200 hover:bg-zinc-900">See pricing</Link>
         </div>
-        <p className="mt-3 text-xs text-zinc-500">Free plan: 25 invoices and 50 leads a month. No card needed.</p>
+        <p className="mt-3 text-xs text-zinc-400">Free plan: 25 invoices and 50 leads a month. No card needed.</p>
       </section>
 
       <section className="mx-auto max-w-6xl px-6 pb-16 grid grid-cols-1 md:grid-cols-3 gap-4">
