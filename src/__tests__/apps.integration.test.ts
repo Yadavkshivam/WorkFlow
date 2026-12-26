@@ -462,6 +462,16 @@ describeDb('published workflow apps', () => {
     expect(payload).toEqual(expect.objectContaining({ status: 'success', result: expect.objectContaining({ recommendation: expect.any(String) }) }));
     expect(await db.workflowRun.count({ where: { id: payload.run_id, source: 'mcp' } })).toBe(1);
 
+    const runResult = async (runId: string) => (await (await rpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_app_run', arguments: { run_id: runId } } })).json()).result;
+    expect(JSON.parse((await runResult(payload.run_id)).content[0].text)).toEqual(expect.objectContaining({ run_id: payload.run_id, status: 'success' }));
+    // Runs of an app that is not exposed to AI stay private.
+    await db.workflowApp.update({ where: { id: screenerId }, data: { mcpEnabled: false } });
+    try {
+      expect(await runResult(payload.run_id)).toEqual(expect.objectContaining({ isError: true, content: [expect.objectContaining({ text: 'Run not found.' })] }));
+    } finally {
+      await db.workflowApp.update({ where: { id: screenerId }, data: { mcpEnabled: true } });
+    }
+
     const bad = await (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'run_resume_screener', arguments: {} } })).json();
     expect(bad.result.isError).toBe(true);
     expect((await (await rpc({ jsonrpc: '2.0', id: 5, method: 'nope' })).json()).error.code).toBe(-32601);

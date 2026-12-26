@@ -2,6 +2,16 @@ import { registerNodeExecutor } from '../registry';
 import { getIncomingInputs } from '../graph';
 import { interpolate, interpolateJson, templateValuesFor } from '../values';
 
+// Form, API and MCP callers supply these values, so they must not change the
+// request's shape: a value in a header stays on one line, and a value in the
+// URL is URL-encoded. Only a reference at the very start is left as it is, so
+// "{{base_url}}/users/{{id}}" still works with a whole URL in base_url.
+const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ');
+
+export function interpolateUrl(template: string, values: Record<string, unknown>) {
+  return interpolate(template, values, (text, offset) => (offset === 0 ? oneLine(text) : encodeURIComponent(text)));
+}
+
 // HTTP request: calls an outside API. Private and local addresses are refused.
 registerNodeExecutor('httpNode', async ({ node, edges, outputs, inputs, scope, runtime }) => {
   const data = (node.data ?? {}) as Record<string, unknown>;
@@ -10,8 +20,8 @@ registerNodeExecutor('httpNode', async ({ node, edges, outputs, inputs, scope, r
   const method = String(data.method ?? 'GET').toUpperCase();
   const request = {
     method,
-    url: interpolate(String(data.url ?? ''), values).trim(),
-    headers: /^\s*\{/.test(String(data.headers ?? '')) ? interpolateJson(String(data.headers ?? ''), values) : interpolate(String(data.headers ?? ''), values),
+    url: interpolateUrl(String(data.url ?? ''), values).trim(),
+    headers: /^\s*\{/.test(String(data.headers ?? '')) ? interpolateJson(String(data.headers ?? ''), values) : interpolate(String(data.headers ?? ''), values, oneLine),
     body:
       method === 'GET' || method === 'DELETE'
         ? ''

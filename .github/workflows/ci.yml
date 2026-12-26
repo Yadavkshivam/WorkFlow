@@ -106,6 +106,8 @@ jobs:
         cat next-server.log
         exit 1
       env:
+        # One server in CI: per-instance rate limits are fine (no Upstash here).
+        RATE_LIMIT_ALLOW_MEMORY: "true"
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
         CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
         DATABASE_URL: ${{ secrets.DATABASE_URL }}

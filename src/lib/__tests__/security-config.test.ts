@@ -49,3 +49,18 @@ describe('rate limiter configuration', () => {
     expect(assertRateLimitConfigured({ NODE_ENV: 'development' })).toBe(false);
   });
 });
+
+describe('startup check', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+
+  it('refuses to start a production server without a shared rate limiter', async () => {
+    const { register } = await import('../../instrumentation');
+    process.env = { ...saved, NEXT_RUNTIME: 'nodejs', NODE_ENV: 'production', UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '', RATE_LIMIT_ALLOW_MEMORY: '', SENTRY_DSN: '' };
+    await expect(register()).rejects.toBeInstanceOf(RateLimitConfigError);
+    process.env.RATE_LIMIT_ALLOW_MEMORY = 'true';
+    await expect(register()).resolves.toBeUndefined();
+  });
+});

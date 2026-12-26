@@ -63,11 +63,16 @@ export function resolveReference(values: Record<string, unknown>, reference: str
   return current;
 }
 
-export function interpolate(template: string, values: Record<string, unknown>) {
-  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key: string) => {
+// `encode` (optional) transforms each substituted value, given its offset in
+// the template: used to keep caller data from changing a URL or headers.
+export function interpolate(template: string, values: Record<string, unknown>, encode?: (text: string, offset: number) => string) {
+  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key: string, offset: number) => {
     const value = resolveReference(values, key);
-    if (Array.isArray(value) && value.every((item) => typeof item === 'string')) return value.join('\n');
-    return typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+    const text =
+      Array.isArray(value) && value.every((item) => typeof item === 'string')
+        ? value.join('\n')
+        : typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+    return encode ? encode(text, offset) : text;
   });
 }
 

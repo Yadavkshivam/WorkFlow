@@ -2,6 +2,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import { executeGroq } from '../../groq';
 import { registerNodeExecutor } from '../registry';
+import { meteredAiCall } from '../ai-metering';
 import { canonicalNodeType, flattenInputValues, getIncomingInputs } from '../graph';
 import { contextValue, interpolate, templateValuesFor } from '../values';
 import type { RuntimeOutput, VariableScope } from '../types';
@@ -49,8 +50,9 @@ export function buildGroqPayload(node: Node, edges: Edge[], outputs: Map<string,
   };
 }
 
-registerNodeExecutor('groqNode', async ({ node, edges, outputs, scope }) => {
+registerNodeExecutor('groqNode', async ({ node, edges, outputs, scope, runtime }) => {
   const payload = buildGroqPayload(node, edges, outputs, scope);
-  const response = await executeGroq(payload.prompt, payload.visionImages);
+  // Counted as an AI action; Groq tokens are left out of the Anthropic-priced cost.
+  const response = await meteredAiCall(runtime, async () => ({ value: await executeGroq(payload.prompt, payload.visionImages) }));
   return { output: response, Response: response, result: response };
 });

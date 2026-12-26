@@ -98,7 +98,14 @@ async function callTool(workspaceId: string, actorId: string, name: string, args
   if (name === 'get_app_run') {
     const runIdArg = asRecord(args).run_id;
     const runId = typeof runIdArg === 'string' ? runIdArg : '';
-    const run = runId ? await getAppRun(workspaceId, runId) : null;
+    // Only runs of apps exposed to AI: a form or API-only app's runs stay private.
+    const exposed = runId
+      ? await db.workflowRun.findFirst({
+          where: { id: runId, workspaceId, appVersion: { app: { mcpEnabled: true, isActive: true } } },
+          select: { id: true },
+        })
+      : null;
+    const run = exposed ? await getAppRun(workspaceId, runId) : null;
     return run ? textResult(runSummary(run)) : textResult('Run not found.', true);
   }
 

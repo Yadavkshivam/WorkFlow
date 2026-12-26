@@ -6,6 +6,7 @@ import { contextValue, interpolate, templateValuesFor } from '../values';
 import type { RuntimeContext, RuntimeOutput, StructuredOutputField, VariableScope } from '../types';
 import { dataFields, dataText } from '../../node-data';
 import type { StructuredAI } from '@/integrations/ai/structured-ai';
+import { meteredAiCall } from '../ai-metering';
 
 const FIELD_TYPES: StructuredOutputField['type'][] = ['text', 'number', 'boolean', 'list'];
 const RESERVED_OUTPUT_NAMES = new Set(['output', 'result', 'Response', 'Result', 'Text', 'inputs']);
@@ -47,18 +48,12 @@ export function buildStructuredRequest(node: Node, edges: Edge[], outputs: Map<s
   return { instruction, context, fields };
 }
 
-// Every AI step counts against the workspace's monthly AI quota, like invoice
-// extraction and lead scoring: checked before the call, counted (with tokens)
-// after it. Runs without a workspace (unit tests, local previews) are not metered.
 async function generateMetered(request: Parameters<StructuredAI['generate']>[0], runtime?: RuntimeContext) {
   const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
-  const workspaceId = runtime?.workspaceId;
-  if (!workspaceId) return (await getStructuredAI().generate(request)).values;
-  const [{ assertWithinQuota }, { incrementUsage }] = await Promise.all([import('@/modules/billing/quota'), import('@/lib/usage')]);
-  await assertWithinQuota(workspaceId, 'aiCalls');
-  const { values, tokens } = await getStructuredAI().generate(request);
-  await incrementUsage(workspaceId, { aiCalls: 1, tokens });
-  return values;
+  return meteredAiCall(runtime, async () => {
+    const { values, tokens } = await getStructuredAI().generate(request);
+    return { value: values, tokens };
+  });
 }
 
 // AI structured output: returns an object with the builder's fields. The whole

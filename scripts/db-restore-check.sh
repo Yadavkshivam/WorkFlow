@@ -10,7 +10,17 @@ set -euo pipefail
 DUMP="${1:?Pass the .dump file to check}"
 : "${ADMIN_DATABASE_URL:?Set ADMIN_DATABASE_URL to a server where a scratch database may be created}"
 [ -f "$DUMP" ] || { echo "No such file: $DUMP"; exit 1; }
-if [ -f "$DUMP.sha256" ]; then shasum -a 256 -c "$DUMP.sha256" >/dev/null && echo "Checksum OK"; fi
+# The .sha256 file names the dump as it was written, so check from the dump's
+# folder by file name. A mismatch (or unreadable file) stops the check.
+if [ -f "$DUMP.sha256" ]; then
+  expected="$(cut -d' ' -f1 "$DUMP.sha256")"
+  actual="$(shasum -a 256 "$DUMP" | cut -d' ' -f1)"
+  if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+    echo "Checksum MISMATCH for $DUMP: the backup changed or is damaged."
+    exit 1
+  fi
+  echo "Checksum OK"
+fi
 
 SCRATCH="restore_check_$(date -u +%Y%m%d%H%M%S)"
 strip() { printf '%s' "$1" | sed -E 's/([?&])schema=[^&]*&?/\1/; s/[?&]$//'; }
