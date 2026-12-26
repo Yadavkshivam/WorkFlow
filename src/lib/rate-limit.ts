@@ -25,12 +25,12 @@ export function assertRateLimitConfigured(env: Record<string, string | undefined
 
 const memory = new Map<string, { count: number; resetAt: number }>();
 
-async function upstashIncrement(key: string, windowSeconds: number) {
+async function upstashIncrement(key: string, windowSeconds: number, cost: number) {
   const res = await fetch(`${process.env.UPSTASH_REDIS_REST_URL}/pipeline`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify([
-      ['INCR', key],
+      ['INCRBY', key, String(cost)],
       ['EXPIRE', key, String(windowSeconds), 'NX'],
     ]),
     cache: 'no-store',
@@ -40,7 +40,9 @@ async function upstashIncrement(key: string, windowSeconds: number) {
   return incr.result;
 }
 
-export async function rateLimit(name: string, id: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
+// `cost` charges several units at once (e.g. one per message in a batch).
+export async function rateLimit(name: string, id: string, limit: number, windowSeconds: number, cost = 1): Promise<RateLimitResult> {
+  cost = Math.max(1, Math.floor(cost));
   const windowStart = Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds;
   const key = `rl:${name}:${id}:${windowStart}`;
   const resetSeconds = windowStart + windowSeconds - Math.floor(Date.now() / 1000);
@@ -48,7 +50,7 @@ export async function rateLimit(name: string, id: string, limit: number, windowS
   let count: number;
   if (assertRateLimitConfigured()) {
     try {
-      count = await upstashIncrement(key, windowSeconds);
+      count = await upstashIncrement(key, windowSeconds, cost);
     } catch (error) {
       // Fail open on a limiter outage rather than dropping real leads.
       logger.error('Rate limiter unavailable', error);
@@ -58,10 +60,10 @@ export async function rateLimit(name: string, id: string, limit: number, windowS
     const now = Date.now();
     const entry = memory.get(key);
     if (!entry || entry.resetAt <= now) {
-      memory.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
-      count = 1;
+      memory.set(key, { count: cost, resetAt: now + windowSeconds * 1000 });
+      count = cost;
     } else {
-      entry.count += 1;
+      entry.count += cost;
       count = entry.count;
     }
     if (memory.size > 10_000) {

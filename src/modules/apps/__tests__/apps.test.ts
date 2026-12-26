@@ -16,8 +16,10 @@ import { executeWorkflow, interpolate, buildStructuredRequest, buildVariableScop
 jest.mock('@/integrations/ai/structured-ai', () => ({
   getStructuredAI: () => ({
     name: 'test',
-    generate: async ({ fields }: { fields: { name: string; type: string }[] }) =>
-      Object.fromEntries(fields.map((field) => [field.name, field.type === 'number' ? 87 : `value of ${field.name}`])),
+    generate: async ({ fields }: { fields: { name: string; type: string }[] }) => ({
+      values: Object.fromEntries(fields.map((field) => [field.name, field.type === 'number' ? 87 : `value of ${field.name}`])),
+      tokens: { inputTokens: 0, outputTokens: 0 },
+    }),
   }),
 }));
 

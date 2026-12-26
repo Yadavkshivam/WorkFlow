@@ -9,8 +9,10 @@ jest.mock('@/lib/db', () => ({ db: {} }));
 jest.mock('@/integrations/ai/structured-ai', () => ({
   getStructuredAI: () => ({
     name: 'test',
-    generate: async ({ fields }: { fields: { name: string; type: string }[] }) =>
-      Object.fromEntries(fields.map((field) => [field.name, field.type === 'number' ? 90 : `${field.name} value`])),
+    generate: async ({ fields }: { fields: { name: string; type: string }[] }) => ({
+      values: Object.fromEntries(fields.map((field) => [field.name, field.type === 'number' ? 90 : `${field.name} value`])),
+      tokens: { inputTokens: 0, outputTokens: 0 },
+    }),
   }),
 }));
 

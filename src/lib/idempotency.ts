@@ -9,12 +9,16 @@ import { db } from '@/lib/db';
 // - A retry with the same key and the same body gets the stored response,
 //   marked with "Idempotent-Replayed: true", and the work is not repeated.
 // - The same key with a different body is rejected (422): it is a client bug.
-// - A retry while the first request is still running gets 409.
+// - A retry while the first request is still running gets 409. A claim with no
+//   response after IN_PROGRESS_LEASE_MS (the first request was killed: timeout,
+//   deploy, crash) is taken over by the next retry, which does the work.
 // - 5xx, 402 (plan limit) and 429 responses are not stored, so a retry after
 //   the problem is fixed does the work.
 
 export const IDEMPOTENCY_HEADER = 'idempotency-key';
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+// Longer than any route's maxDuration (60 s), so a live request is never taken over.
+export const IN_PROGRESS_LEASE_MS = 2 * 60 * 1000;
 const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/; // printable ASCII, no spaces
 
 export type JsonResult = { status: number; body: unknown };
@@ -56,10 +60,15 @@ export async function withIdempotency(
     if (existing.requestHash !== requestHash) {
       return json(422, { error: 'This Idempotency-Key was already used with a different request body.' });
     }
-    if (existing.responseStatus === null) {
-      return json(409, { error: 'A request with this Idempotency-Key is in progress; retry shortly.' });
-    }
-    return json(existing.responseStatus, existing.responseBody, true);
+    if (existing.responseStatus !== null) return json(existing.responseStatus, existing.responseBody, true);
+    // Still in progress. Take the claim over only if its lease ran out; the
+    // compare-and-set means at most one retry wins.
+    const staleBefore = new Date(now.getTime() - IN_PROGRESS_LEASE_MS);
+    const { count } = await db.idempotencyKey.updateMany({
+      where: { id: existing.id, responseStatus: null, createdAt: { lte: staleBefore } },
+      data: { createdAt: now, expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS) },
+    });
+    if (count === 0) return json(409, { error: 'A request with this Idempotency-Key is in progress; retry shortly.' });
   }
 
   let result: JsonResult;

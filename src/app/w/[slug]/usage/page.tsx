@@ -9,7 +9,7 @@ const money = (value: number | null) => (value === null ? "—" : `$${value.toFi
 
 export default async function UsagePage() {
   const { workspace } = await requireWorkspace("ADMIN");
-  const { usage, jobs, pricesConfigured } = await usageReport(workspace.id);
+  const { usage, jobs, pricesConfigured, costIsUpperBound } = await usageReport(workspace.id);
   const cell = "px-3 py-2 text-right tabular-nums";
 
   return (
@@ -46,6 +46,9 @@ export default async function UsagePage() {
           </table>
           {!pricesConfigured && (
             <p className="mt-3 text-xs text-zinc-400">Cost is shown once AI_PRICES_JSON is set (US dollars per million tokens per model). Token counts are always recorded.</p>
+          )}
+          {costIsUpperBound && (
+            <p className="mt-3 text-xs text-zinc-400">Several model prices are set and monthly tokens are not split by model, so cost uses the highest price: an upper bound.</p>
           )}
         </section>
 

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import { ExtractionError } from './invoice-extractor';
+import { NO_TOKENS, tokensFrom, type AiTokenUsage } from '@/lib/ai-usage';
 
 // Powers the "AI structured output" workflow node: the builder lists the fields
 // they want back (name, type, description) and the model fills them in.
@@ -19,9 +20,11 @@ export type StructuredRequest = {
   attachments?: { mediaType: string; data: string }[];
 };
 
+export type StructuredResult = { values: Record<string, unknown>; tokens: AiTokenUsage };
+
 export interface StructuredAI {
   readonly name: string;
-  generate(request: StructuredRequest): Promise<Record<string, unknown>>;
+  generate(request: StructuredRequest): Promise<StructuredResult>;
 }
 
 function fieldSchema(field: StructuredField) {
@@ -93,7 +96,7 @@ ${context || '(no data)'}
     }
     if (response.stop_reason === 'refusal') throw new ExtractionError('The AI provider declined this request.');
     if (!response.parsed_output) throw new ExtractionError('The AI response was not in the expected format.', true);
-    return response.parsed_output as Record<string, unknown>;
+    return { values: response.parsed_output as Record<string, unknown>, tokens: tokensFrom(response.usage) };
   }
 }
 
@@ -101,9 +104,9 @@ ${context || '(no data)'}
 class MockStructuredAI implements StructuredAI {
   readonly name = 'mock';
 
-  async generate({ fields, context, attachments = [] }: StructuredRequest) {
+  async generate({ fields, context, attachments = [] }: StructuredRequest): Promise<StructuredResult> {
     const seed = context.length + attachments.reduce((sum, file) => sum + file.data.length, 0);
-    return Object.fromEntries(
+    const values = Object.fromEntries(
       fields.map((field, index) => {
         if (field.type === 'number') return [field.name, (seed * 7 + index * 13) % 101];
         if (field.type === 'boolean') return [field.name, (seed + index) % 2 === 0];
@@ -111,6 +114,7 @@ class MockStructuredAI implements StructuredAI {
         return [field.name, `Mock ${field.name} (local testing, ${context.length} characters of input).`];
       })
     );
+    return { values, tokens: NO_TOKENS };
   }
 }
 

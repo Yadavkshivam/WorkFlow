@@ -50,3 +50,19 @@ export function estimateCostUsd(tokens: AiTokenUsage, prices: PriceTable, model?
   if (!price) return null;
   return (tokens.inputTokens * price.input + tokens.outputTokens * price.output) / 1_000_000;
 }
+
+/**
+ * One price for token totals that are not split by model (the monthly Usage
+ * row). With several models priced it takes the highest input and output
+ * price, so the estimate is an upper bound rather than a guess.
+ */
+export function ceilingPrice(prices: PriceTable): PriceTable {
+  const entries = Object.values(prices);
+  if (entries.length <= 1) return prices;
+  return {
+    '*': {
+      input: Math.max(...entries.map((price) => price.input)),
+      output: Math.max(...entries.map((price) => price.output)),
+    },
+  };
+}

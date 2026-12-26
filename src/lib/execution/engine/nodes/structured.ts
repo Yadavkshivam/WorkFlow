@@ -3,8 +3,9 @@ import type { Edge, Node } from '@xyflow/react';
 import { registerNodeExecutor } from '../registry';
 import { flattenInputValues, getIncomingInputs } from '../graph';
 import { contextValue, interpolate, templateValuesFor } from '../values';
-import type { RuntimeOutput, StructuredOutputField, VariableScope } from '../types';
+import type { RuntimeContext, RuntimeOutput, StructuredOutputField, VariableScope } from '../types';
 import { dataFields, dataText } from '../../node-data';
+import type { StructuredAI } from '@/integrations/ai/structured-ai';
 
 const FIELD_TYPES: StructuredOutputField['type'][] = ['text', 'number', 'boolean', 'list'];
 const RESERVED_OUTPUT_NAMES = new Set(['output', 'result', 'Response', 'Result', 'Text', 'inputs']);
@@ -46,12 +47,25 @@ export function buildStructuredRequest(node: Node, edges: Edge[], outputs: Map<s
   return { instruction, context, fields };
 }
 
+// Every AI step counts against the workspace's monthly AI quota, like invoice
+// extraction and lead scoring: checked before the call, counted (with tokens)
+// after it. Runs without a workspace (unit tests, local previews) are not metered.
+async function generateMetered(request: Parameters<StructuredAI['generate']>[0], runtime?: RuntimeContext) {
+  const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
+  const workspaceId = runtime?.workspaceId;
+  if (!workspaceId) return (await getStructuredAI().generate(request)).values;
+  const [{ assertWithinQuota }, { incrementUsage }] = await Promise.all([import('@/modules/billing/quota'), import('@/lib/usage')]);
+  await assertWithinQuota(workspaceId, 'aiCalls');
+  const { values, tokens } = await getStructuredAI().generate(request);
+  await incrementUsage(workspaceId, { aiCalls: 1, tokens });
+  return values;
+}
+
 // AI structured output: returns an object with the builder's fields. The whole
 // object is on the "Result" handle and each field on a handle of its own name.
-registerNodeExecutor('aiStructuredNode', async ({ node, edges, outputs, scope }) => {
+registerNodeExecutor('aiStructuredNode', async ({ node, edges, outputs, scope, runtime }) => {
   const request = buildStructuredRequest(node, edges, outputs, scope);
-  const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
-  const result = await getStructuredAI().generate(request);
+  const result = await generateMetered(request, runtime);
   return { ...result, output: result, Result: result, result, Response: result };
 });
 
@@ -80,9 +94,8 @@ export function buildExtractRequest(node: Node, edges: Edge[], outputs: Map<stri
   };
 }
 
-registerNodeExecutor('extractNode', async ({ node, edges, outputs, scope }) => {
+registerNodeExecutor('extractNode', async ({ node, edges, outputs, scope, runtime }) => {
   const request = buildExtractRequest(node, edges, outputs, scope);
-  const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
-  const result = await getStructuredAI().generate(request);
+  const result = await generateMetered(request, runtime);
   return { ...result, output: result, Result: result, result, Response: result };
 });

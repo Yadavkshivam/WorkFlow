@@ -15,12 +15,16 @@ jest.mock('@clerk/nextjs/server', () => ({
   clerkClient: jest.fn(async () => ({ organizations: { getOrganization: async () => ({ name: 'Team' }) } })),
 }));
 
+jest.mock('@clerk/nextjs/webhooks', () => ({ verifyWebhook: jest.fn(async (req: Request) => req.json()) }));
+
 import { db } from '@/lib/db';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { getStorage } from '@/integrations/storage';
 import { GET as exportRoute } from '@/app/api/workspace/export/route';
 import { deleteWorkspaceAction } from '@/actions/workspace';
 import { purgeDeletedWorkspaces, DELETION_RETENTION_DAYS } from '@/modules/workspace/lifecycle';
+import { POST as clerkWebhook } from '@/app/api/webhooks/clerk/route';
+import type { NextRequest } from 'next/server';
 
 const TEST_URL = process.env.TEST_DATABASE_URL ?? '';
 const describeDb = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(TEST_URL) ? describe : describe.skip;
@@ -66,7 +70,9 @@ describeDb('workspace lifecycle', () => {
     const { workspace } = await getActiveWorkspace();
     const key = `test/${workspace.id}/file.pdf`;
     await getStorage().putObject(key, new Uint8Array([1, 2, 3]), 'application/pdf');
-    await db.document.create({ data: { workspaceId: workspace.id, uploadedById: 'user_del', fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 3, storageKey: key } });
+    const document = await db.document.create({ data: { workspaceId: workspace.id, uploadedById: 'user_del', fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 3, storageKey: key } });
+    // Invoice.document is onDelete: Restrict, so erasure must not depend on cascade order.
+    await db.invoice.create({ data: { workspaceId: workspace.id, documentId: document.id, createdById: 'user_del' } });
 
     expect(await deleteWorkspaceAction('wrong')).toEqual({ ok: false, error: expect.stringMatching(/confirm/) });
     expect(await db.workspace.count({ where: { id: workspace.id } })).toBe(1);
@@ -74,6 +80,7 @@ describeDb('workspace lifecycle', () => {
     expect(await deleteWorkspaceAction(workspace.slug)).toEqual({ ok: true, data: { erased: true } });
     expect(await db.workspace.count({ where: { id: workspace.id } })).toBe(0);
     expect(await db.document.count({ where: { workspaceId: workspace.id } })).toBe(0);
+    expect(await db.invoice.count({ where: { workspaceId: workspace.id } })).toBe(0);
     expect(await getStorage().getObject(key)).toBeNull();
   });
 
@@ -105,5 +112,30 @@ describeDb('workspace lifecycle', () => {
     await db.workspace.update({ where: { id: workspace.id }, data: { plan: 'starter', planStatus: 'active' } });
     inOrg('user_c', 'org:member');
     await expect(getActiveWorkspace()).resolves.toBeTruthy();
+  });
+
+  it('applies the seat limit to Clerk membership webhooks, created or updated', async () => {
+    inOrg('user_a', 'org:admin');
+    const { workspace } = await getActiveWorkspace();
+    inOrg('user_b', 'org:member');
+    await getActiveWorkspace();
+
+    const membership = (type: string, userId: string, role = 'org:member') =>
+      clerkWebhook(
+        new Request('http://localhost/api/webhooks/clerk', {
+          method: 'POST',
+          body: JSON.stringify({ type, data: { public_user_data: { user_id: userId }, organization: { id: 'org_life', name: 'Team', slug: 'life' }, role } }),
+        }) as unknown as NextRequest,
+      );
+
+    expect((await membership('organizationMembership.created', 'user_c')).status).toBe(200);
+    // A role change for someone refused earlier must not add them past the limit.
+    expect((await membership('organizationMembership.updated', 'user_c', 'org:admin')).status).toBe(200);
+    expect(await db.member.count({ where: { workspaceId: workspace.id, clerkUserId: 'user_c' } })).toBe(0);
+    expect(await db.auditLog.count({ where: { workspaceId: workspace.id, action: 'member.seat_limit_reached', targetId: 'user_c' } })).toBe(2);
+
+    // Existing members keep getting role updates.
+    expect((await membership('organizationMembership.updated', 'user_b', 'org:admin')).status).toBe(200);
+    expect((await db.member.findFirstOrThrow({ where: { workspaceId: workspace.id, clerkUserId: 'user_b' } })).role).toBe('ADMIN');
   });
 });

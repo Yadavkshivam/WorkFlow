@@ -16,8 +16,10 @@ jest.mock('@/modules/apps/records', () => ({
 jest.mock('@/integrations/ai/structured-ai', () => ({
   getStructuredAI: () => ({
     name: 'test',
-    generate: async ({ fields, attachments }: { fields: { name: string; type: string }[]; attachments?: unknown[] }) =>
-      Object.fromEntries(fields.map((field) => [field.name, field.type === 'number' ? 5 : `${field.name} (${attachments?.length ?? 0} files)`])),
+    generate: async ({ fields, attachments }: { fields: { name: string; type: string }[]; attachments?: unknown[] }) => ({
+      values: Object.fromEntries(fields.map((field) => [field.name, field.type === 'number' ? 5 : `${field.name} (${attachments?.length ?? 0} files)`])),
+      tokens: { inputTokens: 0, outputTokens: 0 },
+    }),
   }),
 }));
 

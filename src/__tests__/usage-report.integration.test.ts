@@ -47,6 +47,13 @@ describeDb('usageReport', () => {
     expect(report.pricesConfigured).toBe(true);
   });
 
+  it('uses the highest price when several models are priced (tokens are not split by model)', async () => {
+    const report = await usageReport(workspaceId, { months: 1, prices: { 'claude-big': { input: 5, output: 25 }, 'claude-small': { input: 1, output: 30 } } });
+    // 2M input x $5 + 1M output x $30
+    expect(report.usage[0].estimatedCostUsd).toBe(40);
+    expect(report.costIsUpperBound).toBe(true);
+  });
+
   it('shows no cost without prices, and only this workspace\'s job failures', async () => {
     const report = await usageReport(workspaceId, { months: 1, prices: {} });
     expect(report.usage[0].estimatedCostUsd).toBeNull();

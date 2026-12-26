@@ -89,7 +89,8 @@ export async function updateTriggerSettings(ctx: { workspaceId: string; userId: 
 // compare-and-set on nextScheduledAt, so overlapping cron calls never start it twice.
 export async function processDueSchedules(now = new Date(), limit = 25) {
   const due = await db.workflowApp.findMany({
-    where: { isActive: true, scheduleInterval: { not: null }, nextScheduledAt: { lte: now }, currentVersionId: { not: null } },
+    // Closed workspaces (waiting for their purge) never start scheduled runs.
+    where: { isActive: true, scheduleInterval: { not: null }, nextScheduledAt: { lte: now }, currentVersionId: { not: null }, workspace: { deletedAt: null } },
     orderBy: { nextScheduledAt: 'asc' },
     take: limit,
     select: { id: true, workspaceId: true, scheduleInterval: true, scheduleInputs: true, nextScheduledAt: true },

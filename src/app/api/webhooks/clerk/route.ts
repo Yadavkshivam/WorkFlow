@@ -58,7 +58,9 @@ export async function POST(req: NextRequest) {
         if (!userId) break;
         const workspace = await upsertOrgWorkspace(evt.data.organization);
         const role = roleFromClerkOrgRole(evt.data.role);
-        if (evt.type === 'organizationMembership.created' && role !== 'OWNER') {
+        // Any event that would add a new member (created, or an updated event for
+        // someone refused earlier) must fit within the plan's seats.
+        if (role !== 'OWNER') {
           const existing = await db.member.findUnique({ where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } } });
           if (!existing) {
             try {

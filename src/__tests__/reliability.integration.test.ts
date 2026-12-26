@@ -21,7 +21,7 @@ import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { createLeadSourceAction } from '@/actions/leads';
 import { POST as submitWebhook } from '@/app/api/public/leads/[publicId]/route';
 import { signWebhook } from '@/modules/leads/webhook-signature';
-import { purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
+import { IN_PROGRESS_LEASE_MS, purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
 import { withRetries } from '@/lib/background';
 import { resolveJobFailures } from '@/lib/jobs';
 
@@ -86,10 +86,36 @@ describeDb('reliability', () => {
     expect((await send(publicId, secret, { name: 'X' }, 'has space')).status).toBe(400);
   });
 
+  it('lets a retry take over a key whose first request died, but not a live one', async () => {
+    const lead = { name: 'Mei Lin', email: 'mei@example.com' };
+    // Simulate a first request that claimed the key and was killed before answering.
+    const { createHash } = await import('node:crypto');
+    const source = await db.leadSource.findFirstOrThrow({ where: { publicId } });
+    const claim = await db.idempotencyKey.create({
+      data: {
+        workspaceId,
+        scope: `lead-webhook:${source.id}`,
+        key: 'delivery-crashed',
+        requestHash: createHash('sha256').update(JSON.stringify(lead)).digest('hex'),
+        expiresAt: new Date(Date.now() + 24 * 3600 * 1000),
+      },
+    });
+
+    expect((await send(publicId, secret, lead, 'delivery-crashed')).status).toBe(409); // still within the lease
+
+    await db.idempotencyKey.update({ where: { id: claim.id }, data: { createdAt: new Date(Date.now() - IN_PROGRESS_LEASE_MS - 1000) } });
+    const retried = await send(publicId, secret, lead, 'delivery-crashed');
+    expect(retried.status).toBe(201);
+    expect(retried.headers.get('Idempotent-Replayed')).toBeNull();
+    const replay = await send(publicId, secret, lead, 'delivery-crashed');
+    expect(replay.headers.get('Idempotent-Replayed')).toBe('true');
+    expect(await db.lead.count({ where: { workspaceId, email: 'mei@example.com' } })).toBe(1);
+  });
+
   it('works without a key, and purges expired keys', async () => {
     expect((await send(publicId, secret, { name: 'No Key Lead' })).status).toBe(201);
     await db.idempotencyKey.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
-    expect(await purgeExpiredIdempotencyKeys()).toBe(1);
+    expect(await purgeExpiredIdempotencyKeys()).toBe(2);
   });
 
   it('retries a failing job, then dead-letters it; a later success resolves it', async () => {
