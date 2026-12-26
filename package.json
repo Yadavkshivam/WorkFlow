@@ -28,7 +28,7 @@
     "@sentry/nextjs": "^11.29.0",
     "@trigger.dev/sdk": "4.9.3",
     "@types/pg": "^8.20.0",
-    "@xyflow/react": "^12.10.2",
+    "@xyflow/react": "^13.1.0",
     "aws4fetch": "^1.0.20",
     "clsx": "^2.1.1",
     "framer-motion": "^12.38.0",
