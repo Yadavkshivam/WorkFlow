@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NextFlow Apps settings</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="options">
+    <main>
+      <h1>NextFlow Apps</h1>
+      <p class="muted">Connect the extension to your NextFlow workspace. The API key is stored only in this browser.</p>
+      <form id="settings">
+        <label for="baseUrl">NextFlow address</label>
+        <input id="baseUrl" type="url" placeholder="https://nextflow.example.com" required />
+        <label for="apiKey">Workspace API key</label>
+        <input id="apiKey" type="password" placeholder="nfk_..." autocomplete="off" required />
+        <p class="help">An admin creates keys in NextFlow: open an app, go to the Connect tab, then API keys. Only apps with API access turned on appear in the extension.</p>
+        <div class="row">
+          <button type="submit" class="primary">Save and test</button>
+          <button type="button" id="clear" class="secondary">Remove key</button>
+        </div>
+      </form>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

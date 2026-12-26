@@ -54,3 +54,6 @@ next-env.d.ts
 
 # Database backups (scripts/db-backup.sh)
 backups/
+
+# Packaged browser extension (npm run extension:zip)
+/dist

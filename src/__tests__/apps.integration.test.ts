@@ -29,6 +29,7 @@ import { POST as decide } from '@/app/api/apps/reviews/[reviewId]/route';
 import { POST as retry } from '@/app/api/apps/runs/[runId]/retry/route';
 import { POST as publicRun } from '@/app/api/public/apps/[appSlug]/runs/route';
 import { GET as publicStatus } from '@/app/api/public/apps/runs/[runId]/route';
+import { GET as publicApps } from '@/app/api/public/apps/route';
 import { POST as mcp } from '@/app/api/public/mcp/route';
 import { GET as cronApps } from '@/app/api/cron/apps/route';
 import { addApiKey, addTestCase, loadAppRecords, loadTestCases, saveTriggerSettings } from '@/actions/apps';
@@ -426,7 +427,21 @@ describeDb('published workflow apps', () => {
     expect((await call('nfk_wrong', inputs)).status).toBe(401);
     expect((await call(apiKey, inputs)).status).toBe(404); // API access is off by default
 
+    const listApps = async (key: string | null) =>
+      publicApps(new Request('http://localhost/api/public/apps', { headers: key ? { Authorization: `Bearer ${key}` } : {} }));
+    expect((await listApps(null)).status).toBe(401);
+    expect((await (await listApps(apiKey)).json()).apps).toEqual([]); // only apps with API access are listed
+
     expect(await saveTriggerSettings(screenerId, { apiEnabled: true, mcpEnabled: true, scheduleInterval: null })).toEqual({ ok: true });
+    const listed = (await (await listApps(apiKey)).json()).apps;
+    expect(listed).toEqual([
+      expect.objectContaining({
+        slug: 'resume-screener',
+        name: 'Resume Screener',
+        description: 'Score a resume',
+        fields: expect.arrayContaining([expect.objectContaining({ name: 'candidate', required: true })]),
+      }),
+    ]);
     expect((await call(apiKey, { candidate: 'Ada' })).status).toBe(422);
     const accepted = await call(apiKey, inputs); // the form values as the whole body, like a webhook
     expect(accepted.status).toBe(202);
@@ -442,6 +457,7 @@ describeDb('published workflow apps', () => {
 
     asBob();
     const bobKey = ok(await addApiKey('Bob')).key;
+    expect((await (await listApps(bobKey)).json()).apps).toEqual([]); // another workspace's key sees none of them
     expect((await publicStatus(new Request(statusUrl, { headers: { Authorization: `Bearer ${bobKey}` } }), params({ runId }))).status).toBe(404);
   });
 

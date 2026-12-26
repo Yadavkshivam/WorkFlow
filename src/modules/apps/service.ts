@@ -196,6 +196,24 @@ export async function listSidebarApps(workspaceId: string) {
   });
 }
 
+// Apps an API key may run (API access turned on), with their form fields.
+// Used by the browser extension and other API clients to build the form.
+export async function listApiApps(workspaceId: string) {
+  const apps = await db.workflowApp.findMany({
+    where: { workspaceId, isActive: true, apiEnabled: true, currentVersionId: { not: null } },
+    orderBy: [{ sidebarOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { slug: true, name: true, description: true, icon: true, currentVersion: { select: { version: true, inputSchema: true } } },
+  });
+  return apps.map((app) => ({
+    slug: app.slug,
+    name: app.name,
+    description: app.description ?? '',
+    icon: app.icon,
+    version: app.currentVersion?.version ?? null,
+    fields: parseInputSchema(app.currentVersion?.inputSchema),
+  }));
+}
+
 export async function getAppBySlug(workspaceId: string, slug: string) {
   const app = await db.workflowApp.findFirst({
     where: { workspaceId, slug, isActive: true },

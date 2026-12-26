@@ -1,0 +1,17 @@
+// Zips chrome-extension/ into dist/nextflow-apps-extension-<version>.zip,
+// ready to share or to upload to the Chrome Web Store.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const source = path.join(root, 'chrome-extension');
+const manifest = JSON.parse(readFileSync(path.join(source, 'manifest.json'), 'utf8'));
+const outDir = path.join(root, 'dist');
+const outFile = path.join(outDir, `nextflow-apps-extension-${manifest.version}.zip`);
+
+mkdirSync(outDir, { recursive: true });
+rmSync(outFile, { force: true });
+// The README is for developers; Chrome only needs the extension files.
+execFileSync('zip', ['-r', '-X', outFile, '.', '-x', 'README.md', '-x', '.*'], { cwd: source, stdio: 'inherit' });
+console.log(`\nCreated ${path.relative(root, outFile)}`);
