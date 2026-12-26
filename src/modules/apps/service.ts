@@ -4,7 +4,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
-import { NotFoundError } from '@/lib/errors';
+import { ConflictError, NotFoundError } from '@/lib/errors';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { dispatchWorkflowRun } from '@/lib/execution/runner';
 import { canonicalNodeType } from '@/lib/execution/engine';
@@ -69,6 +69,19 @@ async function uniqueSlug(tx: Prisma.TransactionClient, workspaceId: string, nam
   return `${base}-${crypto.randomUUID().slice(0, 6)}`;
 }
 
+// Two publishes of one workflow at the same moment both compute the next
+// version number (or both create the app); the unique index stops the second.
+async function publishTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>) {
+  try {
+    return await db.$transaction(work);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new ConflictError('Someone published this app at the same moment. Reload and publish again.');
+    }
+    throw error;
+  }
+}
+
 // Freezes the saved workflow as a new version and shows it in the sidebar.
 export async function publishApp(ctx: WorkspaceContext, workflowId: string, input: PublishSettings): Promise<PublishOutcome> {
   const parsed = publishSettingsSchema.safeParse(input);
@@ -93,7 +106,7 @@ export async function publishApp(ctx: WorkspaceContext, workflowId: string, inpu
     if (breaking.length > 0) return { ok: false, breaking };
   }
 
-  const result = await db.$transaction(async (tx) => {
+  const result = await publishTransaction(async (tx) => {
     let app = existing
       ? await tx.workflowApp.update({
           where: { id: existing.id },
@@ -322,9 +335,19 @@ export type AppRunDetail = {
   steps: { id: string; name: string; status: string; duration?: number; error?: string }[];
 };
 
-export async function getAppRun(workspaceId: string, runId: string): Promise<AppRunDetail | null> {
+// exposedVia limits API-key callers to runs of apps that opted in to that channel.
+export async function getAppRun(
+  workspaceId: string,
+  runId: string,
+  options: { exposedVia?: 'apiEnabled' | 'mcpEnabled' } = {}
+): Promise<AppRunDetail | null> {
   const run = await db.workflowRun.findFirst({
-    where: { id: runId, workspaceId, appVersionId: { not: null } },
+    where: {
+      id: runId,
+      workspaceId,
+      appVersionId: { not: null },
+      ...(options.exposedVia ? { appVersion: { app: { [options.exposedVia]: true } } } : {}),
+    },
     select: {
       id: true,
       status: true,

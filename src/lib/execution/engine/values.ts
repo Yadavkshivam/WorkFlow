@@ -76,6 +76,21 @@ export function interpolate(template: string, values: Record<string, unknown>, e
   });
 }
 
+// Form, API and MCP callers supply these values, so they must not change the
+// request's shape: a value in a header stays on one line, and a value in the
+// URL is URL-encoded. Only a reference at the very start is left as it is, so
+// "{{base_url}}/users/{{id}}" still works with a whole URL in base_url.
+const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ');
+
+export function interpolateUrl(template: string, values: Record<string, unknown>) {
+  return interpolate(template, values, (text, offset) => (offset === 0 ? oneLine(text) : encodeURIComponent(text)));
+}
+
+// Header lines: line breaks in a value would start a new header, so they become spaces.
+export function interpolateHeaderLines(template: string, values: Record<string, unknown>) {
+  return interpolate(template, values, oneLine);
+}
+
 // For JSON templates (HTTP bodies): a reference inside a JSON string is
 // escaped; a bare reference becomes a JSON value ({"tags": {{inputs.tags}}}).
 export function interpolateJson(template: string, values: Record<string, unknown>) {

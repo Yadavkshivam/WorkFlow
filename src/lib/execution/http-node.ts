@@ -12,6 +12,7 @@ import { isIP, type LookupFunction } from 'node:net';
 // made to exactly the address that was checked (no DNS-rebinding window).
 
 const TIMEOUT_MS = 15_000;
+const TOTAL_TIMEOUT_MS = 30_000;
 const MAX_RESPONSE_BYTES = 1_000_000;
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const BLOCKED_HEADERS = new Set(['host', 'content-length', 'connection', 'transfer-encoding', 'cookie']);
@@ -143,6 +144,12 @@ function send(url: URL, method: string, headers: Record<string, string>, body: s
       }
     );
     request.on('timeout', () => request.destroy(new Error('HTTP request: the server did not answer within 15 seconds.')));
+    // `timeout` above only fires when the socket is idle; this caps the whole request.
+    const deadline = setTimeout(
+      () => request.destroy(new Error(`HTTP request: the server did not finish within ${TOTAL_TIMEOUT_MS / 1000} seconds.`)),
+      TOTAL_TIMEOUT_MS
+    );
+    request.on('close', () => clearTimeout(deadline));
     request.on('error', reject);
     if (body) request.write(body);
     request.end();

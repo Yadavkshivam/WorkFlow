@@ -31,7 +31,8 @@ export async function POST(req: Request) {
     }
 
     if (Array.isArray(body)) {
-      const replies = (await Promise.all(messages.map((message) => handleMcpMessage(message as Parameters<typeof handleMcpMessage>[0], auth)))).filter(Boolean);
+      // Batched tool calls start their runs and return at once (no long waits).
+      const replies = (await Promise.all(messages.map((message) => handleMcpMessage(message as Parameters<typeof handleMcpMessage>[0], auth, { wait: false })))).filter(Boolean);
       return replies.length ? NextResponse.json(replies) : new NextResponse(null, { status: 202 });
     }
     const reply = await handleMcpMessage(body, auth);

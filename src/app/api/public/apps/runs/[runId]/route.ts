@@ -11,7 +11,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ runId: s
     const auth = await authenticateApiKey(req);
     if (!auth) return NextResponse.json({ error: 'Invalid or missing API key' }, { status: 401 });
     const { runId } = await params;
-    const run = await getAppRun(auth.workspaceId, runId);
+    const run = await getAppRun(auth.workspaceId, runId, { exposedVia: 'apiEnabled' });
     if (!run) return NextResponse.json({ error: 'Run not found' }, { status: 404 });
     return NextResponse.json(
       {

@@ -6,7 +6,7 @@ import './nodes';
 
 export * from './types';
 export { canonicalHandle, canonicalNodeType, collectExecutionSet, createGraph, getIncomingInputs, isEdgeActive } from './graph';
-export { asOutput, buildVariableScope, fieldsFromRequestNode, interpolate, interpolateJson, preview, resolveReference, serializeOutputs } from './values';
+export { asOutput, buildVariableScope, fieldsFromRequestNode, interpolate, interpolateHeaderLines, interpolateJson, interpolateUrl, preview, resolveReference, serializeOutputs } from './values';
 export { executeLocalNode, registerNodeExecutor, registeredNodeTypes } from './registry';
 export * from './nodes';
 export * from './run';

@@ -1,5 +1,6 @@
 import 'server-only';
 import { db } from '@/lib/db';
+import { rateLimit } from '@/lib/rate-limit';
 import type { PublishedField } from './fields';
 import { parseInputSchema } from './graph';
 import { getAppRun, startAppRunAs } from './service';
@@ -10,9 +11,15 @@ import { asRecord } from '@/lib/execution/node-data';
 // the result of a run that took longer than the wait below.
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const WAIT_MS = 45_000;
+const WAIT_MS = 40_000;
 
 type JsonRpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: { protocolVersion?: unknown; name?: unknown; arguments?: unknown } };
+
+export type McpAuth = { workspaceId: string; actorId: string; keyId: string };
+
+// wait: false returns a started run's id at once (used for batches, so one
+// request cannot hold many long waits open).
+export type McpOptions = { wait?: boolean };
 
 export function toolName(slug: string) {
   return `run_${slug.replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 64);
@@ -73,8 +80,10 @@ const textResult = (value: unknown, isError = false) => ({
 async function waitForRun(workspaceId: string, runId: string) {
   const deadline = Date.now() + WAIT_MS;
   let run = await getAppRun(workspaceId, runId);
+  let delay = 500;
   while (run && run.status === 'running' && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    delay = Math.min(delay * 2, 4_000);
     run = await getAppRun(workspaceId, runId);
   }
   return run;
@@ -94,34 +103,36 @@ function runSummary(run: NonNullable<Awaited<ReturnType<typeof getAppRun>>>) {
   return { run_id: run.id, status: 'running', message: 'Still running. Call get_app_run with this run_id in a little while.' };
 }
 
-async function callTool(workspaceId: string, actorId: string, name: string, args: unknown) {
+async function callTool(auth: McpAuth, name: string, args: unknown, options: McpOptions) {
+  const { workspaceId, actorId } = auth;
   if (name === 'get_app_run') {
     const runIdArg = asRecord(args).run_id;
     const runId = typeof runIdArg === 'string' ? runIdArg : '';
     // Only runs of apps exposed to AI: a form or API-only app's runs stay private.
-    const exposed = runId
-      ? await db.workflowRun.findFirst({
-          where: { id: runId, workspaceId, appVersion: { app: { mcpEnabled: true, isActive: true } } },
-          select: { id: true },
-        })
-      : null;
-    const run = exposed ? await getAppRun(workspaceId, runId) : null;
+    const run = runId ? await getAppRun(workspaceId, runId, { exposedVia: 'mcpEnabled' }) : null;
     return run ? textResult(runSummary(run)) : textResult('Run not found.', true);
   }
 
   const app = (await mcpApps(workspaceId)).find((item) => item.tool === name);
   if (!app) return textResult(`Unknown tool "${name}".`, true);
 
+  // Every run counts against the key's limit, also inside a batch.
+  const limit = await rateLimit('mcp-run', auth.keyId, 30, 60);
+  if (!limit.allowed) return textResult(`Too many runs. Try again in ${limit.resetSeconds} seconds.`, true);
+
   const outcome = await startAppRunAs({ workspaceId, actorId, appId: app.id, submitted: args ?? {}, source: 'mcp', require: 'mcpEnabled' });
   if (!outcome.ok) return textResult({ error: 'Some inputs are not valid.', fieldErrors: outcome.fieldErrors }, true);
 
+  if (options.wait === false) {
+    return textResult({ run_id: outcome.runId, status: 'running', message: 'Started. Call get_app_run with this run_id for the result.' });
+  }
   const run = await waitForRun(workspaceId, outcome.runId);
   if (!run) return textResult('The run could not be found.', true);
   return textResult(runSummary(run), run.status === 'failed');
 }
 
 // Returns the JSON-RPC response, or null for notifications (HTTP 202).
-export async function handleMcpMessage(message: JsonRpcRequest, auth: { workspaceId: string; actorId: string }) {
+export async function handleMcpMessage(message: JsonRpcRequest, auth: McpAuth, options: McpOptions = {}) {
   const id = message.id ?? null;
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result });
   const fail = (code: number, text: string) => ({ jsonrpc: '2.0', id, error: { code, message: text } });
@@ -161,7 +172,12 @@ export async function handleMcpMessage(message: JsonRpcRequest, auth: { workspac
     }
     case 'tools/call': {
       const name = String(message.params?.name ?? '');
-      return reply(await callTool(auth.workspaceId, auth.actorId, name, message.params?.arguments));
+      try {
+        return reply(await callTool(auth, name, message.params?.arguments, options));
+      } catch (error) {
+        console.error('MCP tool call failed', error);
+        return fail(-32603, 'The tool call failed. Try again later.');
+      }
     }
     default:
       return fail(-32601, `Method not found: ${message.method}`);
