@@ -1,4 +1,5 @@
 import { task, logger } from "@trigger.dev/sdk/v3";
+import { db } from "@/lib/db";
 import { executeRun, type ExecuteRunPayload } from "@/lib/execution/run-executor";
 
 // Runs a workflow (canvas run, app run, scheduled/API/MCP run, test run) with
@@ -11,6 +12,17 @@ export const executeWorkflowTask = task({
   // Step failures are recorded on the run and can be retried from the failed
   // step in the app, so the task itself does not retry the whole graph.
   retry: { maxAttempts: 1 },
+  // A task stopped from outside (time limit, crash) never reaches executeRun's
+  // own error handling; mark the run failed so it can be retried in the app
+  // instead of showing "running" forever.
+  onFailure: async ({ payload, error }: { payload: ExecuteRunPayload; error: unknown }) => {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error("Workflow execution stopped", { runId: payload.runId, error: message });
+    await db.workflowRun.updateMany({
+      where: { id: payload.runId, workspaceId: payload.workspaceId, workflowId: payload.workflowId, status: "running" },
+      data: { status: "failed", completedAt: new Date() },
+    });
+  },
   run: async (payload: ExecuteRunPayload) => {
     logger.info("Workflow execution started", {
       workflowId: payload.workflowId,

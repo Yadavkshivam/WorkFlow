@@ -502,12 +502,27 @@ export function buildStructuredRequest(node: Node, edges: Edge[], outputs: Map<s
   return { instruction, context, fields };
 }
 
+// AI steps count against the workspace's monthly AI quota, like the canvas
+// assistant and invoice extraction: checked before the call, counted after it.
+async function withAiQuota<T>(runtime: RuntimeContext | undefined, call: () => Promise<T>): Promise<T> {
+  const workspaceId = runtime?.workspaceId;
+  if (!workspaceId) return call();
+  const { assertWithinQuota } = await import('@/modules/billing/quota');
+  await assertWithinQuota(workspaceId, 'aiCalls');
+  const result = await call();
+  const { incrementUsage } = await import('@/lib/usage');
+  await incrementUsage(workspaceId, { aiCalls: 1 });
+  return result;
+}
+
 // AI structured output: returns an object with the builder's fields. The whole
 // object is on the "Result" handle and each field on a handle of its own name.
-registerNodeExecutor('aiStructuredNode', async ({ node, edges, outputs, scope }) => {
+registerNodeExecutor('aiStructuredNode', async ({ node, edges, outputs, scope, runtime }) => {
   const request = buildStructuredRequest(node, edges, outputs, scope);
-  const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
-  const result = await getStructuredAI().generate(request);
+  const result = await withAiQuota(runtime, async () => {
+    const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
+    return getStructuredAI().generate(request);
+  });
   return { ...result, output: result, Result: result, result, Response: result };
 });
 
@@ -633,10 +648,12 @@ export function buildExtractRequest(node: Node, edges: Edge[], outputs: Map<stri
   };
 }
 
-registerNodeExecutor('extractNode', async ({ node, edges, outputs, scope }) => {
+registerNodeExecutor('extractNode', async ({ node, edges, outputs, scope, runtime }) => {
   const request = buildExtractRequest(node, edges, outputs, scope);
-  const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
-  const result = await getStructuredAI().generate(request);
+  const result = await withAiQuota(runtime, async () => {
+    const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
+    return getStructuredAI().generate(request);
+  });
   return { ...result, output: result, Result: result, result, Response: result };
 });
 
