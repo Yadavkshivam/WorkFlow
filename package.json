@@ -70,7 +70,7 @@
     "tailwindcss": "^4",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.16",
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "overrides": {
     "effect": "3.22.6",
