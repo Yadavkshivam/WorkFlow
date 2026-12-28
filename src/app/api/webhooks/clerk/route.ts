@@ -101,6 +101,11 @@ export async function POST(req: NextRequest) {
         if (!userId || !workspace) break;
         await db.$transaction(async (tx) => {
           await tx.member.deleteMany({ where: { workspaceId: workspace.id, clerkUserId: userId } });
+          // Someone who left must stop getting this workspace's lead reminders,
+          // and leads' replies must stop going to them.
+          await tx.reminder.updateMany({ where: { workspaceId: workspace.id, ownerId: userId, status: 'SCHEDULED' }, data: { status: 'CANCELLED' } });
+          await tx.lead.updateMany({ where: { workspaceId: workspace.id, ownerId: userId }, data: { ownerId: null } });
+          await tx.followUpDraft.updateMany({ where: { workspaceId: workspace.id, scheduledById: userId }, data: { scheduledById: null } });
           await recordAudit(
             { workspaceId: workspace.id, actorId: ACTOR, action: 'member.removed', targetType: 'member', targetId: userId },
             tx

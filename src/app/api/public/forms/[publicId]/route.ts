@@ -5,6 +5,7 @@ import { leadInputSchema } from '@/modules/leads/schemas';
 import { findActiveSource } from '@/modules/leads/sources';
 import { QuotaExceededError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { readBodyLimited } from '@/lib/request-body';
 
 export const runtime = 'nodejs';
 
@@ -16,13 +17,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
   const { publicId } = await params;
 
   const perIp = await rateLimit('form-ip', `${publicId}:${clientIp(req)}`, 10, 60);
-  const perForm = await rateLimit('form', publicId, 300, 3600);
-  if (!perIp.allowed || !perForm.allowed) {
+  if (!perIp.allowed) {
     return NextResponse.json({ error: 'Too many submissions. Please try again in a minute.' }, { status: 429, headers: { 'Retry-After': String(perIp.resetSeconds) } });
   }
 
-  const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: 'Submission is too large.' }, { status: 413 });
+  const raw = await readBodyLimited(req, MAX_BODY_BYTES);
+  if (raw === null) return NextResponse.json({ error: 'Submission is too large.' }, { status: 413 });
 
   let body: Record<string, unknown>;
   try {
@@ -42,6 +42,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
   const parsed = leadInputSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Please check the form.' }, { status: 422 });
+  }
+
+  // Counted only for valid submissions that passed the per-IP limit, so one
+  // client hammering the form can't lock it for everyone else.
+  const perForm = await rateLimit('form', publicId, 300, 3600);
+  if (!perForm.allowed) {
+    return NextResponse.json({ error: 'Too many submissions. Please try again later.' }, { status: 429, headers: { 'Retry-After': String(perForm.resetSeconds) } });
   }
 
   try {

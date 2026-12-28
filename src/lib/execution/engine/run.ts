@@ -117,6 +117,15 @@ export async function runGraph(nodes: Node[], edges: Edge[], options: RunGraphOp
   const progress = async () => {
     if (options.onProgress) await options.onProgress([...details.values()], state());
   };
+  // Saves after each finished step, not only after its whole wave, so a run
+  // killed mid-wave keeps the steps that already ran and a retry doesn't
+  // repeat them (an HTTP POST, a saved record). Saves are chained so an older
+  // snapshot never lands after a newer one.
+  let saving: Promise<void> = Promise.resolve();
+  const saveSoon = () => {
+    saving = saving.then(progress, progress);
+    return saving;
+  };
   const log = (node: Node, patch: Partial<NodeLog>) => {
     details.set(node.id, { id: node.id, name: nodeName(node), type: canonicalNodeType(node.type), status: 'running', ...details.get(node.id), ...patch } as NodeLog);
   };
@@ -198,6 +207,8 @@ export async function runGraph(nodes: Node[], edges: Edge[], options: RunGraphOp
           if (typeof output.__branch === 'string') gated.add(node.id);
           log(node, { status: 'success', duration: Date.now() - startedAt, output: preview(output.output ?? output.Response ?? output.result) });
           logs.push(`Completed node: ${node.id} (${Date.now() - startedAt}ms)`);
+          // A failed save must not fail the step; the wave's own save follows.
+          if (toRun.length > 1) await saveSoon().catch(() => {});
           return { ok: true as const };
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
@@ -207,6 +218,7 @@ export async function runGraph(nodes: Node[], edges: Edge[], options: RunGraphOp
       })
     );
 
+    await saving.catch(() => {});
     const failed = results.find((result) => !result.ok);
     if (failed && !failed.ok) {
       await progress();

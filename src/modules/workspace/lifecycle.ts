@@ -5,6 +5,7 @@ import { recordAudit } from '@/lib/audit';
 import { InputError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { getStorage } from '@/integrations/storage';
+import { cancelWorkspaceSubscription } from '@/modules/billing/stripe';
 
 export const DELETION_RETENTION_DAYS = 30;
 
@@ -71,6 +72,9 @@ export async function deleteWorkspace(ctx: WorkspaceContext, confirmSlug: string
   if (confirmSlug.trim() !== ctx.workspace.slug) {
     throw new InputError('Type the workspace name exactly as shown to confirm.');
   }
+  // Stop billing first: if Stripe can't be reached the deletion is refused
+  // rather than leaving a subscription that nobody can cancel any more.
+  await cancelWorkspaceSubscription(ctx.workspace);
   if (ctx.workspace.personalOwnerId) {
     await purgeWorkspace(ctx.workspace.id);
     logger.info('workspace erased', { workspaceId: ctx.workspace.id, actorId: ctx.userId, personal: true });
@@ -85,6 +89,9 @@ export async function deleteWorkspace(ctx: WorkspaceContext, confirmSlug: string
 
 /** Removes stored files, then every row (all workspace relations cascade). */
 export async function purgeWorkspace(workspaceId: string) {
+  const workspace = await db.workspace.findUnique({ where: { id: workspaceId }, select: { id: true, stripeSubscriptionId: true } });
+  if (!workspace) return;
+  await cancelWorkspaceSubscription(workspace);
   const [documents, exports] = await Promise.all([
     db.document.findMany({ where: { workspaceId }, select: { storageKey: true } }),
     db.invoiceExport.findMany({ where: { workspaceId }, select: { storageKey: true } }),

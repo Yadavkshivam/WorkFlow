@@ -68,6 +68,7 @@ jest.mock('@/integrations/ai/invoice-extractor', () => {
 import { db } from '@/lib/db';
 import { settleBackgroundJobs } from '@/test-utils/settle';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
+import { resolveDuplicateFlag } from '@/modules/invoices/service';
 import { POST as createSlots } from '@/app/api/invoices/uploads/route';
 import { PUT as putLocal } from '@/app/api/invoices/uploads/[documentId]/route';
 import { POST as registerDocuments } from '@/app/api/invoices/route';
@@ -183,6 +184,10 @@ describeDb('invoice upload, extraction and review', () => {
     expect(codes(await exceptionsOf(invoiceB))).toEqual(['POSSIBLE_DUPLICATE']);
     const flag = await db.duplicateFlag.findFirstOrThrow({ where: { invoiceId: invoiceB } });
     expect(flag).toEqual(expect.objectContaining({ candidateId: invoiceA, reason: 'SAME_NUMBER', resolution: 'OPEN' }));
+
+    // An Operator can't clear the flag: that would skip the Admin override on approval.
+    const ctx = await getActiveWorkspace();
+    await expect(resolveDuplicateFlag({ ...ctx, role: 'OPERATOR' }, flag.id, 'NOT_DUPLICATE')).rejects.toThrow('Only an Owner or Admin can clear a duplicate flag.');
 
     expect(await resolveDuplicateAction(flag.id, 'NOT_DUPLICATE')).toEqual({ ok: true });
     expect(await exceptionsOf(invoiceB)).toEqual([]);

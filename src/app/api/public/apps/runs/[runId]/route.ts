@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { errorResponse } from '@/lib/api-errors';
 import { authenticateApiKey } from '@/modules/apps/api-keys';
 import { getAppRun } from '@/modules/apps/service';
+import { rateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -10,6 +11,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ runId: s
   try {
     const auth = await authenticateApiKey(req);
     if (!auth) return NextResponse.json({ error: 'Invalid or missing API key' }, { status: 401 });
+    // Generous: clients poll this while a run is going.
+    const limit = await rateLimit('app-api-status', auth.keyId, 600, 60);
+    if (!limit.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
+    }
     const { runId } = await params;
     const run = await getAppRun(auth.workspaceId, runId, { exposedVia: 'apiEnabled' });
     if (!run) return NextResponse.json({ error: 'Run not found' }, { status: 404 });

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { rateLimit } from '@/lib/rate-limit';
+import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { readBodyLimited } from '@/lib/request-body';
 import { createLead } from '@/modules/leads/intake';
 import { webhookLeadSchema } from '@/modules/leads/schemas';
 import { findActiveSource, webhookSecretFor } from '@/modules/leads/sources';
@@ -19,13 +20,15 @@ const MAX_BODY_BYTES = 64_000;
 export async function POST(req: Request, { params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
 
-  const limit = await rateLimit('webhook', publicId, 120, 60);
-  if (!limit.allowed) {
-    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
+  // Coarse per-IP limit before the signature check; the per-source limit is
+  // only charged for signed deliveries, so unsigned junk can't block them.
+  const perIp = await rateLimit('webhook-ip', `${publicId}:${clientIp(req)}`, 300, 60);
+  if (!perIp.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429, headers: { 'Retry-After': String(perIp.resetSeconds) } });
   }
 
-  const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: 'Payload too large.' }, { status: 413 });
+  const raw = await readBodyLimited(req, MAX_BODY_BYTES);
+  if (raw === null) return NextResponse.json({ error: 'Payload too large.' }, { status: 413 });
 
   const source = await findActiveSource(publicId, 'WEBHOOK');
   const secret = source ? webhookSecretFor(source) : null;
@@ -36,6 +39,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
     timestamp: req.headers.get(TIMESTAMP_HEADER),
   });
   if (!check.ok) return NextResponse.json({ error: check.reason }, { status: 401 });
+
+  const limit = await rateLimit('webhook', publicId, 120, 60);
+  if (!limit.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
+  }
 
   let body: unknown;
   try {

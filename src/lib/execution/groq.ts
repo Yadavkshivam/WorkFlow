@@ -1,5 +1,7 @@
 import { logger } from "@/lib/logger";
 
+const GROQ_TIMEOUT_MS = 60_000;
+
 // Provider errors carry an HTTP status on .status (or .error.status in the SDK).
 type ProviderError = { message: string; status?: number };
 function toProviderError(error: unknown): ProviderError {
@@ -77,6 +79,8 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
           temperature: 0.7,
           max_tokens: 1024,
         }),
+        // A stalled connection must not hold the run until the platform kills it.
+        signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
       });
 
       if (!response.ok) {
@@ -102,7 +106,10 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
       const summary = `${modelName}${status ? ` (${status})` : ''}: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`;
       attemptSummaries.push(summary);
 
-      if (status === 404) {
+      if (caught instanceof Error && (caught.name === 'TimeoutError' || caught.name === 'AbortError')) {
+        logger.warn(`Model ${modelName} timed out after ${GROQ_TIMEOUT_MS / 1000}s`);
+        break; // Groq itself is slow; other models would likely time out too.
+      } else if (status === 404) {
         logger.warn(`Model ${modelName} not available: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);
       } else if (status === 429) {
         logger.warn(`Model ${modelName} quota exceeded: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);

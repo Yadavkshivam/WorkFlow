@@ -6,6 +6,7 @@ import { authenticateApiKey } from '@/modules/apps/api-keys';
 import { startAppRunAs } from '@/modules/apps/service';
 import { withIdempotency } from '@/lib/idempotency';
 import { asRecord } from '@/lib/execution/node-data';
+import { readBodyLimited } from '@/lib/request-body';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -31,8 +32,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
     });
     if (!app) return NextResponse.json({ error: 'App not found or API access is off' }, { status: 404 });
 
-    const text = await req.text();
-    if (text.length > 6_000_000) return NextResponse.json({ error: 'Body too large' }, { status: 413 });
+    const text = await readBodyLimited(req, 6_000_000);
+    if (text === null) return NextResponse.json({ error: 'Body too large' }, { status: 413 });
     let body: unknown = {};
     try {
       body = text ? JSON.parse(text) : {};

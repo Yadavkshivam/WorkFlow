@@ -3,11 +3,13 @@ import { errorResponse } from '@/lib/api-errors';
 import { rateLimit } from '@/lib/rate-limit';
 import { authenticateApiKey } from '@/modules/apps/api-keys';
 import { handleMcpMessage } from '@/modules/apps/mcp';
+import { readBodyLimited } from '@/lib/request-body';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const MAX_BATCH = 20;
+const MAX_BODY_BYTES = 6_000_000;
 
 // MCP endpoint (Streamable HTTP). Add it to an AI client as a remote MCP
 // server with the header "Authorization: Bearer <workspace API key>".
@@ -17,14 +19,26 @@ export async function POST(req: Request) {
     if (!auth) {
       return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Invalid or missing API key' } }, { status: 401 });
     }
-    const body = await req.json().catch(() => null);
+    const text = await readBodyLimited(req, MAX_BODY_BYTES);
+    if (text === null) {
+      return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }, { status: 413 });
+    }
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, { status: 400 });
     }
 
     // Each message in a batch counts against the limit, so a batch can't start
     // more runs than the same calls sent one by one.
-    const messages: unknown[] = Array.isArray(body) ? body.slice(0, MAX_BATCH) : [body];
+    if (Array.isArray(body) && body.length > MAX_BATCH) {
+      return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: `A batch can hold at most ${MAX_BATCH} messages` } }, { status: 400 });
+    }
+    const messages: unknown[] = Array.isArray(body) ? body : [body];
     const limit = await rateLimit('mcp', auth.keyId, 120, 60, messages.length);
     if (!limit.allowed) {
       return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32002, message: 'Rate limit exceeded' } }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
@@ -35,7 +49,7 @@ export async function POST(req: Request) {
       const replies = (await Promise.all(messages.map((message) => handleMcpMessage(message as Parameters<typeof handleMcpMessage>[0], auth, { wait: false })))).filter(Boolean);
       return replies.length ? NextResponse.json(replies) : new NextResponse(null, { status: 202 });
     }
-    const reply = await handleMcpMessage(body, auth);
+    const reply = await handleMcpMessage(body as Parameters<typeof handleMcpMessage>[0], auth);
     return reply ? NextResponse.json(reply) : new NextResponse(null, { status: 202 });
   } catch (error) {
     return errorResponse(error, 'MCP error:');

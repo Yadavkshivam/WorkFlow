@@ -58,7 +58,7 @@ export async function cancelScheduledSend(ctx: WorkspaceContext, draftId: string
  */
 export async function processScheduledSends(now = new Date(), limit = 50) {
   const due = await db.followUpDraft.findMany({
-    where: { sendStatus: 'SCHEDULED', scheduledSendAt: { lte: now }, status: 'APPROVED' },
+    where: { sendStatus: 'SCHEDULED', scheduledSendAt: { lte: now }, status: 'APPROVED', workspace: { deletedAt: null } },
     orderBy: { scheduledSendAt: 'asc' },
     take: limit,
     include: {
@@ -71,8 +71,6 @@ export async function processScheduledSends(now = new Date(), limit = 50) {
   let failed = 0;
 
   for (const draft of due) {
-    if (draft.workspace.deletedAt) continue;
-
     const claim = await db.followUpDraft.updateMany({
       where: { id: draft.id, sendStatus: 'SCHEDULED' },
       data: { sendStatus: 'SENDING' },

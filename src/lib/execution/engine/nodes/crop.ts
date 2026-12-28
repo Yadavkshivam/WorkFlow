@@ -6,6 +6,8 @@ import { canonicalNodeType, getIncomingInputs } from '../graph';
 import type { RuntimeOutput } from '../types';
 import { dataNumber, errorMessage } from '../../node-data';
 
+const MAX_INPUT_PIXELS = 40_000_000; // about 7,000 x 5,700
+
 // Crop rectangle in percent of the image (x, y, width, height).
 function cropBox(data: unknown) {
   return {
@@ -31,7 +33,8 @@ export async function executeCropImage(node: Node, inputImage: unknown) {
   let normalised: Buffer;
 
   try {
-    normalised = await sharp(rawBuffer).jpeg({ quality: 92 }).toBuffer();
+    // A small, highly compressed file can decode to gigabytes of pixels.
+    normalised = await sharp(rawBuffer, { limitInputPixels: MAX_INPUT_PIXELS }).jpeg({ quality: 92 }).toBuffer();
   } catch (error) {
     throw new Error(`Cannot read the uploaded image. Make sure it is a JPEG or PNG file. (${errorMessage(error)})`);
   }

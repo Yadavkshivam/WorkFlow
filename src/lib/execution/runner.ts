@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import type { executeWorkflowTask } from '@/trigger/workflow';
 import { runInBackground, runNowAndKeepAlive } from '@/lib/background';
 import { ConflictError, NotFoundError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import { executeRun, type ExecuteRunPayload } from './run-executor';
 
 export type WorkflowRunScope = 'full' | 'partial' | 'single';
@@ -62,6 +63,24 @@ export async function dispatchOrMarkFailed(payload: DispatchPayload) {
     });
     throw error;
   }
+}
+
+/** A running run that has saved no progress for this long is treated as dead. */
+export const STALE_RUN_MINUTES = 15;
+
+/**
+ * Fails runs left "running" by a process that was killed (a web function
+ * hitting its time limit, a crashed worker), so they can be retried. Every
+ * progress save touches updatedAt, and no single step runs this long.
+ */
+export async function failStaleRuns(now = new Date()) {
+  const cutoff = new Date(now.getTime() - STALE_RUN_MINUTES * 60_000);
+  const { count } = await db.workflowRun.updateMany({
+    where: { status: 'running', updatedAt: { lt: cutoff } },
+    data: { status: 'failed', completedAt: now },
+  });
+  if (count > 0) logger.warn('Marked stuck workflow runs as failed', { count });
+  return count;
 }
 
 // Retry from the failed step: finished steps keep their outputs and are not

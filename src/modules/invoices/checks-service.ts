@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import {
   findDuplicateCandidates,
@@ -31,10 +31,23 @@ export async function loadPurchaseOrdersFor(invoice: CheckInvoice, workspaceId: 
   if (invoice.vendorKey) or.push({ vendorKey: invoice.vendorKey });
   if (or.length === 0) return [];
 
-  return db.purchaseOrder.findMany({
+  const purchaseOrders = await db.purchaseOrder.findMany({
     where: { workspaceId, OR: or },
     include: { lines: { orderBy: { position: 'asc' } } },
   });
+  if (purchaseOrders.length === 0) return purchaseOrders;
+
+  // What other invoices already billed to these POs (approved or exported).
+  const billedInvoices = await db.invoice.findMany({
+    where: { workspaceId, purchaseOrderId: { in: purchaseOrders.map((po) => po.id) }, status: { in: ['APPROVED', 'EXPORTED'] }, id: { not: invoice.id } },
+    select: { purchaseOrderId: true, subtotal: true, total: true },
+  });
+  return purchaseOrders.map((po) => ({
+    ...po,
+    billed: billedInvoices
+      .filter((billed) => billed.purchaseOrderId === po.id)
+      .reduce((sum, billed) => sum.add(billed.subtotal ?? billed.total ?? 0), new Prisma.Decimal(0)),
+  }));
 }
 
 /**

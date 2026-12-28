@@ -68,6 +68,10 @@ export async function decideReview(
   if (edited && JSON.stringify(decision.value).length > 200_000) throw new InputError('The edited value is too large.');
 
   const resume = await db.$transaction(async (tx) => {
+    // Decisions on one run take turns: otherwise two reviewers approving the
+    // last two reviews at once each still see the other's as pending, and
+    // neither resumes the run.
+    await tx.$queryRaw`SELECT id FROM "WorkflowRun" WHERE id = ${review.runId} FOR UPDATE`;
     const { count } = await tx.workflowReview.updateMany({
       where: { id: review.id, workspaceId: ctx.workspaceId, status: 'PENDING' },
       data: {

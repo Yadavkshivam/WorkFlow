@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { executeWorkflowPayloadSchema } from '@/lib/workflow-schema';
 import { overlayRunOnNodes } from '@/lib/execution/run-view';
-import { dispatchWorkflowRun } from '@/lib/execution/runner';
+import { dispatchOrMarkFailed } from '@/lib/execution/runner';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
 import type { Edge, Node } from '@xyflow/react';
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
       },
     });
 
-    const { triggerRunId } = await dispatchWorkflowRun({
+    const { triggerRunId } = await dispatchOrMarkFailed({
       runId: run.id,
       workspaceId: workspace.id,
       workflowId,

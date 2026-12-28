@@ -26,6 +26,10 @@ ARG NEXT_PUBLIC_LEGAL_ADDRESS
 ARG NEXT_PUBLIC_CONTACT_EMAIL
 ARG NEXT_PUBLIC_LEGAL_JURISDICTION
 ARG NEXT_PUBLIC_LEGAL_REVIEWED
+# Browser error reporting; also added to the Content-Security-Policy at build time.
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT
+ARG NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
 RUN npm run build && npm prune --omit=dev --legacy-peer-deps
@@ -42,6 +46,8 @@ COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build --chown=node:node /app/next.config.ts ./next.config.ts
+# next start compiles next.config.ts at boot, and it imports the CSP builder.
+COPY --from=build --chown=node:node /app/src/lib/csp.ts ./src/lib/csp.ts
 
 USER node
 EXPOSE 3000

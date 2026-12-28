@@ -241,6 +241,8 @@ model WorkflowRun {
   duration     Int? // Execution time in ms
   startedAt    DateTime  @default(now())
   completedAt  DateTime?
+  // Touched by every progress save; a running run that stops updating is stuck.
+  updatedAt    DateTime  @default(now()) @updatedAt
   nodeDetails  Json      @default("[]") // Detailed status per node
   outputs      Json? // Full per-node outputs; the workflow definition is never mutated by a run
   definition   Json? // Snapshot of { nodes, edges } the run executed
@@ -262,6 +264,7 @@ model WorkflowRun {
   @@index([workflowId])
   @@index([workspaceId, startedAt])
   @@index([appVersionId, startedAt])
+  @@index([status, updatedAt])
 }
 
 // A workflow published as a section of the app ("Apps" in the sidebar).
@@ -394,6 +397,7 @@ model Invoice {
   @@index([workspaceId, status])
   @@index([workspaceId, createdAt])
   @@index([workspaceId, vendorKey])
+  @@index([purchaseOrderId])
 }
 
 model InvoiceLine {
@@ -432,6 +436,7 @@ model DuplicateFlag {
 
   @@unique([invoiceId, candidateId, reason])
   @@index([workspaceId])
+  @@index([candidateId])
 }
 
 model PurchaseOrder {
@@ -545,6 +550,7 @@ model Lead {
   @@unique([workspaceId, sourceId, externalId])
   @@index([workspaceId, stage])
   @@index([workspaceId, createdAt])
+  @@index([sourceId])
 }
 
 // Timeline: created, stage changes, notes, drafts, reminders.
@@ -613,6 +619,7 @@ model Reminder {
 
   @@index([status, dueAt])
   @@index([workspaceId, ownerId, status])
+  @@index([leadId, dueAt])
 }
 
 // A run paused at a human review step. Deciding resumes the run.
