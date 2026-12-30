@@ -24,12 +24,12 @@ const refuse = (status: number, headers: Record<string, string> = {}) => new Res
 const sent = (call = 0) => JSON.parse(fetchMock.mock.calls[call][1].body);
 
 const total = { schema: z.object({ total: z.number() }), system: 'Add up.', user: '+40 -60' };
-const blank = { instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', conditionLeft: '', conditionOperator: 'equals' as const, conditionRight: '', httpMethod: 'GET' as const, httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' };
+const blank = { instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', calculations: [], conditionLeft: '', conditionOperator: 'equals' as const, conditionRight: '', httpMethod: 'GET' as const, httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' };
 const profit: WorkflowSpec = {
   name: 'Profit', summary: 'Adds up a photo.',
   inputs: [{ name: 'photo', label: 'फोटो', type: 'image', required: true, options: [], helpText: '' }],
-  steps: [{ ...blank, id: 'read', type: 'extractNode', label: 'Read', instruction: '+ is earned, - is spent', outputFields: [{ name: 'total', type: 'number', description: '' }] }],
-  connections: [{ from: 'inputs', fromHandle: 'photo', to: 'read' }, { from: 'read', fromHandle: 'Result', to: 'result' }],
+  steps: [{ ...blank, id: 'read', type: 'extractNode', label: 'Read', instruction: '+ is earned, - is spent', outputFields: [{ name: 'numbers', type: 'list', description: '' }] }, { ...blank, id: 'add', type: 'calculateNode', label: 'Add up', calculations: [{ name: 'total', formula: 'sum(numbers)', description: '' }] }],
+  connections: [{ from: 'inputs', fromHandle: 'photo', to: 'read' }, { from: 'read', fromHandle: 'Result', to: 'add' }, { from: 'add', fromHandle: 'Result', to: 'result' }],
 };
 
 beforeEach(() => {
@@ -133,8 +133,10 @@ describe('features on Groq', () => {
     fetchMock.mockImplementation(async () => answer(profit));
     const { spec } = await getWorkflowAssistant().design({ request: 'Plus is earned and minus is spent', current: null, history: [], guided: true });
     const graph = specToGraph(spec);
-    expect(graph.nodes.map((node) => node.type)).toEqual(['requestInputs', 'extractNode', 'responseNode']);
+    expect(graph.nodes.map((node) => node.type)).toEqual(['requestInputs', 'extractNode', 'calculateNode', 'responseNode']);
     expect(graph.warnings).toEqual([]);
+    // Room for a full-size answer.
+    expect(sent().max_completion_tokens).toBe(4_000);
 
     // Six steps, Hindi text and a last run still leave a full-size answer.
     const big = graphToSpec(graph.nodes, graph.edges, 'Profit');

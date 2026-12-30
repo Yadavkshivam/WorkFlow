@@ -260,7 +260,7 @@ describe('test checks and MCP schemas', () => {
   });
 
   it('all templates, including DocFlow, are publishable', () => {
-    expect(WORKFLOW_TEMPLATES.map((template) => template.id)).toEqual(['docflow', 'support-triage', 'resume-screener']);
+    expect(WORKFLOW_TEMPLATES.map((template) => template.id)).toEqual(['docflow', 'support-triage', 'resume-screener', 'photo-totals']);
     for (const template of WORKFLOW_TEMPLATES) {
       const { nodes, edges } = template.build();
       expect(checkWorkflowForPublish(nodes, edges).errors).toEqual([]);

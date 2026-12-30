@@ -22,7 +22,7 @@ import { runGraph } from '@/lib/execution/engine';
 import { getWorkflowAssistant } from '@/integrations/ai/workflow-assistant';
 
 const blank = {
-  instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', conditionLeft: '', conditionOperator: 'equals' as const,
+  instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', calculations: [], conditionLeft: '', conditionOperator: 'equals' as const,
   conditionRight: '', httpMethod: 'GET' as const, httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '',
 };
 
@@ -90,6 +90,37 @@ describe('spec → canvas', () => {
     const result = await runGraph(injectInputs(graph.nodes, { ticket: 'Site is down', plan: 'Pro' }), graph.edges);
     expect(result.status).toBe('waiting');
     expect(result.waiting[0]).toEqual(expect.objectContaining({ nodeId: 'review', value: { category: 'category value', urgency: 90 } }));
+  });
+
+  it('builds a Calculate step, repairs its names and goes back to the same spec', () => {
+    const calculate = { ...blank, id: 'calc', type: 'calculateNode' as const, label: 'Add it up', calculations: [
+      { name: 'result', formula: 'sum(category)', description: '' },
+      { name: 'with rent', formula: 'result + 5', description: 'More' },
+    ] };
+    const graph = specToGraph({
+      ...triage,
+      steps: [triage.steps[0], calculate],
+      connections: [{ from: 'inputs', fromHandle: 'ticket', to: 'classify' }, { from: 'classify', fromHandle: 'Result', to: 'calc' }, { from: 'calc', fromHandle: 'with rent', to: 'result' }],
+    });
+    expect((graph.nodes[2].data as any).calculations).toEqual([
+      { id: 'c1', name: 'result_value', formula: 'sum(category)', description: '' },
+      { id: 'c2', name: 'with_rent', formula: 'result_value + 5', description: 'More' },
+    ]);
+    expect(graph.edges.map((edge) => `${edge.source}.${edge.sourceHandle}->${edge.target}.${edge.targetHandle}`)).toEqual([
+      'request-inputs.ticket->classify.Input', 'classify.Result->calc.Input', 'calc.with_rent->response.result',
+    ]);
+    expect(checkWorkflowForPublish(graph.nodes, graph.edges).errors).toEqual([]);
+
+    const spec = graphToSpec(graph.nodes, graph.edges);
+    expect(workflowSpecSchema.parse(spec).steps[1].calculations).toHaveLength(2);
+    const again = specToGraph(spec, graph.nodes, graph.edges);
+    expect(again.nodes.map((node) => node.data)).toEqual(graph.nodes.map((node) => node.data));
+    expect(again.edges.map((edge) => edge.id)).toEqual(graph.edges.map((edge) => edge.id));
+  });
+
+  it('keeps a formula that is too long an error instead of cutting it', () => {
+    const graph = specToGraph({ ...triage, steps: [{ ...blank, id: 'calc', type: 'calculateNode', label: 'Sum', calculations: [{ name: 'a', formula: `1${' + 1'.repeat(200)}`, description: '' }] }], connections: [{ from: 'calc', fromHandle: 'a', to: 'result' }] });
+    expect(checkWorkflowForPublish(graph.nodes, graph.edges).errors[0]).toContain('Sum: “a”: The formula is too long');
   });
 
   it('drops connections to steps or outputs that do not exist', () => {
@@ -176,6 +207,18 @@ describe('mock assistant', () => {
         'save.Record->response',
       ]);
       expect(checkWorkflowForPublish(next.nodes, next.edges).errors).toEqual([]);
+    } finally {
+      delete process.env.AI_PROVIDER;
+    }
+  });
+
+  it('reads and then calculates when numbers are to be added up', async () => {
+    process.env.AI_PROVIDER = 'mock';
+    try {
+      const { spec } = await getWorkflowAssistant().design({ request: 'From a photo of my notes tell me my total profit or loss', current: null, history: [] });
+      const graph = specToGraph(spec);
+      expect(graph.nodes.map((node) => node.type)).toEqual(['requestInputs', 'extractNode', 'calculateNode', 'responseNode']);
+      expect(checkWorkflowForPublish(graph.nodes, graph.edges).errors).toEqual([]);
     } finally {
       delete process.env.AI_PROVIDER;
     }

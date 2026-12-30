@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Edge, Node } from '@xyflow/react';
 import { INPUT_FIELD_TYPES, cleanOptions, storedFieldType, canonicalFieldType, type InputFieldType } from './fields';
 import { dataFields, nodeData, type RawField } from '@/lib/execution/node-data';
+import { MAX_CALCULATIONS, MAX_FORMULA_LENGTH, calculationsFromData, tidyCalculations } from '@/lib/calculate';
 
 // The canvas AI assistant writes a compact "workflow spec" instead of raw
 // React Flow JSON. The spec is easy for a model to get right; specToGraph
@@ -13,6 +14,7 @@ export const ASSISTANT_STEP_TYPES = [
   'extractNode',
   'templateNode',
   'groqNode',
+  'calculateNode',
   'conditionNode',
   'httpNode',
   'humanReviewNode',
@@ -52,6 +54,9 @@ export const workflowSpecSchema = z.object({
       template: z.string().describe('templateNode: text with {{references}}'),
       prompt: z.string().describe('groqNode: the prompt'),
       systemPrompt: z.string().describe('groqNode: system prompt'),
+      calculations: z
+        .array(z.object({ name: z.string(), formula: z.string(), description: z.string() }))
+        .describe('calculateNode: formulas in order; empty for other types'),
       conditionLeft: z.string().describe('conditionNode: value to test, e.g. {{Input.urgency}}'),
       conditionOperator: z.enum(CONDITION_OPERATORS).describe('conditionNode only; use "equals" for other types'),
       conditionRight: z.string(),
@@ -69,7 +74,7 @@ export const workflowSpecSchema = z.object({
       from: z.string().describe('"inputs" for the form, or a step id'),
       fromHandle: z
         .string()
-        .describe('From "inputs": the input name. Condition: True or False. Human review: Approved or Rejected. AI structured / extract: Result or a field name. Template: Text. Others: their output'),
+        .describe('From "inputs": the input name. Condition: True or False. Human review: Approved or Rejected. AI structured / extract / calculate: Result or a field name. Template: Text. Others: their output'),
       to: z.string().describe('A step id, or "result" for the final Response'),
     })
   ),
@@ -93,6 +98,7 @@ const TARGET_HANDLE: Record<AssistantStepType, string> = {
   extractNode: 'File',
   templateNode: 'Input',
   groqNode: 'Prompt',
+  calculateNode: 'Input',
   conditionNode: 'Input',
   httpNode: 'Input',
   humanReviewNode: 'Input',
@@ -117,11 +123,20 @@ function stepData(step: SpecStep, previous?: Record<string, unknown>): Record<st
   switch (step.type) {
     case 'aiStructuredNode':
     case 'extractNode':
-      return { ...base, instruction: clamp(step.instruction, 4_000), fields: outputFields.length ? outputFields : [{ id: 'f1', name: 'result', type: 'text', description: '' }] };
+      return { ...base, instruction: clamp(step.instruction, 4_000), fields: outputFields.length ? outputFields : [{ id: 'f1', name: 'answer', type: 'text', description: '' }] };
     case 'templateNode':
       return { ...base, template: clamp(step.template, 8_000) };
     case 'groqNode':
       return { ...base, prompt: clamp(step.prompt, 4_000), systemPrompt: clamp(step.systemPrompt, 4_000) };
+    case 'calculateNode':
+      return {
+        ...base,
+        calculations: tidyCalculations(step.calculations ?? [], varName)
+          .filter((item) => item.name || item.formula.trim())
+          .slice(0, MAX_CALCULATIONS + 1)
+          // One character over the limit keeps a too long formula an error instead of cutting it short.
+          .map((item, index) => ({ id: `c${index + 1}`, name: item.name, formula: clamp(item.formula, MAX_FORMULA_LENGTH + 1), description: clamp(item.description, 300) })),
+      };
     case 'conditionNode':
       return { ...base, left: clamp(step.conditionLeft, 500), operator: step.conditionOperator ?? 'equals', right: clamp(step.conditionRight, 500) };
     case 'httpNode':
@@ -151,6 +166,11 @@ function normalizeSourceHandle(step: SpecStep | undefined, handle: string, input
     case 'extractNode': {
       const field = (step.outputFields ?? []).find((item) => varName(item.name) === varName(raw));
       return field ? varName(field.name) : 'Result';
+    }
+    case 'calculateNode': {
+      const calculations = step.calculations ?? [];
+      const index = calculations.findIndex((item) => varName(item.name) === varName(raw));
+      return index < 0 ? 'Result' : tidyCalculations(calculations, varName)[index].name;
     }
     default:
       return SOURCE_HANDLE[step.type] ?? 'output';
@@ -366,6 +386,7 @@ export function graphToSpec(nodes: Node[], edges: Edge[], name = ''): WorkflowSp
         template: text(data.template),
         prompt: text(data.prompt),
         systemPrompt: text(data.systemPrompt),
+        calculations: node.type === 'calculateNode' ? calculationsFromData(data).map((item) => ({ ...item, description: item.description ?? '' })) : [],
         conditionLeft: text(data.left),
         conditionOperator: node.type === 'conditionNode' ? (data.operator ?? 'equals') : 'equals',
         conditionRight: text(data.right),

@@ -21,6 +21,7 @@ export const ADD_NODE_ITEMS: MenuItem[] = [
   { type: 'aiStructuredNode', label: 'AI Structured Output', hover: 'hover:bg-fuchsia-50 dark:hover:bg-fuchsia-900/20 hover:text-fuchsia-700', position: { x: 400, y: 250 }, data: () => ({ instruction: '', fields: [field('summary')] }) },
   { type: 'templateNode', label: 'Template', hover: 'hover:bg-sky-50 dark:hover:bg-sky-900/20 hover:text-sky-700', position: { x: 400, y: 550 }, data: () => ({ template: '' }) },
   { type: 'extractNode', label: 'Extract from File', hover: platformHover, position: { x: 700, y: 100 }, data: () => ({ instruction: '', fields: [field('title')] }) },
+  { type: 'calculateNode', label: 'Calculate', hover: platformHover, position: { x: 700, y: 160 }, data: () => ({ calculations: [{ id: crypto.randomUUID(), name: 'total', formula: '', description: '' }] }) },
   { type: 'conditionNode', label: 'Condition', hover: platformHover, position: { x: 700, y: 220 }, data: () => ({ left: '', operator: 'equals', right: '' }) },
   { type: 'httpNode', label: 'HTTP Request', hover: platformHover, position: { x: 700, y: 340 }, data: () => ({ method: 'GET', url: '', headers: '', body: '' }) },
   { type: 'humanReviewNode', label: 'Human Review', hover: platformHover, position: { x: 700, y: 460 }, data: () => ({ title: 'Review this step', instructions: '' }) },

@@ -28,6 +28,7 @@ import { loadAppRecords } from '@/actions/apps';
 import * as assistant from '@/integrations/ai/workflow-assistant';
 import { POST as startPractice } from '@/app/api/builder/[workflowId]/runs/route';
 import { GET as practiceStatus } from '@/app/api/builder/runs/[runId]/route';
+import { POST as startAppRun } from '@/app/api/apps/[appId]/runs/route';
 import { GET as appRunStatus } from '@/app/api/apps/runs/[runId]/route';
 import { getBuilderView } from '@/modules/apps/builder';
 import { listApiApps, listSidebarApps } from '@/modules/apps/service';
@@ -163,7 +164,7 @@ describeDb('guided Create screen', () => {
     const spec: WorkflowSpec = {
       name: 'Rewriter', summary: '',
       inputs: [{ name: 'sentence', label: 'वाक्य', type: 'long_text', required: true, options: [], helpText: '' }],
-      steps: [{ id: 'analyse', type: 'aiStructuredNode', label: 'Rewrite', instruction: 'Rewrite it', outputFields: [{ name: 'answer', type: 'text', description: '' }], template: '', prompt: '', systemPrompt: '', conditionLeft: '', conditionOperator: 'equals', conditionRight: '', httpMethod: 'GET', httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' }],
+      steps: [{ id: 'analyse', type: 'aiStructuredNode', label: 'Rewrite', instruction: 'Rewrite it', outputFields: [{ name: 'answer', type: 'text', description: '' }], template: '', prompt: '', systemPrompt: '', calculations: [], conditionLeft: '', conditionOperator: 'equals', conditionRight: '', httpMethod: 'GET', httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' }],
       connections: [{ from: 'inputs', fromHandle: 'sentence', to: 'analyse' }, { from: 'analyse', fromHandle: 'Result', to: 'result' }],
     };
     jest.mocked(assistant.getWorkflowAssistant).mockReturnValueOnce({ name: 'fixed', design: async () => ({ spec, model: 'fixed' }) });
@@ -172,6 +173,27 @@ describeDb('guided Create screen', () => {
     const blocked = await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', apiEnabled: false });
     expect(blocked).toEqual({ ok: false, breaking: expect.any(Array) });
     expect((await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', apiEnabled: false, acknowledgeBreaking: true })).ok).toBe(true);
+  });
+
+  it('turns a photo of +40 and -60 into exactly -20, in practice and when published', async () => {
+    asAlice();
+    const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const { view } = ok(await describeProblem({ request: 'I take a photo of my notes. Plus is earned, minus is spent. Tell me my total profit or loss' }));
+    expect(view.problems).toEqual([]);
+    expect(view.fields).toEqual([expect.objectContaining({ name: 'photo', type: 'image' })]);
+    expect(view.steps.map((step) => step.does)).toEqual(['AI reads the file or photo', 'Works out the numbers exactly']);
+
+    const tried = await finished((await (await practise(view.workflowId, { photo: PHOTO })).json()).runId);
+    expect(tried).toEqual(expect.objectContaining({ status: 'success', result: { numbers: ['+40', '-60'], total: -20 } }));
+
+    const published = ok(await publishFromBuilder(view.workflowId, { name: 'Profit', description: '', apiEnabled: false }) as any) as any;
+    expect(published.published.slug).toBe('profit');
+    const app = await db.workflowApp.findFirstOrThrow({ where: { workflowId: view.workflowId } });
+    const started = await startAppRun(new Request('http://localhost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs: { photo: PHOTO } }) }), params({ appId: app.id }));
+    const { runId } = await started.json();
+    for (let i = 0; i < 100 && (await db.workflowRun.findUniqueOrThrow({ where: { id: runId } })).status === 'running'; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    const { run } = await (await appRunStatus(new Request('http://localhost'), params({ runId }))).json();
+    expect(run).toEqual(expect.objectContaining({ status: 'success', result: { numbers: ['+40', '-60'], total: -20 } }));
   });
 
   it('keeps other workspaces and viewers out', async () => {
@@ -196,7 +218,7 @@ describeDb('guided Create screen', () => {
 
   it('solves a photo problem from description to answer on Groq', async () => {
     asAlice();
-    const blank = { instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', conditionLeft: '', conditionOperator: 'equals', conditionRight: '', httpMethod: 'GET', httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' };
+    const blank = { instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', calculations: [], conditionLeft: '', conditionOperator: 'equals', conditionRight: '', httpMethod: 'GET', httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' };
     const spec = {
       name: 'Profit', summary: 'Adds up your photo.',
       inputs: [{ name: 'photo', label: 'Photo', type: 'image', required: true, options: [], helpText: '' }],

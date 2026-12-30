@@ -62,12 +62,14 @@ Covered by `e2e-extension/create.spec.ts` (the panel) and `src/__tests__/chrome-
 
 Native run of phases 4-6 (31 December 2026; the shipped extension in headed Chrome 159, production build of the app, simulated Groq and test sign-in, real mouse clicks): Connect from the right-click menu, Allow in Chrome's own question, sign in, Connect on the website; describe a tool, paste a picture with a real Ctrl+V, try, change, undo, publish; right-click a picture of the page, Run, Insert; a picture of another website with Chrome's question for it; Improve; Disconnect. Everything worked. On the website, a 7.8 MB photo went through the form as 1600 pixels.
 
-## Phase 7. Exact calculation step — Not started
+## Phase 7. Exact calculation step — Built
 - 7.1 A general Calculate step does arithmetic in code with exact decimals: + - * / %, brackets, comparisons, sum, count, average, min, max, round, abs, if, and only the positive or negative values of a list.
 - 7.2 It reads values as people write them ("+40", "-60", "₹1,200.50", "(500)") and never guesses: something that isn't a number gives an error that names it. Division by zero and unknown names give clear errors.
 - 7.3 No code can be run through a formula, and very long or deep formulas are refused.
 - 7.4 The AI builder uses it whenever numbers are added or compared; the AI only reads the numbers. The result shows the numbers read and the total. "+40 -60" gives exactly -20, and 0.1 + 0.2 gives 0.3.
 - 7.5 It can be added, edited and run on the canvas, is described in plain words on the Create screen, and works in published apps.
+
+Covered by `src/lib/calculate/__tests__/calculate.test.ts` (200 tests): 7.1 every operator and function, 3,000 random formulas and 500 random lists against decimal.js. 7.2 45 ways to write a number, 45 texts that are refused, currencies that don't mix, division by zero, unknown names. 7.3 prototype and code attacks, very long, deep, large and slow inputs. `calculate-node.test.ts` (the engine): photo to -20, conditions on a total, review, retry, export and import, what stops publishing. 7.4 `builder.integration.test.ts` (describe, practise, publish, run: -20), `assistant.test.ts` (the AI's plan there and back), `groq.test.ts` (the request still leaves room for a full answer within 8,000 tokens: about 3,100 used, 2,600 before). 7.5 `CalculateNode.test.tsx`. Whether the real Groq models follow the new rules is not tested: no key here. `npm run check:ai` shows it for a photo.
 
 ## Phase 8. Ready for the Chrome Web Store — Not started
 - 8.1 `npm run extension:zip` makes a store-ready zip for the chosen website address, with only the needed files, and fails on a wrong address.

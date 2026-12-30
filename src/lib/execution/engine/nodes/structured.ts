@@ -3,28 +3,11 @@ import type { Edge, Node } from '@xyflow/react';
 import { registerNodeExecutor } from '../registry';
 import { flattenInputValues, getIncomingInputs } from '../graph';
 import { contextValue, interpolate, templateValuesFor } from '../values';
-import type { RuntimeContext, RuntimeOutput, StructuredOutputField, VariableScope } from '../types';
-import { dataFields, dataText } from '../../node-data';
+import { structuredFieldsFromNode } from '../structured-fields';
+import type { RuntimeContext, RuntimeOutput, VariableScope } from '../types';
+import { dataText } from '../../node-data';
 import type { StructuredAI } from '@/integrations/ai/structured-ai';
 import { meteredAiCall } from '../ai-metering';
-
-const FIELD_TYPES: StructuredOutputField['type'][] = ['text', 'number', 'boolean', 'list'];
-const RESERVED_OUTPUT_NAMES = new Set(['output', 'result', 'Response', 'Result', 'Text', 'inputs']);
-
-export function structuredFieldsFromNode(data: unknown): StructuredOutputField[] {
-  const raw = dataFields(data);
-  const seen = new Set<string>();
-  const fields: StructuredOutputField[] = [];
-  for (const field of raw) {
-    const name = String(field.name ?? '').trim();
-    if (!/^[A-Za-z_][A-Za-z0-9_]{0,59}$/.test(name) || seen.has(name) || RESERVED_OUTPUT_NAMES.has(name)) continue;
-    seen.add(name);
-    const type = FIELD_TYPES.find((option) => option === field.type) ?? 'text';
-    const description = typeof field.description === 'string' ? field.description.trim().slice(0, 300) : '';
-    fields.push(description ? { name, type, description } : { name, type });
-  }
-  return fields.slice(0, 20);
-}
 
 export function buildStructuredRequest(node: Node, edges: Edge[], outputs: Map<string, RuntimeOutput>, scope?: VariableScope) {
   const { inputs, valuesBySourceHandle } = getIncomingInputs(node, edges, outputs);

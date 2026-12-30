@@ -178,6 +178,50 @@ WORKFLOW_TEMPLATES.unshift({
   }),
 });
 
+WORKFLOW_TEMPLATES.push({
+  id: 'photo-totals',
+  name: 'Add up a photo',
+  description: 'Take a photo of notes with + and - numbers. AI reads the numbers; the total is worked out exactly.',
+  build: () => ({
+    nodes: [
+      {
+        id: 'request-inputs',
+        type: 'requestInputs',
+        position: { x: 60, y: 260 },
+        deletable: false,
+        data: { fields: [{ id: 'photo', name: 'photo', label: 'Photo of your notes', type: 'image_field', required: true, value: '' }] },
+      },
+      {
+        id: 'read',
+        type: 'extractNode',
+        position: { x: 480, y: 200 },
+        data: {
+          instruction: 'List every number in the picture exactly as written, with its sign: + for money earned, - for money spent. One number per item. Do not add anything up.',
+          fields: [{ id: 'f1', name: 'numbers', type: 'list', description: 'Every number with its sign, e.g. +40' }],
+        },
+      },
+      {
+        id: 'calculate',
+        type: 'calculateNode',
+        position: { x: 900, y: 200 },
+        data: {
+          calculations: [
+            { id: 'c1', name: 'earned', formula: 'sum(positives(numbers))', description: 'Everything with +' },
+            { id: 'c2', name: 'spent', formula: 'abs(sum(negatives(numbers)))', description: 'Everything with -' },
+            { id: 'c3', name: 'total', formula: 'earned - spent', description: 'Profit, or a loss when it is below zero' },
+          ],
+        },
+      },
+      { id: 'response', type: 'responseNode', position: { x: 1300, y: 260 }, deletable: false, data: {} },
+    ],
+    edges: [
+      edge('e-photo', 'request-inputs', 'photo', 'read', 'File'),
+      edge('e-numbers', 'read', 'Result', 'calculate', 'Input'),
+      edge('e-result', 'calculate', 'Result', 'response', 'result'),
+    ],
+  }),
+});
+
 export function findTemplate(id: string) {
   return WORKFLOW_TEMPLATES.find((template) => template.id === id) ?? null;
 }

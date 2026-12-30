@@ -3,6 +3,7 @@ import { buildExecutionPlan, canonicalNodeType, registeredNodeTypes } from '@/li
 import { normalizeWorkflowGraph } from '@/lib/workflow-normalize';
 import { fieldDefinitionErrors, toPublishedField, type InputValues, type PublishedField } from './fields';
 import { asRecord, dataFields } from '@/lib/execution/node-data';
+import { calculateNodeProblems } from '@/lib/calculate/graph';
 
 // Data the canvas puts on nodes for display only; never part of a published version.
 const TRANSIENT_DATA_KEYS = ['executionStatus', 'executionError', 'output', 'result'];
@@ -48,6 +49,11 @@ export function checkWorkflowForPublish(rawNodes: unknown, rawEdges: unknown): P
         errors.push(`A connection leaves from input "${edge.sourceHandle}", which no longer exists. Reconnect it.`);
       }
     }
+  }
+
+  for (const node of nodes) {
+    if (canonicalNodeType(node.type) !== 'calculateNode') continue;
+    errors.push(...calculateNodeProblems(node, nodes, edges).map((problem) => `${String(node.data?.label || 'Calculate')}: ${problem}`));
   }
 
   try {

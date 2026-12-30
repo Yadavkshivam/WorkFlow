@@ -13,6 +13,7 @@ import { GroqNode } from './nodes/GroqNode';
 import { CropImageNode } from './nodes/CropImageNode';
 import { TemplateNode } from './nodes/TemplateNode';
 import { AiStructuredNode, ExtractNode } from './nodes/AiStructuredNode';
+import { CalculateNode } from './nodes/CalculateNode';
 import { ConditionNode } from './nodes/ConditionNode';
 import { HttpNode } from './nodes/HttpNode';
 import { HumanReviewNode } from './nodes/HumanReviewNode';
@@ -35,6 +36,7 @@ const nodeTypes = {
   templateNode: TemplateNode,
   aiStructuredNode: AiStructuredNode,
   extractNode: ExtractNode,
+  calculateNode: CalculateNode,
   conditionNode: ConditionNode,
   httpNode: HttpNode,
   humanReviewNode: HumanReviewNode,

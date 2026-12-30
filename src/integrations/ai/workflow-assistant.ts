@@ -38,6 +38,7 @@ Name inputs in snake_case. Mark an input required only when the workflow cannot 
 - extractNode: reads a PDF/image/text file connected to it and returns outputFields. Use for documents (invoices, receipts, resumes, contracts). Connect a "file" or "image" input to it.
 - templateNode: builds text from references, e.g. "Hello {{inputs.name}}". Output handle: Text.
 - groqNode: free-form AI text answer (prompt + systemPrompt). Output handle: Response. Prefer aiStructuredNode when the result has distinct fields.
+- calculateNode: exact arithmetic in code. calculations: [{name, formula, description}], worked out in order; a later formula can use an earlier name. A formula uses the field names of the connected value and inputs.<name>, with + - * / %, brackets, comparisons (< > <= >= = !=), and, or, not, and sum, count, average, min, max, round(x, decimals), abs, if(condition, a, b), positives(list), negatives(list), ifempty(x, 0). Example: sum(numbers) - inputs.rent * 18%. No text and no {{ }} in formulas. It reads numbers as people write them (+40, -60, ₹1,200.50) and returns the connected fields together with the results. Output handles: "Result" or a calculation's name.
 - conditionNode: compares conditionLeft with conditionRight using conditionOperator (equals, not_equals, contains, not_contains, greater_than, less_than, is_empty, is_not_empty, is_true). Output handles: True and False; only the taken branch runs. conditionLeft is usually a reference to the connected value, e.g. {{Input.urgency}}.
 - humanReviewNode: pauses the run until a person approves (they can edit the value) or rejects. Output handles: Approved and Rejected. Use before anything risky or customer-facing, or when the user asks for approval.
 - httpNode: calls an external API (httpMethod, httpUrl, httpHeaders as "Name: value" lines, httpBody as JSON). Output handle: Response. Only add it when the user names a system or URL; use a clear placeholder URL like https://api.example.com/... otherwise.
@@ -52,16 +53,17 @@ In instructions, templates, prompts and conditions:
 ## Connections
 Each connection: from ("inputs" or a step id), fromHandle, to (a step id or "result").
 - From "inputs", fromHandle is the input name.
-- From aiStructuredNode/extractNode, fromHandle is "Result" (the whole object) or one output field name.
+- From aiStructuredNode/extractNode/calculateNode, fromHandle is "Result" (the whole object) or one field name.
 - Condition: "True"/"False". Human review: "Approved"/"Rejected". Template: "Text". Others: their output name above.
 - Connect the final step(s) to "result". Both branches of a condition may connect to "result"; only the one taken runs.
 - Steps only see what is connected to them, plus {{inputs.*}}. Connect each step's data source.
 
 ## Rules
 - Keep it as small as the job allows (usually 2-6 steps). No steps that do nothing.
+- AI steps make mistakes with sums, so they never add, subtract, multiply, count money or compare totals. An AI step only reads the numbers, exactly as written: a list output field with one number per item, with its sign, or a text output field for a single amount (empty when it is missing). A calculateNode connected to its "Result" does all arithmetic. Test totals with a conditionNode after it.
 - Every step must be reachable and something must reach "result".
 - When changing an existing workflow: keep the ids, settings and connections of steps you are not asked to change, and return the whole workflow (not just the changes). Keep input names unless asked to rename them.
-- Text fields not used by a step's type are "". conditionOperator is "equals" and httpMethod is "GET" for steps of other types. outputFields is [] for steps other than aiStructuredNode and extractNode.
+- Text fields not used by a step's type are "". conditionOperator is "equals" and httpMethod is "GET" for steps of other types. outputFields is [] for steps other than aiStructuredNode and extractNode, calculations is [] for steps other than calculateNode.
 - Write instructions as you would brief a careful colleague: what to do, what good output looks like, and what to do when information is missing.
 - summary: two or three plain sentences for the user saying what the workflow does (or what you changed) and anything they need to fill in, such as an API URL.`;
 
@@ -69,7 +71,7 @@ const GUIDED_RULES = `The person asking is not technical. They see only the form
 - Work for whatever problem they describe, in any field and any language. Write name, summary, labels, help text and dropdown options in the language they wrote in. Keep input and output field names in English snake_case.
 - Ask for as little as possible: usually one to three inputs. Use an image input when they mention a photo or picture, file for documents, and a dropdown when they describe a choice between options.
 - Their own rules (what a sign, word or code means) belong in the step's instruction, word for word where it matters. Tell the step what to do when the input does not fit those rules.
-- When the job adds up or compares numbers, return the list of numbers it read as well as the answer, so the person can check it.
+- When the job adds up or compares numbers, an AI step lists the numbers with their signs (+ or - by the person's own rules) and a calculateNode works out the answer. Connect the calculateNode's "Result" to "result", so the person sees the numbers that were read next to the total.
 - Use httpNode only when they give the exact address to call. Never invent one. If they ask for something no step can do (for example sending a message), build the part that works and say plainly in the summary what is not included.
 - summary: say in everyday words what they give it and what they get back. No step names or technical terms.`;
 
@@ -150,6 +152,7 @@ const blankStep = {
   template: '',
   prompt: '',
   systemPrompt: '',
+  calculations: [] as WorkflowSpec['steps'][number]['calculations'],
   conditionLeft: '',
   conditionOperator: 'equals' as const,
   conditionRight: '',
@@ -176,18 +179,21 @@ class MockWorkflowAssistant implements WorkflowAssistant {
     const changes: string[] = [];
 
     if (!current) {
-      const document = has(request, 'pdf', 'invoice', 'receipt', 'document', 'contract', 'file', 'resume', 'cv');
+      const picture = has(request, 'photo', 'picture', 'image', 'screenshot');
+      const document = !picture && has(request, 'pdf', 'invoice', 'receipt', 'document', 'contract', 'file', 'resume', 'cv');
       spec.name = request.replace(/[^\w\s]/g, '').trim().split(/\s+/).filter(Boolean).slice(0, 4).map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') || 'New Workflow';
       spec.inputs.push(
-        document
+        picture
+          ? { name: 'photo', label: 'Photo', type: 'image', required: true, options: [], helpText: '' }
+          : document
           ? { name: 'document', label: 'Document', type: 'file', required: true, options: [], helpText: '' }
           : { name: 'details', label: 'Details', type: 'long_text', required: true, options: [], helpText: '' }
       );
       spec.steps.push({
         ...blankStep,
         id: 'analyse',
-        type: document ? 'extractNode' : 'aiStructuredNode',
-        label: document ? 'Extract fields' : 'Analyse',
+        type: document || picture ? 'extractNode' : 'aiStructuredNode',
+        label: document || picture ? 'Extract fields' : 'Analyse',
         instruction: `Do this: ${request}`,
         outputFields: [
           { name: 'summary', type: 'text', description: 'Short summary' },
@@ -195,7 +201,15 @@ class MockWorkflowAssistant implements WorkflowAssistant {
         ],
       });
       spec.connections.push({ from: 'inputs', fromHandle: spec.inputs[0].name, to: 'analyse' });
-      changes.push(document ? 'reads the uploaded document and extracts a summary and a score' : 'analyses the details and returns a summary and a score');
+      if (has(request, 'profit', 'loss', 'total', 'sum\\b', 'add up', 'earned', 'spent', 'expense')) {
+        // The AI reads the numbers, the calculation adds them up.
+        spec.steps[0].outputFields = [{ name: 'numbers', type: 'list', description: 'Every number with its sign' }];
+        spec.steps.push({ ...blankStep, id: 'calculate', type: 'calculateNode', label: 'Add it up', calculations: [{ name: 'total', formula: 'sum(numbers)', description: 'All numbers together' }] });
+        spec.connections.push({ from: 'analyse', fromHandle: 'Result', to: 'calculate' });
+        changes.push('reads the numbers and adds them up exactly');
+      } else {
+        changes.push(document ? 'reads the uploaded document and extracts a summary and a score' : 'analyses the details and returns a summary and a score');
+      }
     }
 
     const last = () => {

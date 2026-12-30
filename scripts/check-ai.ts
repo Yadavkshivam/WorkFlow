@@ -26,13 +26,16 @@ async function main() {
     Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="white"/><g font-family="sans-serif" font-size="96"><text x="180" y="150">+40</text><text x="180" y="290">-60</text></g></svg>')
   ).png().toBuffer();
   const { values } = await ai.generate({
-    instruction: 'Numbers with + are money earned and numbers with - are money spent. List every number with its sign, then give the total.',
+    instruction: 'Numbers with + are money earned and numbers with - are money spent. List every number exactly as written, with its sign.',
     context: '',
-    fields: [{ name: 'numbers_read', type: 'list' }, { name: 'total', type: 'number' }],
+    fields: [{ name: 'numbers_read', type: 'list' }],
     attachments: [{ mediaType: 'image/png', data: photo.toString('base64') }],
   });
-  console.log('Photo: ', JSON.stringify(values), values.total === -20 ? '(correct)' : '(WRONG: should be -20)');
-  if (values.total !== -20) process.exitCode = 1;
+  // The AI only reads the numbers; the Calculate step adds them up, as in the app.
+  const { calculate } = await import('@/lib/calculate');
+  const { all } = calculate([{ name: 'total', formula: 'sum(numbers_read)' }], { connected: [{ name: 'Result', value: values }], inputs: {} });
+  console.log('Photo: ', JSON.stringify(all), all.total === -20 ? '(correct)' : '(WRONG: should be -20)');
+  if (all.total !== -20) process.exitCode = 1;
 }
 
 main().catch((error) => {

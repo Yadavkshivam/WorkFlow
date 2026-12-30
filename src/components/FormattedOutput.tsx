@@ -23,7 +23,7 @@ export function FormattedOutput({ value, emptyText = 'Workflow output will appea
   value?: unknown;
   emptyText?: string;
 }) {
-  if (!value) {
+  if (value === undefined || value === null || value === '') {
     return <p className="text-zinc-500">{emptyText}</p>;
   }
 

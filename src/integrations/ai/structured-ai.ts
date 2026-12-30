@@ -120,6 +120,12 @@ class AnthropicStructuredAI implements StructuredAI {
   }
 }
 
+// Signed numbers found in the text, or two examples for a picture.
+function mockNumbers(context: string) {
+  const found = context.replace(/data:[\w./+-]+;base64,[A-Za-z0-9+/=]+/g, '').match(/(?<![\w.])[+-]?\d+(?:\.\d+)?(?![\w.])/g);
+  return found ?? ['+40', '-60'];
+}
+
 // Development-only stand-in so structured workflows run without an API key.
 class MockStructuredAI implements StructuredAI {
   readonly name = 'mock';
@@ -130,6 +136,7 @@ class MockStructuredAI implements StructuredAI {
       fields.map((field, index) => {
         if (field.type === 'number') return [field.name, (seed * 7 + index * 13) % 101];
         if (field.type === 'boolean') return [field.name, (seed + index) % 2 === 0];
+        if (field.type === 'list' && /number|amount|price|figure/i.test(field.name)) return [field.name, mockNumbers(context)];
         if (field.type === 'list') return [field.name, [`Mock ${field.name} 1`, `Mock ${field.name} 2`]];
         return [field.name, `Mock ${field.name} (local testing, ${context.length} characters of input).`];
       })

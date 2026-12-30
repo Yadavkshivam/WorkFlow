@@ -29,6 +29,8 @@ const NODE_TYPE_ALIASES: Record<string, string> = {
   saveRecordNode: 'saveRecordNode',
   createLead: 'createLeadNode',
   createLeadNode: 'createLeadNode',
+  calculate: 'calculateNode',
+  calculateNode: 'calculateNode',
 };
 
 const HANDLE_ALIASES: Record<string, string> = {
@@ -63,18 +65,21 @@ export function flattenInputValues(value: unknown): unknown[] {
   return Array.isArray(value) ? value.flatMap(flattenInputValues) : [value];
 }
 
-export function getIncomingInputs(node: Node, edges: Edge[], outputs: Map<string, RuntimeOutput>) {
-  const incomingEdges = edges.filter((edge) => edge.target === node.id);
-  const inputs: Record<string, unknown> = {};
-  const valuesBySourceHandle: Record<string, unknown> = {};
-
-  for (const edge of incomingEdges) {
+/** The value on each connection into a step, in order; connections without one are left out. */
+export function incomingValues(node: Node, edges: Edge[], outputs: Map<string, RuntimeOutput>) {
+  const values: { sourceHandle: string; targetHandle: string; value: unknown }[] = [];
+  for (const edge of edges) {
+    if (edge.target !== node.id) continue;
     const sourceOutput = outputs.get(edge.source);
     if (!sourceOutput) continue;
     // A branching step (condition, human review) only feeds the branch it took.
     if (!isEdgeActive(edge, sourceOutput)) continue;
 
-    const sourceHandle = canonicalHandle(edge.sourceHandle);
+    // A form field or output field may itself be called "image" or "prompt",
+    // which are also old names of handles: its own name goes first.
+    const own = (key: string) => Object.prototype.hasOwnProperty.call(sourceOutput, key);
+    const alias = canonicalHandle(edge.sourceHandle);
+    const sourceHandle = edge.sourceHandle && !own(alias) && own(edge.sourceHandle) ? edge.sourceHandle : alias;
     const targetHandle = canonicalHandle(edge.targetHandle);
     const value =
       sourceOutput[sourceHandle] ??
@@ -82,10 +87,18 @@ export function getIncomingInputs(node: Node, edges: Edge[], outputs: Map<string
       sourceOutput.Response ??
       sourceOutput.result;
 
+    values.push({ sourceHandle, targetHandle, value });
+  }
+  return values;
+}
+
+export function getIncomingInputs(node: Node, edges: Edge[], outputs: Map<string, RuntimeOutput>) {
+  const inputs: Record<string, unknown> = {};
+  const valuesBySourceHandle: Record<string, unknown> = {};
+  for (const { sourceHandle, targetHandle, value } of incomingValues(node, edges, outputs)) {
     appendInput(inputs, targetHandle, value);
     valuesBySourceHandle[sourceHandle] = value;
   }
-
   return { inputs, valuesBySourceHandle };
 }
 

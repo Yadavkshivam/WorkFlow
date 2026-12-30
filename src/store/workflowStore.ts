@@ -123,6 +123,12 @@ function normalizeNodeType(type?: string) {
   return aliases[type ?? ''] ?? type;
 }
 
+// These take and hand on any kind of value; one that a step can't use is
+// explained when it runs.
+const ANY_VALUE_STEPS = new Set([
+  'aiStructuredNode', 'extractNode', 'templateNode', 'calculateNode', 'conditionNode', 'httpNode', 'humanReviewNode', 'saveRecordNode', 'createLeadNode',
+]);
+
 function sourceDataType(node: Node | undefined, handle?: string | null): DataType {
   if (!node) return 'unknown';
   const type = normalizeNodeType(node.type);
@@ -136,13 +142,12 @@ function sourceDataType(node: Node | undefined, handle?: string | null): DataTyp
     const field = fields.find((item: any) => item.id === handle || item.name === handle);
     if (field?.type === 'image_field' || field?.type === 'image') return 'image';
     if (field?.type === 'text_field' || field?.type === 'text') return 'text';
+    if (field) return 'any'; // a number, date, list or file
   }
 
   if (type === 'groqNode') return 'text';
   if (type === 'cropImageNode') return 'image';
-  if (type === 'responseNode') return 'any';
-
-  return 'unknown';
+  return ANY_VALUE_STEPS.has(type ?? '') ? 'any' : 'unknown';
 }
 
 function targetDataType(node: Node | undefined, handle?: string | null): DataType {
@@ -156,7 +161,7 @@ function targetDataType(node: Node | undefined, handle?: string | null): DataTyp
   if (type === 'cropImageNode') return 'image';
   if (type === 'responseNode') return 'any';
 
-  return 'unknown';
+  return ANY_VALUE_STEPS.has(type ?? '') ? 'any' : 'unknown';
 }
 
 function isValidConnection(connection: Connection, nodes: Node[]) {

@@ -93,6 +93,12 @@ export function normalizeWorkflowGraph(nodes: Node[], edges: Edge[]) {
     let sourceHandle = normalizeHandle(edge.sourceHandle);
     let targetHandle = normalizeHandle(edge.targetHandle);
 
+    // A step's own output field may be called "image" or "prompt": keep its name.
+    const outputs = Array.isArray(nodeData(sourceNode).calculations) ? (nodeData(sourceNode).calculations as { name?: unknown }[]) : dataFields(sourceNode?.data);
+    if (["aiStructuredNode", "extractNode", "calculateNode"].includes(sourceType) && outputs.some((field) => field?.name === edge.sourceHandle)) {
+      sourceHandle = edge.sourceHandle;
+    }
+
     if (sourceType === "requestInputs") {
       const matchedField = dataFields(sourceNode?.data).find((field) => field.id === edge.sourceHandle || field.name === edge.sourceHandle);
       if (matchedField?.name) {

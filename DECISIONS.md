@@ -37,3 +37,12 @@
 | 33 | In `/api/public/builder` a conflict is answered with 422, and AI errors too | 409 already means "the first request is still being worked on", and a stored 422 gives a repeat the same clear answer without a second AI request |
 | 34 | Unfinished drafts are listed per browser, at most 10 | The tools themselves are in NextFlow under Workflows. Nothing is deleted when one leaves the list |
 | 35 | A new version published from the Create screen keeps the tool's icon, layout and (when there is no new one) description | The screen doesn't show them, and they were reset without telling anyone |
+| 36 | Calculate works with exact fractions (whole numbers over whole numbers, `BigInt`) instead of decimal.js | 100 / 3 * 3 is exactly 100, which no fixed number of decimals can promise, and nothing is added to the browser download. decimal.js is the reference in the tests |
+| 37 | A dot is always the decimal point. Commas are accepted only where they group thousands or lakhs. "1.200,50", "1200,50", "0,500", "1 200", "10 kg", "5 lakh", "2k" and "40-" are refused with the value in the message | Each can mean two things, or needs a unit. A wrong total is worse than a question |
+| 38 | "12%" is 0.12. In a formula, % after a value is a percentage, and the remainder when another value follows (10 % 3) | Both meanings are common; the rule has no overlap. (10 % (-3) needs the brackets) |
+| 39 | "+40 -60" in one text counts as two numbers only when every number has its own sign; lines of a text count as a list | Anything else could be one badly read number |
+| 40 | Adding or comparing two different currencies is an error; multiplying is allowed | $5 + ₹10 is never 15, but an amount times a rate is normal |
+| 41 | A result is a JSON number when that is exact, otherwise text with all digits. Endless results (100 / 3) get 15 digits. round() rounds halves away from zero | A number in JSON silently loses digits after about 15 |
+| 42 | Calculate reads form fields by `inputs.name`, and by the plain name when no connected field has it | AI-written formulas use both, and it can only mean one thing |
+| 43 | On the canvas every platform step can be connected to every other by hand | The canvas silently refused all connections to and from the newer steps (AI structured output, condition, template and so on), so they could only be connected by the assistant |
+| 44 | A form or output field called "image", "prompt" or "output" keeps its own handle | These were old handle names, and the value was lost on the way: a photo field named "image" arrived empty |
