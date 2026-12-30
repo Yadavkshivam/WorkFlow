@@ -81,7 +81,7 @@ Covered by `src/lib/calculate/__tests__/calculate.test.ts` (200 tests): 7.1 ever
 
 ## Phase 0. Problems known before this work — Not started
 The result must be deployable with no known open bugs, so these are fixed too:
-- 0.1 Secret scan fails on the placeholder keys in `.github/workflows/ci.yml`.
+- 0.1 Secret scan fails on the placeholder keys in `.github/workflows/ci.yml`. **Fixed**: `.gitleaks.toml` allows four exact values (two placeholders in CI, one made-up value in a test, the public key in `manifest.json`). Checked with gitleaks 8.30.1 (CI has 8.24.3, which could not be downloaded here): 4 findings before, none after, on the commits of the pull request and on the whole history; a made-up Stripe key is still found.
 - 0.2 `next start --hostname 127.0.0.1` hangs; used by CI and the Playwright config.
 - 0.3 The run API returns a `statusUrl` with the server's bind address instead of `APP_URL`.
 - 0.4 Operators see a "Not a duplicate" button that only Admins can use.
