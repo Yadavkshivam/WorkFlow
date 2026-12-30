@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { appOrigin } from '@/lib/app-url';
 import { db } from '@/lib/db';
 import { errorResponse } from '@/lib/api-errors';
 import { rateLimit } from '@/lib/rate-limit';
@@ -58,7 +59,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
         runId: claimId,
       });
       if (!outcome.ok) return { status: 422, body: { error: 'Some fields are invalid', fieldErrors: outcome.fieldErrors } };
-      const statusUrl = new URL(`/api/public/apps/runs/${outcome.runId}`, req.url).toString();
+      const statusUrl = `${appOrigin(req.headers, req.url)}/api/public/apps/runs/${outcome.runId}`;
       return { status: 202, body: { runId: outcome.runId, statusUrl } };
     });
   } catch (error) {

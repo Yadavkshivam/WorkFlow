@@ -18,3 +18,9 @@ describe('secret scan', () => {
     expect(read('.gitleaks.toml')).not.toMatch(/^\s*(paths|commits|stopwords)\b/m);
   });
 });
+
+describe('servers for tests', () => {
+  it.each(['.github/workflows/ci.yml', 'playwright.config.ts', 'package.json', 'Dockerfile', 'docker-compose.yml'])('%s never starts Next.js as 127.0.0.1, where it hangs', (file) => {
+    expect(read(file)).not.toMatch(/next (start|dev)[^\n]*127\.0\.0\.1|HOSTNAME=127/);
+  });
+});

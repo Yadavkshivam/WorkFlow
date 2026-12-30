@@ -1,13 +1,16 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.PORT ?? 3000);
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`;
+// The server must run as "localhost". With --hostname 127.0.0.1, Next.js takes
+// the middleware's rewrite to localhost for another website and calls itself in
+// a circle, so no page ever loads.
 const webServer = process.env.PLAYWRIGHT_SKIP_WEBSERVER
   ? undefined
   : {
       command: process.env.CI
-        ? `npx next start --hostname 127.0.0.1 --port ${port}`
-        : `npx next dev --hostname 127.0.0.1 --port ${port}`,
+        ? `npx next start --hostname localhost --port ${port}`
+        : `npx next dev --hostname localhost --port ${port}`,
       url: `${baseURL}/api/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

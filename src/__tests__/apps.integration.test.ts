@@ -465,10 +465,13 @@ describeDb('published workflow apps', () => {
       }),
     ]);
     expect((await call(apiKey, { candidate: 'Ada' })).status).toBe(422);
+    process.env.APP_URL = 'https://app.example.com';
     const accepted = await call(apiKey, inputs); // the form values as the whole body, like a webhook
+    delete process.env.APP_URL;
     expect(accepted.status).toBe(202);
     const { runId, statusUrl } = await accepted.json();
-    expect(statusUrl).toBe(`http://localhost/api/public/apps/runs/${runId}`);
+    // The server listens on http://localhost here; people reach it at APP_URL.
+    expect(statusUrl).toBe(`https://app.example.com/api/public/apps/runs/${runId}`);
 
     let status: any = {};
     for (let i = 0; i < 100 && status.status !== 'success'; i += 1) {

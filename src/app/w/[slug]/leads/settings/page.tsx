@@ -1,20 +1,13 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { ArrowLeft } from "lucide-react";
+import { appOrigin } from "@/lib/app-url";
 import { db } from "@/lib/db";
 import { requireWorkspace } from "@/lib/auth/workspace";
 import { hasRole } from "@/lib/auth/roles";
 import { LeadSourcesManager, QualificationSettingsForm } from "@/components/leads/LeadSettings";
 
 export const dynamic = "force-dynamic";
-
-async function appOrigin() {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 export default async function LeadSettingsPage() {
   const { workspace, role } = await requireWorkspace("VIEWER");
@@ -42,7 +35,7 @@ export default async function LeadSettingsPage() {
           <h2 className="text-lg font-semibold mb-3">Sources</h2>
           <LeadSourcesManager
             canEdit={isAdmin}
-            origin={await appOrigin()}
+            origin={appOrigin(await headers())}
             sources={sources.map((source) => ({
               id: source.id,
               kind: source.kind,

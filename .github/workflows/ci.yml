@@ -94,10 +94,12 @@ jobs:
     - name: Start App Server
       if: ${{ env.HAS_E2E_SECRETS == 'true' }}
       run: |
-        npx next start --hostname 127.0.0.1 --port 3000 > next-server.log 2>&1 &
+        # Not 127.0.0.1: Next.js then takes the middleware's answer for another
+        # website, calls itself again and again, and never replies.
+        npx next start --hostname localhost --port 3000 > next-server.log 2>&1 &
         echo $! > next-server.pid
         for i in {1..90}; do
-          if curl --silent --fail http://127.0.0.1:3000/api/health > /dev/null; then
+          if curl --silent --fail http://localhost:3000/api/health > /dev/null; then
             echo "Server is healthy"
             exit 0
           fi
@@ -121,7 +123,7 @@ jobs:
       run: npm run test:e2e
       env:
         PLAYWRIGHT_SKIP_WEBSERVER: "1"
-        PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        PLAYWRIGHT_BASE_URL: http://localhost:3000
         E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
         CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
