@@ -36,16 +36,20 @@ export async function runWorkflowInline(payload: ExecuteRunPayload) {
 // runs get retries and can take longer; otherwise in the background of this
 // request (local development).
 export async function dispatchWorkflowRun(payload: DispatchPayload): Promise<{ triggerRunId?: string }> {
+  const { attempt } = await db.workflowRun.findFirstOrThrow({
+    where: { id: payload.runId, workspaceId: payload.workspaceId },
+    select: { attempt: true },
+  });
   if (!process.env.TRIGGER_PROJECT_REF) {
-    if (payload.immediate) runNowAndKeepAlive(`Workflow run ${payload.runId}`, () => runWorkflowInline(payload));
-    else runInBackground(`Workflow run ${payload.runId}`, () => runWorkflowInline(payload));
+    if (payload.immediate) runNowAndKeepAlive(`Workflow run ${payload.runId}`, () => runWorkflowInline({ ...payload, attempt }));
+    else runInBackground(`Workflow run ${payload.runId}`, () => runWorkflowInline({ ...payload, attempt }));
     return {};
   }
 
   // Resumed runs read the graph from the run's snapshot, which keeps the payload small.
   const handle = await tasks.trigger<typeof executeWorkflowTask>(
     'execute-workflow',
-    payload.resume ? { ...payload, nodes: undefined, edges: undefined } : payload
+    payload.resume ? { ...payload, attempt, nodes: undefined, edges: undefined } : { ...payload, attempt }
   );
   return { triggerRunId: handle.id };
 }
@@ -71,7 +75,8 @@ export const STALE_RUN_MINUTES = 15;
 /**
  * Fails runs left "running" by a process that was killed (a web function
  * hitting its time limit, a crashed worker), so they can be retried. Every
- * progress save touches updatedAt, and no single step runs this long.
+ * progress save touches updatedAt, and no single step runs this long. A run
+ * still queued on Trigger.dev can be failed too; executeRun then skips it.
  */
 export async function failStaleRuns(now = new Date()) {
   const cutoff = new Date(now.getTime() - STALE_RUN_MINUTES * 60_000);
@@ -96,7 +101,7 @@ export async function retryRun(workspaceId: string, runId: string) {
 
   const { count } = await db.workflowRun.updateMany({
     where: { id: runId, workspaceId, status: 'failed' },
-    data: { status: 'running', completedAt: null, duration: null },
+    data: { status: 'running', attempt: { increment: 1 }, completedAt: null, duration: null },
   });
   if (count === 0) throw new ConflictError('This run is already being retried.');
 

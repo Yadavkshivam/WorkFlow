@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import { incrementUsage } from '@/lib/usage';
 import { ForbiddenError, type WorkspaceContext } from '@/lib/auth/workspace';
 import { hasRole } from '@/lib/auth/roles';
@@ -166,6 +167,11 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
       where: { workspaceId: ctx.workspace.id, sha256: check.sha256, status: 'UPLOADED' },
       include: { invoice: { select: { id: true, invoiceNumber: true } } },
     });
+    if (existing?.id === document.id && existing.invoice) {
+      // Registered by a second request since we loaded it: not a duplicate of itself.
+      results.push({ documentId, status: 'queued', invoiceId: existing.invoice.id });
+      continue;
+    }
     if (existing) {
       const message = `This exact file was already uploaded${existing.invoice?.invoiceNumber ? ` as invoice ${existing.invoice.invoiceNumber}` : ''}.`;
       await rejectDocument(document.id, document.storageKey, 'Duplicate file');
@@ -187,6 +193,7 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
     const verifiedKey = verifiedDocumentStorageKey(ctx.workspace.id, document.id);
     await storage.putObject(verifiedKey, bytes, check.mimeType);
 
+    let invoiceId: string;
     try {
       const invoice = await db.$transaction(async (tx) => {
         await tx.document.update({
@@ -204,10 +211,16 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
         return created;
       });
 
-      await storage.deleteObject(document.storageKey).catch(() => undefined);
-      await enqueueInvoiceExtraction(invoice.id, ctx.workspace.id);
-      results.push({ documentId, status: 'queued', invoiceId: invoice.id });
+      invoiceId = invoice.id;
     } catch (error) {
+      // The invoice may exist all the same: a second request registered this
+      // document at the same moment, or the connection dropped just after the
+      // commit. Its file is the checked copy, so it must be kept.
+      const saved = await db.document.findUnique({ where: { id: document.id }, select: { status: true, invoice: { select: { id: true } } } });
+      if (saved?.status === 'UPLOADED' && saved.invoice) {
+        results.push({ documentId, status: 'queued', invoiceId: saved.invoice.id });
+        continue;
+      }
       await storage.deleteObject(verifiedKey).catch(() => undefined);
       // Two identical files registered at the same moment: the unique hash index decides.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -217,6 +230,16 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
       }
       throw error;
     }
+
+    // The invoice is saved: nothing from here on may delete the checked copy.
+    await storage.deleteObject(document.storageKey).catch(() => undefined);
+    try {
+      await enqueueInvoiceExtraction(invoiceId, ctx.workspace.id);
+    } catch (error) {
+      // Already marked FAILED with a Retry button; the other files still go on.
+      logger.error('Queueing invoice extraction failed', { invoiceId, error });
+    }
+    results.push({ documentId, status: 'queued', invoiceId });
   }
 
   return results;

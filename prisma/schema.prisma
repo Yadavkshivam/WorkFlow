@@ -243,6 +243,8 @@ model WorkflowRun {
   completedAt  DateTime?
   // Touched by every progress save; a running run that stops updating is stuck.
   updatedAt    DateTime  @default(now()) @updatedAt
+  // Goes up with every retry; a worker started for an older attempt must not touch the run.
+  attempt      Int       @default(0)
   nodeDetails  Json      @default("[]") // Detailed status per node
   outputs      Json? // Full per-node outputs; the workflow definition is never mutated by a run
   definition   Json? // Snapshot of { nodes, edges } the run executed

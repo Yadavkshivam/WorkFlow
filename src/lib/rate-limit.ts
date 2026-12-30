@@ -76,12 +76,12 @@ export async function rateLimit(name: string, id: string, limit: number, windowS
 
 /**
  * The caller's IP for per-IP limits. The first X-Forwarded-For entry is
- * whatever the client sent, so it's never trusted: on Vercel the platform's
- * own header is used; behind other proxies, the entry TRUSTED_PROXY_HOPS from
+ * whatever the client sent, so it's never trusted: on Vercel (VERCEL is set)
+ * the platform's own header is used, which anyone could send elsewhere; behind other proxies, the entry TRUSTED_PROXY_HOPS from
  * the right (default 1: the address your own proxy saw).
  */
 export function clientIp(req: Request) {
-  const vercel = req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  const vercel = process.env.VERCEL ? req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() : undefined;
   if (vercel) return vercel;
   const chain = (req.headers.get('x-forwarded-for') ?? '').split(',').map((part) => part.trim()).filter(Boolean);
   const hops = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS) || 1);

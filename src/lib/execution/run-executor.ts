@@ -25,7 +25,20 @@ export type ExecuteRunPayload = {
   targetNodeIds?: string[];
   // Continue from the saved state (after a review decision or for a retry).
   resume?: boolean;
+  // The run's attempt this work was started for. Missing only on jobs queued
+  // before attempts existed.
+  attempt?: number;
 };
+
+/** The run was failed or retried while this worker was queued or busy. */
+class RunSupersededError extends Error {
+  constructor(runId: string) {
+    super(`Run ${runId} is no longer this worker's to run`);
+    this.name = 'RunSupersededError';
+  }
+}
+
+const SKIPPED = { status: 'skipped' as const, waiting: [], error: undefined };
 
 function json(value: unknown) {
   return value as Prisma.InputJsonValue;
@@ -36,6 +49,8 @@ export async function executeRun(payload: ExecuteRunPayload) {
   const run = await db.workflowRun.findFirst({
     where: runWhere,
     select: {
+      status: true,
+      attempt: true,
       startedAt: true,
       definition: true,
       state: true,
@@ -46,6 +61,12 @@ export async function executeRun(payload: ExecuteRunPayload) {
     },
   });
   if (!run) throw new Error(`Run ${payload.runId} not found in workspace ${payload.workspaceId}`);
+  // Queued so long that the stale-run sweep failed it, and maybe retried since:
+  // running it now would repeat its HTTP calls and saved records.
+  const attempt = payload.attempt ?? run.attempt;
+  if (run.status !== 'running' || run.attempt !== attempt) return SKIPPED;
+  // Every write is conditional on the run still being ours.
+  const ownRun = { ...runWhere, status: 'running' as const, attempt };
 
   const definition = (run.definition ?? {}) as { nodes?: Node[]; edges?: Edge[] };
   const nodes = payload.nodes ?? definition.nodes ?? [];
@@ -60,7 +81,7 @@ export async function executeRun(payload: ExecuteRunPayload) {
   const runUpdate = (status: 'running' | 'success' | 'failed' | 'waiting', details: NodeLog[], state?: RunState) => {
     const done = status !== 'running';
     return {
-      where: runWhere,
+      where: ownRun,
       data: {
         status,
         nodeDetails: json(details),
@@ -71,7 +92,8 @@ export async function executeRun(payload: ExecuteRunPayload) {
     };
   };
   const save = async (status: 'running' | 'success' | 'failed' | 'waiting', details: NodeLog[], state?: RunState) => {
-    await db.workflowRun.updateMany(runUpdate(status, details, state));
+    const { count } = await db.workflowRun.updateMany(runUpdate(status, details, state));
+    if (count === 0) throw new RunSupersededError(payload.runId);
   };
 
   try {
@@ -92,9 +114,10 @@ export async function executeRun(payload: ExecuteRunPayload) {
     if (result.status === 'waiting') {
       // The run becomes "waiting" in the same transaction that creates its
       // reviews, so a decision can never arrive while the run still says "running".
-      await db.$transaction([
-        db.workflowRun.updateMany(runUpdate('waiting', result.details, result.state)),
-        db.workflowReview.createMany({
+      await db.$transaction(async (tx) => {
+        const { count } = await tx.workflowRun.updateMany(runUpdate('waiting', result.details, result.state));
+        if (count === 0) throw new RunSupersededError(payload.runId);
+        await tx.workflowReview.createMany({
           data: result.waiting.map((item) => ({
             workspaceId: payload.workspaceId,
             runId: payload.runId,
@@ -104,13 +127,14 @@ export async function executeRun(payload: ExecuteRunPayload) {
             value: json(item.value ?? null),
           })),
           skipDuplicates: true,
-        }),
-      ]);
+        });
+      });
       return result;
     }
     await save(result.status, result.details, result.state);
     return result;
   } catch (error) {
+    if (error instanceof RunSupersededError) return SKIPPED;
     // Graph errors (cycles, missing nodes) happen before any step runs; other
     // errors (e.g. saving progress) can come mid-run. Keep the steps already
     // recorded so the history still shows what finished, and add the error.
@@ -118,7 +142,9 @@ export async function executeRun(payload: ExecuteRunPayload) {
     const current = await db.workflowRun.findFirst({ where: runWhere, select: { nodeDetails: true } }).catch(() => null);
     const recorded = (Array.isArray(current?.nodeDetails) ? current.nodeDetails : []) as unknown as NodeLog[];
     const kept = recorded.map((detail) => (detail?.status === 'running' ? { ...detail, status: 'failed' as const } : detail));
-    await save('failed', [...kept, { id: 'workflow', name: 'Workflow', type: 'workflow', status: 'failed', error: message }]);
+    await save('failed', [...kept, { id: 'workflow', name: 'Workflow', type: 'workflow', status: 'failed', error: message }]).catch((saveError) => {
+      if (!(saveError instanceof RunSupersededError)) throw saveError;
+    });
     throw error;
   }
 }

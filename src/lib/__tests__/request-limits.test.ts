@@ -26,14 +26,25 @@ describe('readBodyLimited', () => {
 
 describe('clientIp', () => {
   const ip = (headers: Record<string, string>) => clientIp(new Request('http://localhost/x', { headers }));
+  const onVercel = process.env.VERCEL;
+  beforeEach(() => delete process.env.VERCEL);
   afterEach(() => delete process.env.TRUSTED_PROXY_HOPS);
+  afterAll(() => {
+    if (onVercel !== undefined) process.env.VERCEL = onVercel;
+    else delete process.env.VERCEL;
+  });
 
   it("ignores the client's own first X-Forwarded-For entry", () => {
     expect(ip({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7' })).toBe('203.0.113.7');
   });
 
-  it('prefers the Vercel header', () => {
+  it('prefers the Vercel header on Vercel', () => {
+    process.env.VERCEL = '1';
     expect(ip({ 'x-vercel-forwarded-for': '198.51.100.2', 'x-forwarded-for': '6.6.6.6' })).toBe('198.51.100.2');
+  });
+
+  it('ignores the Vercel header anywhere else, where a client can send it', () => {
+    expect(ip({ 'x-vercel-forwarded-for': '6.6.6.6', 'x-forwarded-for': '203.0.113.7' })).toBe('203.0.113.7');
   });
 
   it('counts trusted proxy hops from the right', () => {

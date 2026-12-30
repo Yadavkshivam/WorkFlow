@@ -19,7 +19,7 @@ export const executeWorkflowTask = task({
     const message = error instanceof Error ? error.message : String(error);
     logger.error("Workflow execution stopped", { runId: payload.runId, error: message });
     await db.workflowRun.updateMany({
-      where: { id: payload.runId, workspaceId: payload.workspaceId, workflowId: payload.workflowId, status: "running" },
+      where: { id: payload.runId, workspaceId: payload.workspaceId, workflowId: payload.workflowId, status: "running", attempt: payload.attempt },
       data: { status: "failed", completedAt: new Date() },
     });
   },

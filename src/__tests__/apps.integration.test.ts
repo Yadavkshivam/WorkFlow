@@ -18,6 +18,7 @@ jest.mock('@clerk/nextjs/server', () => ({
 }));
 
 import { db } from '@/lib/db';
+import { executeRun } from '@/lib/execution/run-executor';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { createWorkflowFromTemplate, publishWorkflowApp, unpublishWorkflowApp, loadPublishState } from '@/actions/apps';
 import { deleteWorkflow, updateWorkflow } from '@/actions/workflow';
@@ -373,6 +374,27 @@ describeDb('published workflow apps', () => {
       delete process.env.TRIGGER_PROJECT_REF;
     }
     expect((await db.workflowRun.findUniqueOrThrow({ where: { id: failedRun.id } })).status).toBe('failed');
+  });
+
+  it('ignores a worker whose run was failed or retried in the meantime', async () => {
+    asAlice();
+    const { workspace } = await getActiveWorkspace();
+    const workflow = await db.workflow.findFirstOrThrow({ where: { workspaceId: workspace.id } });
+    const base = { workspaceId: workspace.id, workflowId: workflow.id };
+    const stale = await db.workflowRun.create({ data: { ...base, userId: 'user_alice', scope: 'full', status: 'failed', definition: { nodes: [], edges: [] } } });
+    const statusOf = async () => (await db.workflowRun.findUniqueOrThrow({ where: { id: stale.id } })).status;
+
+    // Failed by the sweep while queued: the late worker leaves it alone.
+    expect((await executeRun({ ...base, runId: stale.id, attempt: 0 })).status).toBe('skipped');
+    expect(await statusOf()).toBe('failed');
+
+    // Retried since: only the worker started for the new attempt runs it.
+    await db.workflowRun.update({ where: { id: stale.id }, data: { status: 'running', attempt: 1 } });
+    expect((await executeRun({ ...base, runId: stale.id, attempt: 0 })).status).toBe('skipped');
+    expect(await statusOf()).toBe('running');
+    expect((await executeRun({ ...base, runId: stale.id, attempt: 1 })).status).toBe('success');
+    expect(await statusOf()).toBe('success');
+    await db.workflowRun.delete({ where: { id: stale.id } });
   });
 
   it('keeps one record per Save Record step', async () => {

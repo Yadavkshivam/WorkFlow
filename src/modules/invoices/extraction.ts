@@ -104,7 +104,16 @@ export async function extractInvoice(invoiceId: string, workspaceId: string) {
 // development, the same convention as /api/execute.
 export async function enqueueInvoiceExtraction(invoiceId: string, workspaceId: string) {
   if (process.env.TRIGGER_PROJECT_REF) {
-    await tasks.trigger<typeof extractInvoiceTask>('extract-invoice', { invoiceId, workspaceId });
+    try {
+      await tasks.trigger<typeof extractInvoiceTask>('extract-invoice', { invoiceId, workspaceId });
+    } catch (error) {
+      // Without this the invoice would wait in UPLOADED forever; FAILED can be retried.
+      await db.invoice.updateMany({
+        where: { id: invoiceId, workspaceId, status: 'UPLOADED' },
+        data: { status: 'FAILED', extractionError: 'The invoice could not be queued for reading.' },
+      });
+      throw error;
+    }
     return;
   }
 
