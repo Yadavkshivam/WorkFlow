@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
-import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
+import { ConflictError, ForbiddenError, InputError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { incrementUsage } from '@/lib/usage';
-import { ForbiddenError, type WorkspaceContext } from '@/lib/auth/workspace';
+import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { hasRole } from '@/lib/auth/roles';
 import { documentStorageKey, getStorage, ObjectTooLargeError, verifiedDocumentStorageKey, type UploadTarget } from '@/integrations/storage';
 import {

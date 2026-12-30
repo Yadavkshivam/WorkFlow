@@ -16,3 +16,19 @@ export class NotFoundError extends Error {
 export class QuotaExceededError extends Error {
   readonly status = 402;
 }
+
+// Here rather than in auth/workspace so business modules can throw them without
+// loading Clerk, which only works inside Next.js (scripts/seed-demo.ts doesn't).
+export class UnauthorizedError extends Error {
+  readonly status = 401;
+  constructor(message = 'Unauthorized') {
+    super(message);
+  }
+}
+
+export class ForbiddenError extends Error {
+  readonly status = 403;
+  constructor(message = 'Forbidden') {
+    super(message);
+  }
+}

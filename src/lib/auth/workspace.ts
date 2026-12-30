@@ -2,22 +2,11 @@ import 'server-only';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { Prisma, type Workspace, type WorkspaceRole } from '@prisma/client';
 import { db } from '@/lib/db';
+import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { hasRole, orgWorkspaceSlug, personalWorkspaceSlug, roleFromClerkOrgRole } from './roles';
 import { assertSeatAvailable } from '@/modules/billing/seats';
 
-export class UnauthorizedError extends Error {
-  readonly status = 401;
-  constructor(message = 'Unauthorized') {
-    super(message);
-  }
-}
-
-export class ForbiddenError extends Error {
-  readonly status = 403;
-  constructor(message = 'Forbidden') {
-    super(message);
-  }
-}
+export { ForbiddenError, UnauthorizedError };
 
 export type WorkspaceContext = {
   userId: string;
