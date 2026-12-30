@@ -2,15 +2,7 @@
 
 A Chrome extension that runs your published NextFlow workflow apps from any page. It opens in Chrome's side panel and stays there while you move between tabs. Pick a tool, fill in its form (or use text you selected on the page), and see the result.
 
-It uses the public app API with a workspace API key, so it works with any NextFlow server you can reach: your local dev server, staging or production.
-
-## Set up NextFlow
-
-1. Open the workflow, press **Publish**, then open the app.
-2. On the app's **Connect** tab, turn on **API access**. Only apps with API access show up in the extension.
-3. On the same tab, create a workspace API key (admins only). Copy it: it starts with `nfk_` and is shown once.
-
-Give each person or team its own key, so you can revoke one without breaking the others. A key can run every app in the workspace that has API access turned on.
+It works with any NextFlow server you can reach: your local dev server, staging or production.
 
 ## Install the extension
 
@@ -23,6 +15,8 @@ Give each person or team its own key, so you can revoke one without breaking the
 
 After you change a file, press the reload button on the extension's card.
 
+The `key` in `manifest.json` gives this folder the same id on every computer: `agkopnnhoaedfdaidlpgicjhdoljagcd`. It is a public key; its private half was thrown away, because nothing needs it. The zip leaves `key` out, since the Chrome Web Store gives the extension an id of its own.
+
 ### From a zip (to share)
 
 ```bash
@@ -33,9 +27,16 @@ This creates `dist/nextflow-apps-extension-<version>.zip`. Whoever receives it u
 
 ## Connect it
 
-1. Click the extension's gear icon (or right-click the icon, then **Options**).
-2. Enter your NextFlow address, for example `https://nextflow.example.com`, or `http://localhost:3001` for a local dev server. Plain `http` is only allowed for localhost.
-3. Paste the API key and press **Save and test**. Chrome asks once whether the extension may access that address.
+1. Click the NextFlow icon and press **Connect**. The first time, enter your NextFlow address, for example `https://nextflow.example.com` or `http://localhost:3001` (plain `http` only works for localhost), and allow access when Chrome asks. When `config.js` holds an address, nobody has to type it.
+2. NextFlow opens. Sign in if you have to, check the workspace and account, and press **Connect** there.
+
+Every published tool of the workspace is now in the extension, and runs as you. The connection stops when you press **Disconnect** (gear icon), when it is ended in NextFlow under **Settings > Chrome extension** (an Admin sees everyone's), and when you leave the workspace or may no longer run tools.
+
+On the server, `CHROME_EXTENSION_IDS` has to list the extension's id. A development server accepts any id.
+
+### With an API key
+
+The gear icon > **Other ways to connect** takes a workspace API key instead, for example on a server without `CHROME_EXTENSION_IDS`. An Admin creates it on an app's **Connect** tab, and turns on **Webhook / API** there for each app: only those appear, and tools can't be created or changed.
 
 ## Use it
 
@@ -55,16 +56,20 @@ Plain ES modules, no build step and no dependencies.
 
 | File | Purpose |
 | --- | --- |
-| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting` and `contextMenus`. Access to your NextFlow address is asked for only when you save it (optional host permissions). |
+| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting`, `contextMenus` and `identity` (the Connect window). Access to your NextFlow address is asked for only when you connect (optional host permissions). |
 | `background.js` | Opens the side panel when the icon is clicked, keeps the right-click menu up to date, and hands the clicked text to the panel. |
 | `menu.js` | What the right-click menu shows. |
 | `page.js` | Reads the selected text from a page and inserts an answer. |
 | `panel.html` / `panel.js` | The side panel: tools, form, runs and results. |
 | `form.js`, `result.js`, `dom.js` | Building a form from a tool's fields, showing a result, creating elements. |
 | `runs.js` | Keeps track of runs, so none is lost or started twice. |
-| `store.js`, `connection.js` | The address, the key and the list of tools, in `chrome.storage.local` on this computer. |
-| `api.js` | Calls `GET /api/public/apps`, `POST /api/public/apps/<app>/runs` and `GET /api/public/apps/runs/<run>` with `Authorization: Bearer <key>`. |
-| `options.html` / `options.js` | The settings page. |
+| `store.js` | The address, the key and the list of tools, in `chrome.storage.local` on this computer. |
+| `connection.js` | Connecting and disconnecting. |
+| `config.js` | The address of NextFlow, when the extension is made for one. |
+| `api.js` | Calls `GET /api/public/apps`, `POST /api/public/apps/<app>/runs` and `GET /api/public/apps/runs/<run>`, and the two addresses under `/api/public/extension`, with `Authorization: Bearer <key>`. |
+| `options.html` / `options.js` | The settings page: connect, disconnect, API key. |
+
+**Connecting.** The background opens `/connect/chrome` with `chrome.identity.launchWebAuthFlow`, with a random `state` and the hash of a secret. The page answers with a one-time code to `https://<id>.chromiumapp.org/`, an address that only Chrome handles. The extension swaps the code and its secret for a key at `/api/public/extension/token` (OAuth's authorization code flow with PKCE; server side in `src/modules/apps/chrome.ts`).
 
 **Runs.** Each run is written down with its Idempotency-Key before it is sent. If the answer to the start is lost, the same request is sent again with the same key and NextFlow answers with the first run. What was sent (it can hold photos) is kept only until NextFlow confirms the start. After 23 hours an unconfirmed start is not repeated, because the server forgets keys after 24.
 

@@ -19,3 +19,12 @@
 | 15 | Insert goes to the box the cursor is in on the page in front; only when there is none, to the box the text came from | One rule people can predict, and it never changes a page they are not looking at |
 | 16 | Rich editors get the answer as a plain-text paste; inputs and textareas get `execCommand('insertText')` | Tried with Slate, Lexical, Draft.js, ProseMirror and Quill: typing by command changed Slate's page but not its text, and lost line breaks in Lexical and Draft.js. All five take the paste |
 | 17 | When access to a page is gone, the panel asks for a click on the NextFlow icon instead of a permission for the site | The click gives access to that page only. A site permission is asked for only for a frame of another website, where the click does not help |
+| 18 | A Chrome connection is a row in `WorkspaceApiKey` with a `userId`; keys without one stay workspace API keys | One place checks every key, and existing keys keep working without a change |
+| 19 | The person's membership and role are read again on every request with their connection | It ends at once when they leave or become a Viewer, and works again when their role comes back |
+| 20 | In production, people in teams can connect only when `CLERK_WEBHOOK_SIGNING_SECRET` is set | Without that webhook NextFlow never hears that someone left, and their Chrome would keep working |
+| 21 | Chrome connections are refused by the MCP endpoint | They are made for the extension; AI clients use an API key and see only apps opened to them |
+| 22 | A code is deleted by the first attempt to use it, also one with a wrong secret, and a new code replaces the person's earlier one | Nothing can be tried twice, and no used codes pile up |
+| 23 | 10 browsers per person and workspace; the one not used for longest makes room | Nobody gets stuck on a limit because of old computers |
+| 24 | The connect window is run by the background, not the panel | Closing the panel while signing in would otherwise lose the answer |
+| 25 | A run gets the id of the claim on its Idempotency-Key, instead of a hash of the key | A repeat after a crash finds the run, while a key reused after 24 hours or after a 5xx still starts a new one |
+| 26 | "Also use it in the Chrome extension" became "Also let other systems run it", off by default | Connected people see every published tool; opening a tool to all API keys is a separate matter. Tools that had it keep it |

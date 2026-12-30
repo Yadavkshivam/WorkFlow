@@ -42,7 +42,7 @@ describe('ProblemBuilder', () => {
   it('goes from a description to a try, a change and an undo', async () => {
     const user = userEvent.setup();
     jest.mocked(describeProblem).mockResolvedValueOnce({ ok: true, data: { summary: 'Adds up your note.', view: view() } } as never);
-    render(<ProblemBuilder slug="me" canUseChrome />);
+    render(<ProblemBuilder slug="me" canAdmin />);
     expect(screen.getByRole('button', { name: 'Build it for me' })).toBeDisabled();
     await user.type(screen.getByLabelText('Describe your problem'), 'Plus means earned, minus means spent');
     await user.click(screen.getByRole('button', { name: 'Build it for me' }));
@@ -77,7 +77,7 @@ describe('ProblemBuilder', () => {
   it('keeps the words when building fails', async () => {
     const user = userEvent.setup();
     jest.mocked(describeProblem).mockResolvedValueOnce({ ok: false, error: 'The AI provider is busy.' } as never);
-    render(<ProblemBuilder slug="me" canUseChrome />);
+    render(<ProblemBuilder slug="me" canAdmin />);
     await user.click(screen.getByRole('button', { name: /Teacher/ }));
     const words = (screen.getByLabelText('Describe your problem') as HTMLTextAreaElement).value;
     await user.click(screen.getByRole('button', { name: 'Build it for me' }));
@@ -89,11 +89,11 @@ describe('ProblemBuilder', () => {
     const user = userEvent.setup();
     jest.mocked(publishFromBuilder)
       .mockResolvedValueOnce({ ok: false, breaking: ['"Your note" was removed'] } as never)
-      .mockResolvedValueOnce({ ok: true, data: view({ published: { slug: 'profit', inChrome: true } }) } as never);
-    render(<ProblemBuilder slug="me" canUseChrome initial={view() as never} />);
+      .mockResolvedValueOnce({ ok: true, data: view({ published: { slug: 'profit', name: 'Profit checker', apiEnabled: false } }) } as never);
+    render(<ProblemBuilder slug="me" canAdmin initial={view() as never} />);
     await user.click(screen.getByRole('button', { name: 'Publish' }));
     await user.click(await screen.findByRole('button', { name: 'Publish anyway' }));
     await waitFor(() => expect(screen.getByRole('link', { name: 'Open Profit checker' })).toHaveAttribute('href', '/w/me/apps/profit'));
-    expect(publishFromBuilder).toHaveBeenLastCalledWith('wf1', expect.objectContaining({ acknowledgeBreaking: true, inChrome: true }));
+    expect(publishFromBuilder).toHaveBeenLastCalledWith('wf1', expect.objectContaining({ acknowledgeBreaking: true, apiEnabled: false }));
   });
 });

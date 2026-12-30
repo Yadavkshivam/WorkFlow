@@ -31,6 +31,7 @@ Run `npm run check:env` at any point. It lists what's still missing, without pri
    - Set `NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED=true`.
    - Add a webhook to `https://<domain>/api/webhooks/clerk` for `organization.*` and `organizationMembership.*` events.
    - Set its signing secret as `CLERK_WEBHOOK_SIGNING_SECRET`.
+3. Chrome extension (optional): set `CHROME_EXTENSION_IDS` to the extension's id (Chrome Web Store dashboard), so people can connect it with one click. Several ids are separated by commas. Without it they can only paste an API key. For teams the webhook above has to work too, because it is how NextFlow learns that someone left; add the event `user.deleted` to it, so a deleted account loses access as well.
 
 ## 3. File storage (Cloudflare R2)
 

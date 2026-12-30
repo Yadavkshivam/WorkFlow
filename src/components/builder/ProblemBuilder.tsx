@@ -52,7 +52,7 @@ function keepValues(before: BuilderView | null, after: BuilderView, values: Form
   return next;
 }
 
-type Props = { slug: string; canUseChrome: boolean; initial?: BuilderView | null };
+type Props = { slug: string; canAdmin: boolean; initial?: BuilderView | null };
 
 // Starts over when the address points at another draft (or none), but not when
 // the address changes because this screen just created the draft it is showing:
@@ -80,7 +80,7 @@ export function ProblemBuilder(props: Props) {
   return <Builder key={`${session.key}:${loaded ?? ''}`} {...props} onCreated={setCreated} />;
 }
 
-function Builder({ slug, canUseChrome, initial = null, onCreated }: Props & { onCreated: (workflowId: string) => void }) {
+function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCreated: (workflowId: string) => void }) {
   const router = useRouter();
   const [view, setView] = useState<BuilderView | null>(initial);
   const [request, setRequest] = useState('');
@@ -95,8 +95,8 @@ function Builder({ slug, canUseChrome, initial = null, onCreated }: Props & { on
   const [run, setRun] = useState<AppRunDetail | null>(null);
   const [formKey, setFormKey] = useState(0); // file inputs can't be reset by value
 
-  const [name, setName] = useState(initial?.name ?? '');
-  const [inChrome, setInChrome] = useState(canUseChrome);
+  const [name, setName] = useState(initial?.published?.name ?? initial?.name ?? '');
+  const [apiEnabled, setApiEnabled] = useState(Boolean(initial?.published?.apiEnabled));
   const [breaking, setBreaking] = useState<string[]>([]);
   const [justPublished, setJustPublished] = useState(false);
   const mounted = useRef(true);
@@ -211,7 +211,7 @@ function Builder({ slug, canUseChrome, initial = null, onCreated }: Props & { on
     setBusy('publish');
     setError(null);
     try {
-      const result = await publishFromBuilder(view.workflowId, { name: name.trim(), description: summary, inChrome, acknowledgeBreaking });
+      const result = await publishFromBuilder(view.workflowId, { name: name.trim(), description: summary, apiEnabled, acknowledgeBreaking });
       if (!result.ok) {
         if ('breaking' in result && result.breaking) return setBreaking(result.breaking);
         return setError(('error' in result && result.error) || 'It could not be published. Try again.');
@@ -352,13 +352,15 @@ function Builder({ slug, canUseChrome, initial = null, onCreated }: Props & { on
                 <label htmlFor="tool-name" className="mb-1.5 block text-sm font-medium text-zinc-200">Name</label>
                 <input id="tool-name" className={box} maxLength={60} value={name} disabled={working} onChange={(event) => setName(event.target.value)} />
               </div>
-              {canUseChrome ? (
+              <p className="text-sm text-zinc-400">
+                It also appears in the Chrome extension by itself, once your Chrome is connected.{' '}
+                <Link href={`/w/${slug}/settings#chrome`} className="text-purple-300 underline underline-offset-2">Connect Chrome</Link>
+              </p>
+              {canAdmin && (
                 <label className="flex items-start gap-2 text-sm text-zinc-300">
-                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-purple-600" checked={inChrome} disabled={working || Boolean(view.published?.inChrome)} onChange={(event) => setInChrome(event.target.checked)} />
-                  <span>Also use it in the Chrome extension<span className="block text-xs text-zinc-500">Anyone with one of this workspace&apos;s API keys can then run it.</span></span>
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-purple-600" checked={apiEnabled} disabled={working || Boolean(view.published?.apiEnabled)} onChange={(event) => setApiEnabled(event.target.checked)} />
+                  <span>Also let other systems run it<span className="block text-xs text-zinc-500">Only needed for automations: anyone with one of this workspace&apos;s API keys can then run it.</span></span>
                 </label>
-              ) : (
-                <p className="text-xs text-zinc-500">Ask an Admin to turn on Chrome access after you publish.</p>
               )}
               {breaking.length > 0 ? (
                 <div role="alert" className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
@@ -377,12 +379,8 @@ function Builder({ slug, canUseChrome, initial = null, onCreated }: Props & { on
                   <p>
                     It&apos;s ready. <Link href={`/w/${slug}/apps/${view.published.slug}`} className="font-semibold underline">Open {name.trim()}</Link>
                   </p>
-                  {inChrome && (
-                    <p className="mt-1">
-                      {view.published.inChrome
-                        ? 'It will show in the Chrome extension the next time you open it. First time? Create a key in the app\u2019s Connect tab.'
-                        : 'Chrome access could not be turned on. You can do it in the app\u2019s Connect tab.'}
-                    </p>
+                  {apiEnabled && !view.published.apiEnabled && (
+                    <p className="mt-1">Access for other systems could not be turned on. You can do it in the app&apos;s Connect tab.</p>
                   )}
                 </div>
               )}

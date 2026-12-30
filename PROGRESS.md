@@ -10,7 +10,7 @@ Status values: Not started / Built / QA passed. Evidence is listed in `docs/qa/`
 - 1.1 Clicking the toolbar icon opens the side panel. It stays open while the user moves between tabs and pages.
 - 1.2 Closing and reopening the panel, or restarting the browser, shows a run that is still going and then its result.
 - 1.3 The last 20 results are listed with tool, time and status, and can be reopened and cleared.
-- 1.4 One press of Run can never start two runs: double click, lost connection, retry and reopening all lead to one run on the server (Idempotency-Key).
+- 1.4 One press of Run can never start two runs: double click, lost connection, retry and reopening all lead to one run on the server (Idempotency-Key). The run gets the id of the claim on that key, so a repeat after a server crash finds it too (`chrome.integration.test.ts`).
 - 1.5 A lost connection while waiting keeps waiting and recovers. Clear messages for: no network, wrong address, key revoked, tool unpublished, limit reached, run failed, waiting for approval.
 - 1.6 The panel works from 320 px wide, by keyboard, and in light and dark mode.
 
@@ -35,12 +35,14 @@ Covered by `e2e-extension/insert.spec.ts`: 3.1 input, textarea, editable area, a
 
 Native run (31 December 2026; the shipped extension in headed Chrome 159, production build of the app, simulated Groq, real mouse clicks): build and publish a tool, create a key, press Allow in Chrome's own question, right-click the selected text > NextFlow > tool, Run, Insert, Ctrl+Z; then the same in a frame of another website, allowing access when asked. Everything worked.
 
-## Phase 4. One-click Connect — Not started
+## Phase 4. One-click Connect — Built
 - 4.1 Connect opens the website; a signed-in user sees which workspace and account will be connected and presses once. Signed-out users sign in first and come back. No key is copied by hand.
 - 4.2 Secure: one-time code, short expiry, PKCE, state check, only allowed extension ids, only the hash stored, code never usable twice, no open redirect, cannot be framed.
 - 4.3 The connection belongs to that person. It stops working when they leave the workspace or lose the right to run tools, and it can run every published tool they could run on the website.
 - 4.4 Disconnect in the extension and revoke in the workspace settings both work. Connections are listed by person and can be told apart from API keys.
 - 4.5 The old way (address and pasted key) still works for existing users.
+
+Covered by `src/__tests__/chrome.integration.test.ts` (real Postgres) and `e2e-extension/connect.spec.ts` (Chrome's real sign-in window against the stand-in server). 4.1 connect from the panel and the settings, address typed once or never, going on after the panel is closed. 4.2 code used by three requests at once, wrong secret, expiry, only the latest code, foreign ids and nine wrong requests, forged state, hash only, rate limit; no framing and same-origin Referer in `next.config.ts`. 4.3 runs as the person, lost and regained role, leaving the team (also in the middle of connecting), deleted account and workspace, other workspace, more than 10 browsers. 4.4 Disconnect online and offline, own list and Admin list, apart from API keys. 4.5 the earlier tests with a pasted key are unchanged and pass.
 
 ## Phase 5. Photos — Not started
 - 5.1 Right-clicking a picture shows the tools that take a picture and opens the panel with it attached and previewed.

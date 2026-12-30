@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { Copy, KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { addApiKey, loadApiKeys, loadTriggerSettings, removeApiKey, saveTriggerSettings } from '@/actions/apps';
 import type { PublishedField } from '@/modules/apps/fields';
@@ -49,6 +51,7 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
   const [keyName, setKeyName] = useState('');
   const [newKey, setNewKey] = useState<string | null>(null);
   const [origin, setOrigin] = useState('');
+  const { slug: workspaceSlug } = useParams<{ slug: string }>();
 
   const refreshKeys = useCallback(async () => {
     if (!canAdmin) return;
@@ -105,6 +108,14 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
     <div className="space-y-6">
       {!canAdmin && <p className="text-sm text-zinc-500">Only admins can change how this app is exposed.</p>}
       {message && <p className={`text-sm ${message === 'Saved.' ? 'text-emerald-400' : 'text-red-400'}`}>{message}</p>}
+
+      <section className={card}>
+        <h3 className="text-sm font-medium text-zinc-200">Chrome extension</h3>
+        <p className="text-sm text-zinc-400">
+          Everyone who connected their Chrome to this workspace can already use this app on any web page. To connect yours, click the NextFlow icon in Chrome and press Connect.{' '}
+          <Link href={`/w/${workspaceSlug}/settings#chrome`} className="text-purple-300 underline underline-offset-2">Connected browsers</Link>
+        </p>
+      </section>
 
       <section className={card}>
         {toggle('Webhook / API', settings.apiEnabled, (value) => save({ ...settings, apiEnabled: value }))}

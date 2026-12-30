@@ -12,7 +12,8 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 // Webhook / API trigger for a published app. Authenticate with a workspace
-// API key: "Authorization: Bearer nfk_...". Send { "inputs": { ... } }, or the
+// API key (the app must have API access turned on) or a person's Chrome
+// connection (any app): "Authorization: Bearer nfk_...". Send { "inputs": { ... } }, or the
 // form values as the whole JSON body (handy for webhooks you can't shape).
 // Send an Idempotency-Key header to make retries safe.
 export async function POST(req: Request, { params }: { params: Promise<{ appSlug: string }> }) {
@@ -20,14 +21,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
     const auth = await authenticateApiKey(req);
     if (!auth) return NextResponse.json({ error: 'Invalid or missing API key' }, { status: 401 });
 
-    const limit = await rateLimit('app-api', auth.keyId, 60, 60);
+    const limit = await rateLimit('app-api', auth.limitId, 60, 60);
     if (!limit.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
     }
 
+    const required = auth.person ? undefined : 'apiEnabled';
     const { appSlug } = await params;
     const app = await db.workflowApp.findFirst({
-      where: { workspaceId: auth.workspaceId, slug: appSlug, isActive: true, apiEnabled: true },
+      where: { workspaceId: auth.workspaceId, slug: appSlug, isActive: true, ...(required ? { [required]: true } : {}) },
       select: { id: true },
     });
     if (!app) return NextResponse.json({ error: 'App not found or API access is off' }, { status: 404 });
@@ -45,8 +47,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
 
     // Idempotency-Key (optional): a retried call returns the first run instead
     // of starting (and paying for) a second one.
-    return await withIdempotency(req, { workspaceId: auth.workspaceId, name: `app-run:${app.id}`, body: text }, async () => {
-      const outcome = await startAppRunAs({ workspaceId: auth.workspaceId, actorId: auth.actorId, appId: app.id, submitted: inputs, source: 'api', require: 'apiEnabled' });
+    return await withIdempotency(req, { workspaceId: auth.workspaceId, name: `app-run:${app.id}`, body: text }, async (claimId) => {
+      const outcome = await startAppRunAs({
+        workspaceId: auth.workspaceId,
+        actorId: auth.actorId,
+        appId: app.id,
+        submitted: inputs,
+        source: auth.person ? 'chrome' : 'api',
+        require: required,
+        runId: claimId,
+      });
       if (!outcome.ok) return { status: 422, body: { error: 'Some fields are invalid', fieldErrors: outcome.fieldErrors } };
       const statusUrl = new URL(`/api/public/apps/runs/${outcome.runId}`, req.url).toString();
       return { status: 202, body: { runId: outcome.runId, statusUrl } };

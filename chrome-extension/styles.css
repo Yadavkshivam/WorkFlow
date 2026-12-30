@@ -105,3 +105,5 @@ p.status { margin: 0; white-space: pre-wrap; }
 body.options main { max-width: 520px; margin: 40px auto; padding: 0 16px; }
 body.options h1 { font-size: 22px; margin: 0 0 6px; }
 #status { margin-top: 12px; }
+details { margin-top: 20px; }
+summary { cursor: pointer; color: var(--link); }

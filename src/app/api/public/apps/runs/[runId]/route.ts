@@ -6,18 +6,18 @@ import { rateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
-// Status and result of an app run, for API callers (same API key).
+// Status and result of an app run, for API callers (same key).
 export async function GET(req: Request, { params }: { params: Promise<{ runId: string }> }) {
   try {
     const auth = await authenticateApiKey(req);
     if (!auth) return NextResponse.json({ error: 'Invalid or missing API key' }, { status: 401 });
     // Generous: clients poll this while a run is going.
-    const limit = await rateLimit('app-api-status', auth.keyId, 600, 60);
+    const limit = await rateLimit('app-api-status', auth.limitId, 600, 60);
     if (!limit.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: { 'Retry-After': String(limit.resetSeconds) } });
     }
     const { runId } = await params;
-    const run = await getAppRun(auth.workspaceId, runId, { exposedVia: 'apiEnabled' });
+    const run = await getAppRun(auth.workspaceId, runId, auth.person ? {} : { exposedVia: 'apiEnabled' });
     if (!run) return NextResponse.json({ error: 'Run not found' }, { status: 404 });
     return NextResponse.json(
       {

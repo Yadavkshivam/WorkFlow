@@ -12,13 +12,15 @@ import { db } from '@/lib/db';
 // - A retry while the first request is still running gets 409. A claim with no
 //   response after IN_PROGRESS_LEASE_MS (the first request was killed: timeout,
 //   deploy, crash) is taken over by the next retry, which does the work.
+//   The handler gets the id of the claim. It stays the same for a takeover, so
+//   work that is created under that id is recognised instead of done twice.
 // - 5xx, 402 (plan limit) and 429 responses are not stored, so a retry after
 //   the problem is fixed does the work.
 
 export const IDEMPOTENCY_HEADER = 'idempotency-key';
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
-// Longer than any route's maxDuration (60 s), so a live request is never taken over.
-export const IN_PROGRESS_LEASE_MS = 2 * 60 * 1000;
+// Longer than any route's maxDuration (120 s), so a live request is never taken over.
+export const IN_PROGRESS_LEASE_MS = 3 * 60 * 1000;
 const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/; // printable ASCII, no spaces
 
 export type JsonResult = { status: number; body: unknown };
@@ -32,7 +34,7 @@ const isUniqueViolation = (error: unknown) =>
 export async function withIdempotency(
   req: Request,
   scope: { workspaceId: string; name: string; body: string },
-  handler: () => Promise<JsonResult>,
+  handler: (claimId?: string) => Promise<JsonResult>,
 ): Promise<NextResponse> {
   const key = req.headers.get(IDEMPOTENCY_HEADER);
   if (key === null) {
@@ -49,10 +51,13 @@ export async function withIdempotency(
 
   // Claim the key. An expired claim is removed first so the key can be reused.
   await db.idempotencyKey.deleteMany({ where: { workspaceId: scope.workspaceId, scope: scope.name, key, expiresAt: { lte: now } } });
+  let claimId: string;
   try {
-    await db.idempotencyKey.create({
+    const claim = await db.idempotencyKey.create({
       data: { workspaceId: scope.workspaceId, scope: scope.name, key, requestHash, expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS) },
+      select: { id: true },
     });
+    claimId = claim.id;
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     const existing = await db.idempotencyKey.findUnique({ where });
@@ -69,11 +74,12 @@ export async function withIdempotency(
       data: { createdAt: now, expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS) },
     });
     if (count === 0) return json(409, { error: 'A request with this Idempotency-Key is in progress; retry shortly.' });
+    claimId = existing.id;
   }
 
   let result: JsonResult;
   try {
-    result = await handler();
+    result = await handler(claimId);
   } catch (error) {
     await db.idempotencyKey.delete({ where }).catch(() => undefined);
     throw error;

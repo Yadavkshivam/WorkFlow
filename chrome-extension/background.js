@@ -1,4 +1,5 @@
 // Runs in the background, only while there is something to do.
+import { connectOnWebsite } from './connection.js';
 import { menuItems, toolOf } from './menu.js';
 import { readClickedText } from './page.js';
 import { getApps, getSettings, isConnected, refreshApps } from './store.js';
@@ -11,6 +12,21 @@ function openPanel(tab) {
 }
 
 chrome.action.onClicked.addListener(openPanel);
+
+// ── Connecting ─────────────────────────────────────────────────────────────
+// One window at a time, also when Connect is pressed twice.
+let connecting = null;
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.type !== 'connect') return;
+  connecting ??= connectOnWebsite(message.baseUrl)
+    .then(
+      () => ({ ok: true }),
+      (error) => ({ ok: false, error: error.message })
+    )
+    .finally(() => (connecting = null));
+  connecting.then(respond);
+  return true; // the answer comes later
+});
 
 // ── Right-click menu ───────────────────────────────────────────────────────
 // One rebuild at a time: two at once would both create the same items.

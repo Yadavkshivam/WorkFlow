@@ -1,70 +1,79 @@
 import { listApps, normalizeBaseUrl } from './api.js';
-import { saveSettings } from './connection.js';
-import { getSettings } from './store.js';
-
-const form = document.getElementById('settings');
-const baseUrlInput = document.getElementById('baseUrl');
-const apiKeyInput = document.getElementById('apiKey');
-const statusLine = document.getElementById('status');
+import { DEFAULT_BASE_URL } from './config.js';
+import { allowAddress, connect, connectWithKey, disconnect } from './connection.js';
+import { $ } from './dom.js';
+import { getSettings, isConnected } from './store.js';
 
 function show(message, kind = '') {
-  statusLine.textContent = message;
-  statusLine.className = kind;
+  $('status').textContent = message;
+  $('status').className = kind;
 }
 
-const current = await getSettings();
-baseUrlInput.value = current.baseUrl;
-apiKeyInput.value = current.apiKey;
+async function render() {
+  const settings = await getSettings();
+  const { baseUrl, apiKey, person } = settings;
+  const connected = isConnected(settings);
+  $('disconnect').hidden = !(connected && person);
+  $('notConnected').hidden = connected && Boolean(person);
+  $('baseUrl').value = baseUrl || DEFAULT_BASE_URL;
+  $('apiKey').value = person ? '' : apiKey;
+  if (connected && !person) $('otherWays').open = true;
+  $('who').textContent = !connected
+    ? 'Connect the extension to use your NextFlow tools on any web page.'
+    : person
+      ? `Connected to ${person.workspace}${person.account ? ` as ${person.account}` : ''} (${baseUrl}).`
+      : `Connected to ${baseUrl} with an API key. Press Connect to use your own account instead: then all your tools appear, and you can create new ones.`;
+}
 
-form.addEventListener('submit', async (event) => {
+// Shows what goes wrong, and lets one thing happen at a time.
+let busy = false;
+const handle = (work) => async (event) => {
   event.preventDefault();
-  let baseUrl;
+  if (busy) return;
+  busy = true;
   try {
-    baseUrl = normalizeBaseUrl(baseUrlInput.value);
-  } catch (error) {
-    show(error.message === 'Invalid URL' || error instanceof TypeError ? 'Enter the full address, e.g. https://nextflow.example.com' : error.message, 'error');
-    return;
-  }
-  const apiKey = apiKeyInput.value.trim();
-  if (!apiKey.startsWith('nfk_')) {
-    show('Workspace API keys start with nfk_.', 'error');
-    return;
-  }
-
-  // Chrome asks once whether the extension may talk to this address.
-  const granted = await chrome.permissions.request({ origins: [`${baseUrl}/*`] });
-  if (!granted) {
-    show('The extension needs permission to reach your NextFlow address.', 'error');
-    return;
-  }
-
-  show('Testing…');
-  try {
-    const apps = await listApps({ baseUrl, apiKey });
-    const before = await getSettings();
-    await saveSettings(baseUrl, apiKey);
-    if (before.baseUrl && before.baseUrl !== baseUrl) await forgetAddress(before.baseUrl);
-    baseUrlInput.value = baseUrl;
-    show(
-      apps.length
-        ? `Connected. ${apps.length} app${apps.length === 1 ? '' : 's'} available.`
-        : 'Connected, but no apps have API access yet. Turn it on in an app\u2019s Connect tab.',
-      'ok'
-    );
+    await work();
   } catch (error) {
     show(error.message, 'error');
   }
-});
+  busy = false;
+};
 
-// Access to an address that is no longer used is given back.
-async function forgetAddress(address) {
-  await chrome.permissions.remove({ origins: [`${address}/*`] }).catch(() => {});
-}
+$('connect').addEventListener('submit', handle(async () => {
+  const baseUrl = normalizeBaseUrl($('baseUrl').value);
+  show('Go on in the window that opens…');
+  await connect(baseUrl);
+  show('Connected. Click the NextFlow icon in Chrome to see your tools.', 'ok');
+}));
 
-document.getElementById('clear').addEventListener('click', async () => {
-  const { baseUrl } = await getSettings();
-  await saveSettings(baseUrl, '');
-  if (baseUrl) await forgetAddress(baseUrl);
-  apiKeyInput.value = '';
+$('settings').addEventListener('submit', handle(async () => {
+  const baseUrl = normalizeBaseUrl($('baseUrl').value);
+  const apiKey = $('apiKey').value.trim();
+  if (!apiKey.startsWith('nfk_')) throw new Error('Workspace API keys start with nfk_.');
+  await allowAddress(baseUrl);
+  show('Testing…');
+  const apps = await listApps({ baseUrl, apiKey });
+  await connectWithKey(baseUrl, apiKey);
+  show(
+    apps.length
+      ? `Connected. ${apps.length} app${apps.length === 1 ? '' : 's'} available.`
+      : 'Connected, but no apps have API access yet. Turn it on in an app\u2019s Connect tab.',
+    'ok'
+  );
+}));
+
+$('disconnect').addEventListener('click', handle(async () => {
+  show('Disconnecting…');
+  if (await disconnect()) show('Disconnected. The key and results were removed from this browser.', 'ok');
+  else show('Removed from this browser, but NextFlow could not be reached. To end the connection there too, open NextFlow, Settings, Chrome extension.', 'error');
+}));
+
+$('clear').addEventListener('click', handle(async () => {
+  await disconnect();
   show('Key and results removed from this browser.', 'ok');
+}));
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.connectionId) void render();
 });
+await render();

@@ -18,14 +18,14 @@ const contentSecurityPolicy = buildCsp({
 // the browser logs violations but blocks nothing. A rollback switch if a new
 // third-party host breaks a page in production. frame-ancestors is ignored in
 // report-only mode, so it is then sent as its own enforced header.
-function cspHeaders(frameAncestors: string) {
+function cspHeaders(frameAncestors: string, policy = contentSecurityPolicy) {
   if (process.env.CSP_REPORT_ONLY === "true") {
     return [
       { key: "Content-Security-Policy", value: `frame-ancestors ${frameAncestors}` },
-      { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
+      { key: "Content-Security-Policy-Report-Only", value: policy },
     ];
   }
-  return [{ key: "Content-Security-Policy", value: `${contentSecurityPolicy}; frame-ancestors ${frameAncestors}` }];
+  return [{ key: "Content-Security-Policy", value: `${policy}; frame-ancestors ${frameAncestors}` }];
 }
 
 const nextConfig: NextConfig = {
@@ -53,6 +53,16 @@ const nextConfig: NextConfig = {
       { source: "/((?!f/).*)", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }, ...cspHeaders("'self'")] },
       // ...except the public lead form, which customers embed on their sites.
       { source: "/f/:path*", headers: cspHeaders("*") },
+      // Connecting the Chrome extension: no framing at all, nothing in Referer for others,
+      // and the form may end at the extension's own address (chromiumapp.org).
+      {
+        source: "/connect/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          ...cspHeaders("'none'", contentSecurityPolicy.replace("form-action 'self'", "form-action 'self' https://*.chromiumapp.org")),
+        ],
+      },
     ];
   },
 };

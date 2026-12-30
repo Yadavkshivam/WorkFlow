@@ -34,6 +34,16 @@ if (has('APP_ENCRYPTION_KEY') && Buffer.from(env.APP_ENCRYPTION_KEY, 'base64').l
 need('CRON_SECRET', 'protects /api/cron/reminders');
 want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled');
 
+// Chrome extension
+want('CHROME_EXTENSION_IDS', 'lets people connect the Chrome extension with one click; they need a pasted API key otherwise');
+for (const id of (env.CHROME_EXTENSION_IDS ?? '').split(',').map((item) => item.trim()).filter(Boolean)) {
+  if (!/^[a-p]{32}$/.test(id)) problems.push(`CHROME_EXTENSION_IDS contains "${id}", which is not an extension id (32 letters from a to p)`);
+  if (id === 'agkopnnhoaedfdaidlpgicjhdoljagcd') warnings.push('CHROME_EXTENSION_IDS lists the id of the extension loaded from this repository; anyone can build one with that id, so list it only while testing');
+}
+if (has('CHROME_EXTENSION_IDS') && env.NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED === 'true' && !has('CLERK_WEBHOOK_SIGNING_SECRET')) {
+  problems.push('CLERK_WEBHOOK_SIGNING_SECRET is missing — people in teams cannot connect Chrome without it');
+}
+
 // AI
 if (!has('ANTHROPIC_API_KEY')) need('GROQ_API_KEY', 'AI for workflows, invoices and leads (or set ANTHROPIC_API_KEY)');
 if (env.AI_PROVIDER === 'anthropic') need('ANTHROPIC_API_KEY', 'AI_PROVIDER=anthropic');

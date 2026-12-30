@@ -1,4 +1,5 @@
-// Talks to the NextFlow public API with a workspace API key (nfk_...).
+// Talks to the NextFlow public API with the key of this connection, or a
+// workspace API key (nfk_...).
 // Every failure is an ApiError that says, in plain words, what is wrong, and
 // whether asking again later can help (`retry`).
 
@@ -17,15 +18,23 @@ export class ApiError extends Error {
 }
 
 // "https://app.example.com/anything" -> "https://app.example.com"
+// "app.example.com" is fine too.
 export function normalizeBaseUrl(value) {
-  const url = new URL(String(value).trim());
+  const text = String(value).trim();
+  let url;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `${/^(localhost|127\.0\.0\.1)\b/.test(text) ? 'http' : 'https'}://${text}`);
+    if (url.hostname.includes('%')) throw new Error('not a host name'); // Chrome accepts spaces
+  } catch {
+    throw new Error('Enter the full address, e.g. https://nextflow.example.com');
+  }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Use an http or https address.');
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.protocol === 'http:' && !local) throw new Error('Use https (plain http is only allowed for localhost).');
   return url.origin;
 }
 
-function errorFor(response, data, baseUrl) {
+function errorFor(response, data, { baseUrl, person }) {
   const { status } = response;
   const said = typeof data?.error === 'string' ? data.error : '';
   // NextFlow's own error means the work was not done. Anything else (a gateway
@@ -34,6 +43,7 @@ function errorFor(response, data, baseUrl) {
   // Without NextFlow's own error text the answer came from something in
   // between: a Wi-Fi sign-in page, a proxy, or simply another website.
   if (!said) return new ApiError(`${baseUrl} answered, but not like NextFlow does. Check the address in the settings.`, { kind: 'not-nextflow', retry: true });
+  if (status === 401 && person) return new ApiError('This Chrome is not connected to NextFlow any more. Connect again.', { kind: 'auth' });
   if (status === 401) return new ApiError('NextFlow did not accept the API key. It may have been revoked. Add a new one in the settings.', { kind: 'auth' });
   // A start with the same Idempotency-Key is still being worked on.
   if (status === 409) return new ApiError('NextFlow is still starting it.', { kind: 'busy', retry: true });
@@ -47,16 +57,17 @@ function errorFor(response, data, baseUrl) {
   return new ApiError(said, { kind: 'invalid', fieldErrors: data.fieldErrors });
 }
 
-async function request({ baseUrl, apiKey }, path, { method = 'GET', headers, body } = {}) {
+async function request(settings, path, { method = 'GET', headers, body, timeout = method === 'GET' ? GET_TIMEOUT_MS : POST_TIMEOUT_MS } = {}) {
+  const { baseUrl, apiKey } = settings;
   let response;
   let data;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${apiKey}`, ...headers },
+      headers: { ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}), ...headers },
       body,
       cache: 'no-store',
-      signal: AbortSignal.timeout(method === 'GET' ? GET_TIMEOUT_MS : POST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeout),
     });
     data = JSON.parse(await response.text());
   } catch (error) {
@@ -66,11 +77,23 @@ async function request({ baseUrl, apiKey }, path, { method = 'GET', headers, bod
       throw new ApiError(`Could not reach ${baseUrl}. Check your connection, and the address in the settings.`, { kind: 'unreachable', retry: true });
     }
   }
-  if (!response.ok || !data || typeof data !== 'object') throw errorFor(response, data, baseUrl);
+  if (!response.ok || !data || typeof data !== 'object') throw errorFor(response, data, settings);
   return data;
 }
 
-const notNextFlow = (settings) => errorFor({ status: 200 }, null, settings.baseUrl);
+const notNextFlow = (settings) => errorFor({ status: 200 }, null, settings);
+const json = (value) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+
+// The last step of connecting: { key, workspace, account }.
+export async function exchangeCode(baseUrl, proof) {
+  const settings = { baseUrl };
+  const connection = await request(settings, '/api/public/extension/token', json(proof));
+  if (typeof connection.key !== 'string') throw notNextFlow(settings);
+  return connection;
+}
+
+// Makes NextFlow forget this connection.
+export const endConnection = (settings) => request(settings, '/api/public/extension/disconnect', { ...json({}), timeout: 10_000 });
 
 export async function listApps(settings) {
   const { apps } = await request(settings, '/api/public/apps');

@@ -22,7 +22,7 @@ tested, and what is left to do.
 | Queries | Every module query filters by `workspaceId` from the context: `findFirst({ where: { id, workspaceId } })`, `updateMany({ where: { id, workspaceId } })`. A record is updated by bare id only after it was loaded with that filter in the same function | `src/modules/**` |
 | Writes across tables | Child rows (lines, events, flags) carry their own `workspaceId`, so a mismatched parent id cannot attach data to another tenant | schema |
 | Files | Storage keys start with the workspace id; downloads go through a route that loads the document by `{ id, workspaceId }` first, then issues a short-lived presigned URL | `src/app/api/invoices/[invoiceId]/document` |
-| Public endpoints | Identified by an unguessable public id (lead forms, webhooks) or a hashed API key that maps to exactly one workspace; signed webhooks also check an HMAC and timestamp | `src/app/api/public/**`, `src/modules/apps/api-keys.ts` |
+| Public endpoints | Identified by an unguessable public id (lead forms, webhooks) or a hashed key that maps to exactly one workspace. A Chrome connection also maps to one person, whose membership and role there are checked on every request; signed webhooks also check an HMAC and timestamp | `src/app/api/public/**`, `src/modules/apps/api-keys.ts` |
 | Background jobs | Jobs receive `{ id, workspaceId }` and re-load with both | `src/modules/invoices/extraction.ts`, `src/modules/leads/qualification.ts` |
 | Workflow engine | Nodes with side effects (save record, create lead, HTTP) get the workspace from the run context, not from node data | `src/lib/execution/engine/nodes/*` |
 | Caching | Workspace pages are `force-dynamic`; no shared cache of tenant data | pages under `src/app/w` |
@@ -33,6 +33,9 @@ tested, and what is left to do.
   organization; checks that one workspace cannot read, change, run or delete
   another's workflows, that viewers are read-only on the server, and that
   unauthenticated requests are refused.
+- `src/__tests__/chrome.integration.test.ts`: a person's Chrome connection sees
+  only its workspace, and stops with the person's membership, role, account or
+  workspace.
 - Each module's integration tests include cross-workspace cases (e.g.
   approvals and exports closed to other workspaces, leads and sources scoped,
   audit export scoped, usage report and job failures scoped).

@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export const KEY = 'nfk_test_key';
+/** What a person's own connection gets, as opposed to the workspace API key above. */
+export const PERSON_KEY = 'nfk_person_key';
 
 export type Field = { id: string; name: string; label: string; type: string; required: boolean; options?: string[]; placeholder?: string; helpText?: string };
 export type Tool = { slug: string; name: string; description: string; icon: string; version: number; fields: Field[] };
@@ -32,6 +35,12 @@ export class FakeNextFlow {
   tools: Tool[] = [REWRITER];
   runs: Run[] = [];
   key = KEY;
+  /** Connections of people that are still valid. */
+  personKeys = [PERSON_KEY];
+  /** What people wrote down in the address when they came to connect. */
+  connecting: Record<string, string>[] = [];
+  device = '';
+  private codes = new Map<string, string>();
   requests: string[] = [];
   /** Ordinary web pages by path. 127.0.0.1 and localhost are two websites to Chrome. */
   pages: Record<string, string> = {};
@@ -78,6 +87,10 @@ export class FakeNextFlow {
       res.writeHead(204, cors);
       return void res.end();
     }
+    if (req.url?.startsWith('/connect/chrome?')) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return void res.end(this.connectPage(new URL(req.url, this.url).searchParams));
+    }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString();
@@ -90,9 +103,39 @@ export class FakeNextFlow {
     res.end(typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body));
   }
 
+  /** The page of the website where the person presses Connect. */
+  private connectPage(asked: URLSearchParams) {
+    this.connecting.push(Object.fromEntries(asked));
+    const code = `code-${this.connecting.length}`;
+    this.codes.set(code, asked.get('code_challenge')!);
+    const back = (answer: Record<string, string>) => `${asked.get('redirect_uri')}?${new URLSearchParams(answer)}`;
+    const state = asked.get('state')!;
+    return `<!doctype html><title>Connect</title>
+      <a id="connect" href="${back({ code, state })}">Connect</a>
+      <a id="cancel" href="${back({ error: 'access_denied', state })}">Cancel</a>
+      <a id="forged" href="${back({ code, state: 'something-else' })}">Forged</a>`;
+  }
+
   private answer(req: http.IncomingMessage, body: string): Answer {
-    if (req.headers.authorization !== `Bearer ${this.key}`) return { status: 401, body: { error: 'Invalid or missing API key' } };
     const url = req.url ?? '';
+    if (url === '/api/public/extension/token') {
+      const { code, verifier, device } = JSON.parse(body);
+      const challenge = this.codes.get(code);
+      this.codes.delete(code);
+      if (challenge !== createHash('sha256').update(verifier).digest('base64url')) return { status: 400, body: { error: 'This connection request is no longer valid. Press Connect again.' } };
+      this.device = device;
+      const key = `${PERSON_KEY}_${this.connecting.length}`;
+      this.personKeys.push(key);
+      return { status: 200, body: { key, workspace: 'Acme Ltd', account: 'ann@example.com' } };
+    }
+    const key = req.headers.authorization?.replace('Bearer ', '') ?? '';
+    const isPerson = this.personKeys.includes(key);
+    if (!isPerson && key !== this.key) return { status: 401, body: { error: 'Invalid or missing API key' } };
+    if (url === '/api/public/extension/disconnect') {
+      if (!isPerson) return { status: 403, body: { error: 'An API key is revoked in NextFlow, not from here.' } };
+      this.personKeys = this.personKeys.filter((item) => item !== key);
+      return { status: 200, body: { disconnected: true } };
+    }
     if (url === '/api/public/apps') return { status: 200, body: { apps: this.tools } };
 
     const status = url.match(/^\/api\/public\/apps\/runs\/([^/]+)$/);

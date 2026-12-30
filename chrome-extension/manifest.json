@@ -3,6 +3,7 @@
   "name": "NextFlow Apps",
   "description": "Run your NextFlow workflow apps from any page in Chrome.",
   "version": "2.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxXjNlXiE4glg6V9rxAFhNB9CjMiQfFTZMgH+9POOJSbcDwp7es33tK0X8Sl7KRnOgH1EfVr7JtrR14evaAfTj9h8BfXFjuPO6AlHjKKCJKL7meLeL7B4pyf3OpGi2JbtoEKAa6oQOayRjKBghtELg8PBR2baIADm+sGNMv68M6yFXG5lJ6lSAAsTdQTCYWP7cQyHEHd0SJdS8VX0I/fI5M4NDMF10g6nHh6kpgZDNtFhWO9xOUHTSHIHzCybXauAMkKXjKY3SPu6ghSl8og4Y0C2X42BrXsQv5BddCdCCu2PYc/ZXc74eEUqbhXzHG/KF5lqriPOeO6P2LeGHSzy6wIDAQAB",
   "action": {
     "default_title": "Open NextFlow",
     "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
@@ -11,7 +12,7 @@
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "panel.html" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
-  "permissions": ["storage", "activeTab", "scripting", "sidePanel", "contextMenus"],
+  "permissions": ["storage", "activeTab", "scripting", "sidePanel", "contextMenus", "identity"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "minimum_chrome_version": "116"
 }

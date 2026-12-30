@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test as base, chromium, expect, type BrowserContext, type CDPSession, type Page, type Worker } from '@playwright/test';
-import { FakeNextFlow, KEY } from './fake-nextflow';
+import { FakeNextFlow, KEY, PERSON_KEY } from './fake-nextflow';
 
 export { expect };
 
@@ -13,7 +13,7 @@ const SOURCE = path.resolve(__dirname, '../chrome-extension');
  * so the copy under test may reach local addresses from the start. `strict`
  * tests leave the extension as it ships.
  */
-function extensionCopy(strict: boolean) {
+function extensionCopy(strict: boolean, baseUrl: string) {
   const dir = mkdtempSync(path.join(tmpdir(), 'nextflow-extension-'));
   cpSync(SOURCE, dir, { recursive: true });
   if (!strict) {
@@ -21,6 +21,7 @@ function extensionCopy(strict: boolean) {
     const manifest = JSON.parse(readFileSync(file, 'utf8'));
     writeFileSync(file, JSON.stringify({ ...manifest, host_permissions: ['http://127.0.0.1/*', 'http://localhost/*'] }));
   }
+  if (baseUrl) writeFileSync(path.join(dir, 'config.js'), `export const DEFAULT_BASE_URL = '${baseUrl}';`);
   return dir;
 }
 
@@ -28,6 +29,8 @@ type Fixtures = {
   strict: boolean;
   /** Connected to the fake server before the test starts. */
   connected: boolean;
+  /** Made for one address, like the zip for the Chrome Web Store. */
+  forOneAddress: boolean;
   nextflow: FakeNextFlow;
   extension: Extension;
 };
@@ -73,6 +76,25 @@ export class Extension {
       (settings) => (globalThis as any).chrome.storage.local.set(settings),
       { baseUrl, apiKey, connectionId: `${baseUrl} ${apiKey}`, apps: null, runs: [] }
     );
+  }
+
+  /** Connected with someone's own account, as after pressing Connect. */
+  async connectPerson(baseUrl: string) {
+    await this.connect(baseUrl, PERSON_KEY);
+    await this.worker.evaluate(() => (globalThis as any).chrome.storage.local.set({ person: { workspace: 'Acme Ltd', account: 'ann@example.com' } }));
+  }
+
+  async openSettings() {
+    const page = await this.context.newPage();
+    await page.goto(`chrome-extension://${this.id}/options.html`);
+    return page;
+  }
+
+  /** The window of the website that opens for Connect, once it has loaded. */
+  async connectWindow() {
+    const isIt = (page: Page) => page.url().includes('/connect/chrome?');
+    await expect.poll(() => this.context.pages().some(isIt)).toBe(true);
+    return this.context.pages().find(isIt)!;
   }
 
   async openPage(url: string) {
@@ -177,6 +199,7 @@ export class SidePanel {
 export const test = base.extend<Fixtures>({
   strict: [false, { option: true }],
   connected: [true, { option: true }],
+  forOneAddress: [false, { option: true }],
 
   nextflow: async ({}, provide) => {
     const server = new FakeNextFlow();
@@ -185,8 +208,8 @@ export const test = base.extend<Fixtures>({
     await server.close();
   },
 
-  extension: async ({ strict, connected, nextflow }, provide) => {
-    const dir = extensionCopy(strict);
+  extension: async ({ strict, connected, forOneAddress, nextflow }, provide) => {
+    const dir = extensionCopy(strict, forOneAddress ? nextflow.url : '');
     const profile = mkdtempSync(path.join(tmpdir(), 'nextflow-profile-'));
     const extension = await Extension.launch(dir, profile);
     if (connected) await extension.connect(nextflow.url);

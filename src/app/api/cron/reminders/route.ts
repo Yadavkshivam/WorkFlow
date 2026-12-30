@@ -5,6 +5,7 @@ import { processScheduledSends } from '@/modules/leads/scheduled-send';
 import { purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
 import { purgeDeletedWorkspaces } from '@/modules/workspace/lifecycle';
 import { expireAbandonedUploads } from '@/modules/invoices/service';
+import { purgeExpiredConnectCodes } from '@/modules/apps/chrome';
 import { failStaleRuns } from '@/lib/execution/runner';
 
 export const runtime = 'nodejs';
@@ -25,8 +26,9 @@ export async function GET(req: Request) {
   const reminders = await processDueReminders();
   const followUps = await processScheduledSends();
   const expiredIdempotencyKeys = await purgeExpiredIdempotencyKeys();
+  const expiredConnectCodes = await purgeExpiredConnectCodes();
   const expiredUploads = await expireAbandonedUploads();
   const stuckRunsFailed = await failStaleRuns();
   const erasedWorkspaces = await purgeDeletedWorkspaces();
-  return NextResponse.json({ ...reminders, followUps, expiredIdempotencyKeys, expiredUploads, stuckRunsFailed, erasedWorkspaces });
+  return NextResponse.json({ ...reminders, followUps, expiredIdempotencyKeys, expiredConnectCodes, expiredUploads, stuckRunsFailed, erasedWorkspaces });
 }

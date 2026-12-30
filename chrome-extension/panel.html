@@ -20,10 +20,15 @@
 
     <main>
       <section id="toolsView" hidden>
-        <div id="setup" hidden>
+        <form id="setup" novalidate hidden>
           <p id="setupText"></p>
-          <button id="setupButton" class="primary" type="button">Connect</button>
-        </div>
+          <div id="addressField">
+            <label for="address">NextFlow address</label>
+            <input id="address" type="url" placeholder="https://nextflow.example.com" />
+          </div>
+          <button id="setupButton" class="primary" type="submit">Connect</button>
+          <button id="otherWays" class="link" type="button">Other ways to connect</button>
+        </form>
         <div id="tools" hidden>
           <div id="picked" class="picked" hidden>
             <p>Choose a tool for the selected text:</p>

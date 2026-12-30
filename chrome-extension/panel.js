@@ -1,3 +1,6 @@
+import { normalizeBaseUrl } from './api.js';
+import { DEFAULT_BASE_URL } from './config.js';
+import { connect } from './connection.js';
 import { $, el } from './dom.js';
 import { buildForm, collectValues, contentsOf, fillText, hasTyped, markUsed, moveValues, showFieldErrors, textField } from './form.js';
 import { insertIntoPage, readAgainWithAccess, readSelectedText } from './page.js';
@@ -62,8 +65,10 @@ function renderTools() {
   $('setup').hidden = connected;
   $('tools').hidden = !connected;
   $('setupText').textContent = refused
-    ? 'NextFlow did not accept the API key. It may have been revoked. Connect again with a new one.'
-    : 'Connect NextFlow to use your tools on any page.';
+    ? settings.person
+      ? `This Chrome is not connected to ${settings.person.workspace} any more. It was disconnected in NextFlow, or your role changed. Connect again to go on.`
+      : 'NextFlow did not accept the API key. It may have been revoked. Connect again.'
+    : 'Connect NextFlow to use your tools on any page. The website opens, and you press Connect there.';
   if (!connected) return;
   const query = $('search').value.trim().toLowerCase();
   $('picked').hidden = !picked;
@@ -439,7 +444,23 @@ $('deleteRun').addEventListener('click', async () => {
 $('clearRuns').addEventListener('click', clearFinishedRuns);
 const openSettings = () => chrome.runtime.openOptionsPage();
 $('openSettings').addEventListener('click', openSettings);
-$('setupButton').addEventListener('click', openSettings);
+$('otherWays').addEventListener('click', openSettings);
+$('setup').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('setupButton');
+  if (button.disabled) return;
+  showMessage('');
+  try {
+    const baseUrl = DEFAULT_BASE_URL || normalizeBaseUrl($('address').value);
+    button.disabled = true;
+    button.textContent = 'Connecting… go on in the new window';
+    await connect(baseUrl); // the panel starts over when it worked
+  } catch (error) {
+    showMessage(error.message);
+  }
+  button.disabled = false;
+  button.textContent = 'Connect';
+});
 // The key can only run tools, so creating one happens in NextFlow, signed in.
 $('createApp').addEventListener('click', () => chrome.tabs.create({ url: `${settings.baseUrl}/create` }));
 
@@ -458,6 +479,8 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 
 async function start() {
   settings = await getSettings();
+  $('addressField').hidden = Boolean(DEFAULT_BASE_URL);
+  $('address').value = settings.baseUrl;
   apps = await getApps();
   runs = await loadRuns();
   forms.clear();

@@ -35,9 +35,11 @@ across modules.
 | --- | --- | --- | --- |
 | `POST /api/public/forms/:publicId` | Anyone (embedded lead form) | Unguessable form id; honeypot field | 10/min per IP per form, 300/hour per form, 20 KB body, plan lead cap |
 | `POST /api/public/leads/:publicId` | Customer's systems | HMAC-SHA256 signature over `timestamp.body`, 5-minute window, constant-time compare | 120/min per source, 64 KB body, plan lead cap |
-| `POST /api/public/apps/:appSlug/runs` | Customer's systems | Workspace API key (`Bearer nfk_…`, stored as SHA-256) | 60/min per key, 6 MB body, app must have API access switched on |
+| `POST /api/public/apps/:appSlug/runs` | Customer's systems | Workspace API key or a person's Chrome connection (`Bearer nfk_…`, stored as SHA-256) | 60/min per key or person, 6 MB body; with an API key the app must have API access switched on |
 | `GET /api/public/apps/runs/:runId` | Customer's systems | API key; run must belong to the key's workspace | — |
-| `POST /api/public/mcp` | AI clients | API key | 120 requests/min per key; batches capped at 20 messages |
+| `POST /api/public/extension/token` | Chrome extension | One-time code (32 random bytes, 5 minutes, deleted by the first attempt) plus the PKCE secret of the extension that asked | 30/min per IP, 4 KB body |
+| `POST /api/public/extension/disconnect` | Chrome extension | Its own connection key; ends only that connection | — |
+| `POST /api/public/mcp` | AI clients | API key (Chrome connections are refused) | 120 requests/min per key; batches capped at 20 messages |
 | `POST /api/webhooks/clerk` | Clerk (Svix) | Svix signature (`verifyWebhook`) | — |
 | `POST /api/webhooks/stripe` | Stripe | Stripe signature with timestamp tolerance | — |
 | `GET /api/cron/*` | Scheduler | `Bearer CRON_SECRET`, constant-time compare; refuses to run in production without a secret | — |
@@ -49,6 +51,8 @@ across modules.
 | --- | --- | --- | --- | --- |
 | S1 | Forged lead webhook | `/api/public/leads` | HMAC signature with a per-source secret, encrypted at rest (`APP_ENCRYPTION_KEY`) | Mitigated |
 | S2 | Stolen API key used from elsewhere | API-key routes | Keys hashed at rest, shown once, revocable, `lastUsedAt` visible, every create/revoke audited | Mitigated; see R3 |
+| S4 | Someone else's extension or website obtains a Chrome connection | `/connect/chrome` | Signed in; a button press on a page that cannot be framed; codes go only to `https://<id>.chromiumapp.org/` of an id in `CHROME_EXTENSION_IDS`, which Chrome hands to that extension alone; PKCE makes a leaked code worthless; the extension checks `state`. The code is in no log and no Referer (`same-origin` policy) | Mitigated |
+| S5 | A Chrome connection outlives the person's rights | Every request with it | Membership and role (Operator or higher) are read again on each request; leaving a team and deleting an account revoke it through the Clerk webhook, and teams can't connect without that webhook; limit of 10 browsers per person | Mitigated |
 | S3 | Forged Clerk or Stripe event (e.g. fake "subscription active") | `/api/webhooks/*` | Provider signature verification before any database write | Mitigated |
 | T1 | Replay of a captured, validly signed lead webhook | `/api/public/leads` | 5-minute timestamp window; `external_id` de-duplication; `Idempotency-Key` header replays the first response | Mitigated |
 | T2 | Client retries create duplicate app runs (double AI spend, double side effects) | `/api/public/apps/:appSlug/runs` | `Idempotency-Key` header: same key and body return the original run; same key with a different body is rejected (409) | Mitigated |

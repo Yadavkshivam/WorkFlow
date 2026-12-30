@@ -9,7 +9,7 @@ import { logger } from '@/lib/logger';
 import { workflowEdgeSchema, workflowNodeSchema } from '@/lib/workflow-schema';
 import { ExtractionError } from '@/integrations/ai/invoice-extractor';
 import { publishWorkflowApp } from '@/actions/apps';
-import { allowInChrome, buildFromRequest, getBuilderView, restoreDraft } from '@/modules/apps/builder';
+import { allowApiKeys, buildFromRequest, getBuilderView, restoreDraft } from '@/modules/apps/builder';
 
 const buildSchema = z.object({
   workflowId: z.string().min(1).optional(),
@@ -47,7 +47,7 @@ export async function undoChange(workflowId: string, graph: z.input<typeof graph
   }
 }
 
-export async function publishFromBuilder(workflowId: string, input: { name: string; description: string; inChrome: boolean; acknowledgeBreaking?: boolean }) {
+export async function publishFromBuilder(workflowId: string, input: { name: string; description: string; apiEnabled: boolean; acknowledgeBreaking?: boolean }) {
   const outcome = await publishWorkflowApp(workflowId, {
     name: input.name,
     description: input.description.slice(0, 280),
@@ -60,8 +60,8 @@ export async function publishFromBuilder(workflowId: string, input: { name: stri
   try {
     const ctx = await requireWorkspace('OPERATOR');
     // The app is live already: a problem here must not report the publish as
-    // failed. The returned view says whether Chrome access is on.
-    if (input.inChrome) await allowInChrome(ctx, workflowId).catch((error) => logger.error('Turning on Chrome access failed', { workflowId, error }));
+    // failed. The returned view says whether API keys can use it.
+    if (input.apiEnabled) await allowApiKeys(ctx, workflowId).catch((error) => logger.error('Turning on API access failed', { workflowId, error }));
     revalidatePath('/w', 'layout');
     return { ok: true as const, data: await getBuilderView(ctx.workspace.id, workflowId) };
   } catch (error) {

@@ -196,16 +196,18 @@ export async function listSidebarApps(workspaceId: string) {
   });
 }
 
-// Apps an API key may run (API access turned on), with their form fields.
-// Used by the browser extension and other API clients to build the form.
-export async function listApiApps(workspaceId: string) {
+// The apps a key may run, with their form fields: the ones with API access
+// turned on or, for a person's Chrome connection, everything published. Used
+// by the Chrome extension and other API clients to build the form.
+export async function listApiApps(workspaceId: string, { forPerson = false } = {}) {
   const apps = await db.workflowApp.findMany({
-    where: { workspaceId, isActive: true, apiEnabled: true, currentVersionId: { not: null } },
+    where: { workspaceId, isActive: true, ...(forPerson ? {} : { apiEnabled: true }), currentVersionId: { not: null } },
     orderBy: [{ sidebarOrder: 'asc' }, { createdAt: 'asc' }],
-    select: { slug: true, name: true, description: true, icon: true, currentVersion: { select: { version: true, inputSchema: true } } },
+    select: { slug: true, name: true, description: true, icon: true, workflowId: true, currentVersion: { select: { version: true, inputSchema: true } } },
   });
   return apps.map((app) => ({
     slug: app.slug,
+    ...(forPerson ? { workflowId: app.workflowId } : {}), // to improve it
     name: app.name,
     description: app.description ?? '',
     icon: app.icon,
@@ -260,7 +262,7 @@ export async function listAppRuns(workspaceId: string, appId: string, take = 25)
 
 export type StartRunOutcome = { ok: true; runId: string } | { ok: false; fieldErrors: Record<string, string> };
 
-export type RunSource = 'app' | 'api' | 'schedule' | 'mcp' | 'test';
+export type RunSource = 'app' | 'api' | 'chrome' | 'schedule' | 'mcp' | 'test';
 
 // Validates the form against the current version and runs that frozen version.
 export async function startAppRun(ctx: WorkspaceContext, appId: string, submitted: unknown): Promise<StartRunOutcome> {
@@ -277,7 +279,12 @@ export async function startAppRunAs(input: {
   source: RunSource;
   testCaseId?: string;
   require?: 'apiEnabled' | 'mcpEnabled';
+  /** The id for the run. When it exists already, this is a repeat of the request that started it. */
+  runId?: string;
 }): Promise<StartRunOutcome> {
+  if (input.runId && (await db.workflowRun.count({ where: { id: input.runId, workspaceId: input.workspaceId } })) > 0) {
+    return { ok: true, runId: input.runId };
+  }
   const app = await db.workflowApp.findFirst({
     where: { id: input.appId, workspaceId: input.workspaceId, isActive: true, ...(input.require ? { [input.require]: true } : {}) },
     select: {
@@ -297,6 +304,7 @@ export async function startAppRunAs(input: {
 
   const run = await db.workflowRun.create({
     data: {
+      id: input.runId,
       workspaceId: input.workspaceId,
       workflowId: app.workflowId,
       userId: input.actorId,

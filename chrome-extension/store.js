@@ -2,9 +2,11 @@
 // chrome.storage.local on this computer only.
 import { ApiError, listApps } from './api.js';
 
+// `person` is { workspace, account } when someone connected with the Connect
+// button, and null for a pasted workspace API key.
 export async function getSettings() {
-  const { baseUrl = '', apiKey = '', connectionId = '' } = await chrome.storage.local.get(['baseUrl', 'apiKey', 'connectionId']);
-  return { baseUrl, apiKey, connectionId };
+  const { baseUrl = '', apiKey = '', connectionId = '', person = null } = await chrome.storage.local.get(['baseUrl', 'apiKey', 'connectionId', 'person']);
+  return { baseUrl, apiKey, connectionId, person };
 }
 
 export const isConnected = (settings) => Boolean(settings.baseUrl && settings.apiKey);

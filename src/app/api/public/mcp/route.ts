@@ -16,7 +16,8 @@ const MAX_BODY_BYTES = 6_000_000;
 export async function POST(req: Request) {
   try {
     const auth = await authenticateApiKey(req);
-    if (!auth) {
+    // A Chrome connection is for the extension only.
+    if (!auth || auth.person) {
       return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Invalid or missing API key' } }, { status: 401 });
     }
     const text = await readBodyLimited(req, MAX_BODY_BYTES);

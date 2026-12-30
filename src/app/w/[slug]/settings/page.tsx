@@ -7,6 +7,7 @@ import { getUsageSummary } from "@/modules/billing/quota";
 import { PLANS, QUOTA_LABELS, type QuotaKind } from "@/modules/billing/plans";
 import { billingConfigured } from "@/modules/billing/stripe";
 import { hasRole } from "@/lib/auth/roles";
+import { ChromeConnections } from "@/components/apps/ChromeConnections";
 import { DataControls } from "@/components/workspace/DataControls";
 import { DELETION_RETENTION_DAYS } from "@/modules/workspace/lifecycle";
 
@@ -69,6 +70,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               notice: billing === "success" ? "Thanks! Your plan will update as soon as Stripe confirms the payment." : null,
             }}
           />
+        </section>
+
+        <section id="chrome" className="scroll-mt-8">
+          <h2 className="text-lg font-semibold mb-3">Chrome extension</h2>
+          <ChromeConnections canAdmin={hasRole(role, "ADMIN")} />
         </section>
 
         <section>

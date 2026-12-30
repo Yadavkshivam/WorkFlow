@@ -28,7 +28,7 @@ export type BuilderView = {
   steps: BuilderStep[];
   fields: PublishedField[];
   problems: string[]; // what still stops it from being published
-  published: { slug: string; inChrome: boolean } | null;
+  published: { slug: string; name: string; apiEnabled: boolean } | null;
   // Sent back to undo a change; the server checks it again before saving.
   graph: { nodes: Node[]; edges: Edge[] };
 };
@@ -61,7 +61,7 @@ function describeSteps(nodes: Node[], edges: Edge[]): BuilderStep[] {
 async function loadWorkflow(workspaceId: string, workflowId: string) {
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId },
-    select: { id: true, name: true, nodes: true, edges: true, updatedAt: true, app: { select: { slug: true, isActive: true, apiEnabled: true } } },
+    select: { id: true, name: true, nodes: true, edges: true, updatedAt: true, app: { select: { slug: true, name: true, isActive: true, apiEnabled: true } } },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
   return workflow;
@@ -76,7 +76,7 @@ export async function getBuilderView(workspaceId: string, workflowId: string): P
     steps: describeSteps(check.nodes, check.edges),
     fields: check.fields,
     problems: check.errors,
-    published: workflow.app?.isActive ? { slug: workflow.app.slug, inChrome: workflow.app.apiEnabled } : null,
+    published: workflow.app?.isActive ? { slug: workflow.app.slug, name: workflow.app.name, apiEnabled: workflow.app.apiEnabled } : null,
     graph: { nodes: workflow.nodes as unknown as Node[], edges: workflow.edges as unknown as Edge[] },
   };
 }
@@ -170,8 +170,8 @@ export async function startPracticeRun(ctx: WorkspaceContext, workflowId: string
   return { ok: true as const, runId: run.id };
 }
 
-/** Makes a published app available to the Chrome extension, leaving its other settings alone. */
-export async function allowInChrome(ctx: WorkspaceContext, workflowId: string) {
+/** Lets workspace API keys run a published app, leaving its other settings alone. Only an Admin may. */
+export async function allowApiKeys(ctx: WorkspaceContext, workflowId: string) {
   if (!hasRole(ctx.role, 'ADMIN')) return false;
   const app = await db.workflowApp.findFirst({ where: { workflowId, workspaceId: ctx.workspace.id }, select: { id: true } });
   if (!app) throw new NotFoundError('App not found.');

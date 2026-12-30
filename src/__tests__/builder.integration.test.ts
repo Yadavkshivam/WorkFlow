@@ -145,16 +145,16 @@ describeDb('guided Create screen', () => {
     expect(result).toEqual({ ok: false, error: expect.stringContaining('changed somewhere else') });
   });
 
-  it('publishes to the sidebar and, when asked, to Chrome', async () => {
+  it('publishes to the sidebar and, when asked, to API keys', async () => {
     asAlice();
     const { workspace } = await getActiveWorkspace();
-    const quiet = ok(await publishFromBuilder(workflowId, { name: 'Rewriter', description: 'x'.repeat(900), inChrome: false }) as any) as any;
-    expect(quiet.published).toEqual({ slug: 'rewriter', inChrome: false });
+    const quiet = ok(await publishFromBuilder(workflowId, { name: 'Rewriter', description: 'x'.repeat(900), apiEnabled: false }) as any) as any;
+    expect(quiet.published).toEqual({ slug: 'rewriter', name: 'Rewriter', apiEnabled: false });
     expect((await listSidebarApps(workspace.id)).map((app) => app.name)).toEqual(['Rewriter']);
     expect(await listApiApps(workspace.id)).toEqual([]);
 
-    const chrome = ok(await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', inChrome: true }) as any) as any;
-    expect(chrome.published.inChrome).toBe(true);
+    const open = ok(await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', apiEnabled: true }) as any) as any;
+    expect(open.published.apiEnabled).toBe(true);
     expect((await listApiApps(workspace.id)).map((app) => app.slug)).toEqual(['rewriter']);
   });
 
@@ -169,9 +169,9 @@ describeDb('guided Create screen', () => {
     jest.mocked(assistant.getWorkflowAssistant).mockReturnValueOnce({ name: 'fixed', design: async () => ({ spec, model: 'fixed' }) });
     const { view } = ok(await describeProblem({ workflowId, request: 'Ask for a sentence in Hindi' }));
     expect(view.fields[0].label).toBe('वाक्य');
-    const blocked = await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', inChrome: false });
+    const blocked = await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', apiEnabled: false });
     expect(blocked).toEqual({ ok: false, breaking: expect.any(Array) });
-    expect((await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', inChrome: false, acknowledgeBreaking: true })).ok).toBe(true);
+    expect((await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', apiEnabled: false, acknowledgeBreaking: true })).ok).toBe(true);
   });
 
   it('keeps other workspaces and viewers out', async () => {
@@ -186,11 +186,11 @@ describeDb('guided Create screen', () => {
     expect((await practise(workflowId, {})).status).toBe(403);
   });
 
-  it('lets an Operator publish but not open Chrome access', async () => {
+  it('lets an Operator publish but not open it to API keys', async () => {
     asMember();
     const { view } = ok(await describeProblem({ request: 'Summarise my notes' }));
-    const result = ok(await publishFromBuilder(view.workflowId, { name: 'Notes', description: '', inChrome: true }) as any) as any;
-    expect(result.published).toEqual({ slug: 'notes', inChrome: false });
+    const result = ok(await publishFromBuilder(view.workflowId, { name: 'Notes', description: '', apiEnabled: true }) as any) as any;
+    expect(result.published).toEqual({ slug: 'notes', name: 'Notes', apiEnabled: false });
     expect(ok(await loadAppRecords((await db.workflowApp.findFirstOrThrow({ where: { workflowId: view.workflowId } })).id))).toEqual([]);
   });
 

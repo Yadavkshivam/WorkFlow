@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { orgWorkspaceSlug, roleFromClerkOrgRole } from '@/lib/auth/roles';
 import { logger } from '@/lib/logger';
+import { disconnectLeaver } from '@/modules/apps/chrome';
 import { assertSeatAvailable } from '@/modules/billing/seats';
 import { QuotaExceededError } from '@/lib/errors';
 
@@ -106,11 +107,18 @@ export async function POST(req: NextRequest) {
           await tx.reminder.updateMany({ where: { workspaceId: workspace.id, ownerId: userId, status: 'SCHEDULED' }, data: { status: 'CANCELLED' } });
           await tx.lead.updateMany({ where: { workspaceId: workspace.id, ownerId: userId }, data: { ownerId: null } });
           await tx.followUpDraft.updateMany({ where: { workspaceId: workspace.id, scheduledById: userId }, data: { scheduledById: null } });
+          const chromesDisconnected = await disconnectLeaver(tx, workspace.id, userId);
           await recordAudit(
-            { workspaceId: workspace.id, actorId: ACTOR, action: 'member.removed', targetType: 'member', targetId: userId },
+            { workspaceId: workspace.id, actorId: ACTOR, action: 'member.removed', targetType: 'member', targetId: userId, meta: { chromesDisconnected } },
             tx
           );
         });
+        break;
+      }
+
+      case 'user.deleted': {
+        // The account is gone, so its Chrome extensions stop too. Teams also get organizationMembership.deleted.
+        if (evt.data.id) await db.workspaceApiKey.updateMany({ where: { userId: evt.data.id, revokedAt: null }, data: { revokedAt: new Date() } });
         break;
       }
 
