@@ -6,14 +6,13 @@ import { requireWorkspace } from '@/lib/auth/workspace';
 import { actionError, type ActionResult } from '@/lib/action-result';
 import { InputError } from '@/lib/errors';
 import { recordAudit } from '@/lib/audit';
-import { getPublishState, publishApp, unpublishApp, type PublishOutcome, type PublishSettings } from '@/modules/apps/service';
+import { getPublishState, unpublishApp, type PublishOutcome, type PublishSettings } from '@/modules/apps/service';
 import { findTemplate } from '@/modules/apps/templates';
 import { deleteAppRecord, listAppRecords } from '@/modules/apps/records';
-import { createTestCase, deleteTestCase, listTestCases, runTestCases } from '@/modules/apps/tests';
+import { createTestCase, deleteTestCase, listTestCases, publishAndTest, runTestCases } from '@/modules/apps/tests';
 import { getTriggerSettings, updateTriggerSettings, type TriggerSettings } from '@/modules/apps/triggers';
 import { createApiKey, listApiKeys, revokeApiKey } from '@/modules/apps/api-keys';
 import type { Expectation } from '@/modules/apps/test-checks';
-import { logger } from '@/lib/logger';
 import { asJson } from '@/lib/json';
 
 async function appInWorkspace(workspaceId: string, appId: string) {
@@ -61,18 +60,8 @@ export async function publishWorkflowApp(
 ): Promise<PublishOutcome | { ok: false; error: string }> {
   try {
     const ctx = await requireWorkspace('OPERATOR');
-    const outcome = await publishApp(ctx, workflowId, settings);
-    if (outcome.ok) {
-      revalidateApps(workflowId);
-      // Test cases run against every new version.
-      // The new version is live already; a problem starting tests must not report the publish as failed.
-      try {
-        const app = await db.workflowApp.findUnique({ where: { workflowId }, select: { id: true } });
-        if (app) await runTestCases({ workspaceId: ctx.workspace.id, userId: ctx.userId }, app.id);
-      } catch (error) {
-        logger.error('Starting test cases after publish failed', error);
-      }
-    }
+    const outcome = await publishAndTest(ctx, workflowId, settings);
+    if (outcome.ok) revalidateApps(workflowId);
     return outcome;
   } catch (error) {
     return actionError(error, 'Publish app failed');

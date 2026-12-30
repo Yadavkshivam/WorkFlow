@@ -221,6 +221,8 @@ model Workflow {
   name        String   @default("Untitled Workflow")
   nodes       Json     @default("[]")
   edges       Json     @default("[]")
+  // { nodes, edges } before the last change by the AI. Gone after any other change.
+  undo        Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

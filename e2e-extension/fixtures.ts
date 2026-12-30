@@ -74,7 +74,7 @@ export class Extension {
   async connect(baseUrl: string, apiKey = KEY) {
     await this.worker.evaluate(
       (settings) => (globalThis as any).chrome.storage.local.set(settings),
-      { baseUrl, apiKey, connectionId: `${baseUrl} ${apiKey}`, apps: null, runs: [] }
+      { baseUrl, apiKey, person: null, connectionId: `${baseUrl} ${apiKey}`, apps: null, runs: [], drafts: [], newRequest: '' }
     );
   }
 

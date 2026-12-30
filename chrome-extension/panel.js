@@ -1,6 +1,7 @@
 import { normalizeBaseUrl } from './api.js';
 import { DEFAULT_BASE_URL } from './config.js';
 import { connect } from './connection.js';
+import { setUpCreate } from './create.js';
 import { $, el } from './dom.js';
 import { buildForm, collectValues, contentsOf, fieldForFile, fillText, hasTyped, isPicture, markUsed, moveValues, pictureField, putFile, showFieldErrors, textField } from './form.js';
 import { NeedsAccess, insertIntoPage, readAgainWithAccess, readPicture, readPictureWithAccess, readSelectedText } from './page.js';
@@ -8,7 +9,8 @@ import { renderResult, textOf } from './result.js';
 import { clearFinishedRuns, createRun, deleteRun, followRuns, isUnfinished, loadResult, loadRuns } from './runs.js';
 import { getApps, getSettings, isConnected, refreshApps } from './store.js';
 
-const VIEWS = ['toolsView', 'resultsView', 'formView', 'runView'];
+const LISTS = ['toolsView', 'createView', 'resultsView'];
+const VIEWS = [...LISTS, 'formView', 'runView', 'draftView'];
 const REFRESH_AFTER_MS = 30_000;
 // Text left for a panel that never opened is not used later on.
 const PICK_EXPIRES_MS = 60_000;
@@ -35,11 +37,12 @@ const fieldForPick = (item, pick) => (pick.picture || pick.file ? pictureField(i
 function showView(name) {
   view = name;
   for (const id of VIEWS) $(id).hidden = id !== name;
-  const isList = name === 'toolsView' || name === 'resultsView';
+  const isList = LISTS.includes(name);
   if (isList) list = name;
   $('back').hidden = isList;
   $('nav').hidden = !isList;
   $('showTools').setAttribute('aria-current', name === 'toolsView' ? 'page' : 'false');
+  $('showCreate').setAttribute('aria-current', name === 'createView' ? 'page' : 'false');
   $('showResults').setAttribute('aria-current', name === 'resultsView' ? 'page' : 'false');
   if (isList) $('title').textContent = 'NextFlow';
   showMessage('');
@@ -96,7 +99,9 @@ function renderTools() {
       ? usable.length > 0
         ? 'No tool matches your search.'
         : `None of your tools takes ${picked.text ? 'text' : 'a picture'}.`
-      : "Nothing here yet. Describe a problem to create your first tool, or turn on API access in a tool's Connect tab.";
+      : settings.person
+        ? 'Nothing here yet. Describe a problem to create your first tool.'
+        : "Nothing here yet. Describe a problem to create your first tool, or turn on API access in a tool's Connect tab.";
 }
 
 // Reads the list again. The tools seen last time stay on screen meanwhile.
@@ -153,10 +158,14 @@ function openApp(item, { keepFocus = false } = {}) {
   $('title').textContent = item.name;
   $('appDescription').textContent = item.description || '';
   $('appDescription').hidden = !item.description;
+  $('improve').hidden = !item.workflowId;
   if (keepFocus && element.isConnected) return;
   $('formSlot').replaceChildren(element);
   (element.querySelector('textarea, input, select') ?? $('title')).focus();
 }
+
+// The form on screen, of a tool or of a draft that is being tried.
+const shownForm = () => (view === 'draftView' ? create.form() : forms.get(app.slug));
 
 // The button at a text field.
 async function pickSelection(field) {
@@ -171,7 +180,7 @@ async function pickSelection(field) {
 // Puts text from a page in a field of the open form. Asks first when that
 // would replace something the person typed.
 function placeText(field, { text, target, problem }, note = '') {
-  const form = forms.get(app.slug);
+  const form = shownForm();
   if (hasTyped(form.element, field)) {
     showNotice(`${note} “${field.label || field.name}” already has text you typed.`.trim(), [
       ['Replace it with the selected text', () => (fill(), $('title').focus())],
@@ -205,7 +214,7 @@ async function readAgain(field, before) {
 
 // Puts a picture in a field of the open form. `pick.file` is a File, `pick.picture` says where it is on a page.
 function placePicture(field, pick, note = '') {
-  const form = forms.get(app.slug);
+  const form = shownForm();
   const put = (file, known) => void putFile(form.element, field, file, { known });
   if (hasTyped(form.element, field)) {
     showNotice(`${note} “${field.label || field.name}” already has a file you added.`.trim(), [
@@ -239,12 +248,13 @@ function takeFile(files, near) {
     picked = { text: '', target: null, file };
     return renderTools();
   }
-  if (view !== 'formView') return;
-  const field = fieldForFile(app, forms.get(app.slug).element, file, near);
+  const form = view === 'formView' || view === 'draftView' ? shownForm() : null;
+  if (!form) return;
+  const field = fieldForFile(form.app, form.element, file, near);
   if (!field) return showMessage(isPicture(file) ? 'This tool takes no picture.' : 'This tool does not take this kind of file.');
   showMessage('');
   showNotice(files.length > 1 ? 'Only the first one was added.' : '');
-  void putFile(forms.get(app.slug).element, field, file);
+  void putFile(form.element, field, file);
 }
 
 const isTextBox = (element) => element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && element.type !== 'file');
@@ -411,6 +421,7 @@ async function renderRun() {
   $('runStatus').className = `status ${run.status}`;
   // Only when it changed: a screen reader reads every update out loud.
   if ($('runStatus').textContent !== statusText(run)) $('runStatus').textContent = statusText(run);
+  $('improveRun').hidden = !apps?.find((item) => item.slug === run.slug)?.workflowId;
   $('deleteRun').textContent = isUnfinished(run) ? 'Remove from the list' : 'Delete';
 
   if (run.status !== 'success') return;
@@ -494,6 +505,22 @@ function fieldActions(name, text) {
   return el('div', {}, [button('Copy', copy), button('Insert', insert)]);
 }
 
+// ── Creating and improving ─────────────────────────────────────────────────
+const create = setUpCreate({
+  view: () => view,
+  showView,
+  showMessage,
+  pickSelection: (field) => pickSelection(field),
+  async openPublished(slug) {
+    list = 'toolsView'; // where Back goes
+    await refresh({ force: true }); // the right-click menu follows by itself
+    const item = apps?.find((candidate) => candidate.slug === slug);
+    if (item) openApp(item);
+    else showTools();
+    showNotice('Published. It is ready to use, here and in the right-click menu.');
+  },
+});
+
 // ── Wiring ─────────────────────────────────────────────────────────────────
 $('appForm').addEventListener('submit', submit);
 $('clearForm').addEventListener('click', () => {
@@ -508,6 +535,7 @@ $('dropPicked').addEventListener('click', () => {
 $('search').addEventListener('input', renderTools);
 $('back').addEventListener('click', () => {
   if (list === 'resultsView') showResults();
+  else if (list === 'createView') void create.showCreate();
   else showTools();
   $('title').focus();
 });
@@ -546,12 +574,17 @@ $('setup').addEventListener('submit', async (event) => {
   button.disabled = false;
   button.textContent = 'Connect';
 });
-// The key can only run tools, so creating one happens in NextFlow, signed in.
-$('createApp').addEventListener('click', () => chrome.tabs.create({ url: `${settings.baseUrl}/create` }));
+$('improve').addEventListener('click', () => create.improve(app));
+$('improveRun').addEventListener('click', () => {
+  const { slug } = runs.find((run) => run.id === runId);
+  void create.improve(apps.find((item) => item.slug === slug));
+});
+// An API key can only run tools, so creating one happens in NextFlow, signed in.
+$('createApp').addEventListener('click', () => (settings.person ? create.showCreate() : chrome.tabs.create({ url: `${settings.baseUrl}/create` })));
 
 // The panel can stay open for days, so it looks again when it is used again.
 addEventListener('focus', () => {
-  if (view !== 'runView') void refresh();
+  if (view !== 'runView' && view !== 'draftView') void refresh();
 });
 
 chrome.storage.onChanged.addListener(async (changes, area) => {
@@ -560,6 +593,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (changes.connectionId || changes.apiKey || changes.baseUrl) return void (ready = start()); // another workspace: nothing of the old one stays
   if (changes.apps) onAppsChanged(changes.apps.newValue ?? null);
   if (changes.runs) await onRunsChanged();
+  if (changes.drafts) await create.onChanged();
 });
 
 async function start() {
@@ -571,12 +605,14 @@ async function start() {
   forms.clear();
   refused = false;
   refreshedAt = 0;
+  $('showCreate').hidden = !settings.person;
   renderRuns();
   showTools();
   await followRuns();
   // Someone who closed the panel during a run wants to see how it went.
   const going = runs.find((run) => run.status === 'starting' || run.status === 'running');
   if (going) openRun(going.id);
+  await create.start({ mayOpen: !going });
 }
 
 let ready = start();

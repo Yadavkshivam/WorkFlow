@@ -52,11 +52,13 @@ Covered by `src/__tests__/chrome.integration.test.ts` (real Postgres) and `e2e-e
 
 Covered by `e2e-extension/picture.spec.ts` and `menu.spec.ts`. 5.1 pictures of the same and another website, in frames, `data:` and `blob:` addresses (also thrown away by the page), choosing the tool later, never replacing a picture the person added without asking. 5.2 a real Ctrl+V, dropping on a field, elsewhere and as an address only, several files. 5.3 a 12-megapixel photo lying on its side with GPS data, a 27 MB noise picture, transparent PNG, WebP, GIF, AVIF, wrong names; the website's forms use the same code (`AppForm.test.tsx`). 5.4 the shipped extension asks for the one website only when needed; refused permission, missing picture, SVG, HEIC, broken files; a refused file is never left out silently.
 
-## Phase 6. Create and improve inside the panel — Not started
+## Phase 6. Create and improve inside the panel — Built
 - 6.1 In the panel a user can describe a problem, see what the tool does, try it, change it in words, undo, name it and publish, and then use it at once in the list and right-click menu.
 - 6.2 Improve works on an existing tool. The question about forms people already use is asked here too.
 - 6.3 Same permissions as the website: no viewer access, no access to other workspaces. Old API keys cannot create or change tools.
 - 6.4 Closing the panel in the middle keeps the draft. Slow and failed AI answers are handled.
+
+Covered by `e2e-extension/create.spec.ts` (the panel) and `src/__tests__/chrome-builder.integration.test.ts` (the server, real Postgres). 6.1 the whole way from words to using the published tool in the list and the right-click menu; text and pictures from a page in the practice form. 6.2 Improve from the form and from a result, the question about changed forms, icon, layout and description kept. 6.3 API key, no key, other workspace, Viewer and someone who left are refused for every action; secrets of HTTP steps never leave the server. 6.4 the panel closed or the browser restarted while the AI works, a lost answer, a crashed server, two panels, double clicks (always one AI request and one draft), AI errors, plan limit, server errors, typed words, name and last try kept.
 
 ## Phase 7. Exact calculation step — Not started
 - 7.1 A general Calculate step does arithmetic in code with exact decimals: + - * / %, brackets, comparisons, sum, count, average, min, max, round, abs, if, and only the positive or negative values of a list.

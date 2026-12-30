@@ -45,6 +45,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
   noStore();
   const workflow = await db.workflow.findFirst({
     where: { id, workspaceId },
+    omit: { undo: true },
     include: {
       // History only needs summaries; full outputs and definition snapshots stay on the server.
       runs: {

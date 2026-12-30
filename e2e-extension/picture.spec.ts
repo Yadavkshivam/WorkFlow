@@ -283,7 +283,10 @@ test.describe('pasting and dropping', () => {
       ([where, dropped, markup]) => {
         const data = new DataTransfer();
         for (const file of dropped as any[]) data.items.add(new File([Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))], file.name, { type: file.type }));
-        if (markup) (data.setData('text/html', markup as string), data.setData('text/uri-list', 'https://example.com/'));
+        if (markup) {
+          data.setData('text/html', markup as string);
+          data.setData('text/uri-list', 'https://example.com/');
+        }
         const target = document.querySelector(where as string)!;
         const over = !target.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
         const taken = !target.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));

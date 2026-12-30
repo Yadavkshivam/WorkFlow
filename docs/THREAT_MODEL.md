@@ -39,6 +39,7 @@ across modules.
 | `GET /api/public/apps/runs/:runId` | Customer's systems | API key; run must belong to the key's workspace | — |
 | `POST /api/public/extension/token` | Chrome extension | One-time code (32 random bytes, 5 minutes, deleted by the first attempt) plus the PKCE secret of the extension that asked | 30/min per IP, 4 KB body |
 | `POST /api/public/extension/disconnect` | Chrome extension | Its own connection key; ends only that connection | — |
+| `/api/public/builder/**` | Chrome extension | A person's Chrome connection with Operator rights; workspace API keys get 403 | 240/min per person, 20 AI requests per 10 min and 30 runs/min shared with the website, plan AI cap, 100 KB body (6 MB for a try) |
 | `POST /api/public/mcp` | AI clients | API key (Chrome connections are refused) | 120 requests/min per key; batches capped at 20 messages |
 | `POST /api/webhooks/clerk` | Clerk (Svix) | Svix signature (`verifyWebhook`) | — |
 | `POST /api/webhooks/stripe` | Stripe | Stripe signature with timestamp tolerance | — |
@@ -62,6 +63,7 @@ across modules.
 | I1 | One workspace reads another's data | All modules | Workspace id from the credential, never from input; isolation integration tests | Mitigated |
 | I2 | Internal error details leak to callers | All routes | `errorResponse` returns generic 500s and logs details server-side; logger redacts secret-looking fields; Sentry sends no bodies or cookies | Mitigated |
 | I3 | Invoice files fetched without permission | R2 | Private bucket; short-lived presigned URLs created only after a role check | Mitigated |
+| I4 | Keys inside HTTP steps reach the browser through the extension's Create screen | `/api/public/builder` | The graph never leaves the server (`viewForExtension`); undo is kept with the workflow | Mitigated |
 | D1 | Lead-form spam fills the plan's lead quota | `/api/public/forms` | Per-IP and per-form limits, honeypot, body size cap | Partly; see R1 |
 | D2 | Expensive AI work triggered in bulk | App runs, MCP | Per-key rate limits; monthly AI-action caps per plan | Mitigated |
 | D3 | Rate limits bypassed by spreading requests across server instances | All limited routes | Production refuses to start without the shared Upstash limiter (unless explicitly single-instance) | Mitigated |

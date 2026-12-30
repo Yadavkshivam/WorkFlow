@@ -9,7 +9,7 @@
 // Several panels can be open at once (one per window). Web Locks are shared by
 // all of them: RUNS_LOCK guards every change to the records, and one lock per
 // run means one panel follows it while the others wait to take over.
-import { ApiError, MAX_REQUEST_BYTES, getRun, startRun } from './api.js';
+import { ApiError, MAX_REQUEST_BYTES, getRun, startRun, wait } from './api.js';
 import { getSettings, refreshApps } from './store.js';
 
 export const RUNS_LOCK = 'nextflow-runs';
@@ -19,7 +19,7 @@ const MAX_RUNS = 20;
 const MAX_RESULT_BYTES = 300_000;
 // The server remembers a key for 24 hours. Later than that, the same request
 // would start a second run.
-const SAFE_TO_REPEAT_MS = 23 * 60 * 60 * 1000;
+export const SAFE_TO_REPEAT_MS = 23 * 60 * 60 * 1000;
 // Starts that NextFlow itself answers with an error are given up after this many tries.
 const MAX_SERVER_ERRORS = 5;
 const MAX_WAIT_MS = 30_000;
@@ -131,18 +131,6 @@ export async function followRuns() {
       .catch((error) => console.error('Could not follow the run', error))
       .finally(() => followed.delete(id));
   }
-}
-
-function wait(ms) {
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      removeEventListener('online', done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    addEventListener('online', done); // back online: no need to sit out the wait
-  });
 }
 
 async function follow(id) {

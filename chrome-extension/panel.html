@@ -15,6 +15,7 @@
 
     <nav id="nav" aria-label="NextFlow">
       <button id="showTools" type="button">Tools</button>
+      <button id="showCreate" type="button" hidden>Create</button>
       <button id="showResults" type="button">Results</button>
     </nav>
 
@@ -53,7 +54,10 @@
         <form id="appForm" novalidate>
           <div id="formSlot"></div>
           <button type="submit" class="primary">Run</button>
-          <button id="clearForm" type="button" class="link">Clear the form</button>
+          <div class="links">
+            <button id="clearForm" type="button" class="link">Clear the form</button>
+            <button id="improve" type="button" class="link">Improve this tool</button>
+          </div>
         </form>
       </section>
 
@@ -65,9 +69,62 @@
           <button id="insertResult" class="primary" type="button" title="Puts it in the box you are in on the page" hidden>Insert</button>
           <button id="copyResult" class="secondary" type="button" hidden>Copy</button>
           <button id="runAgain" class="secondary" type="button">Run again</button>
+          <button id="improveRun" class="secondary" type="button">Improve this tool</button>
           <button id="deleteRun" class="secondary" type="button">Delete</button>
         </div>
         <p id="aiNote" class="muted" hidden>AI can make mistakes. Check numbers and facts before you rely on them.</p>
+      </section>
+
+      <section id="createView" hidden>
+        <form id="newForm" novalidate>
+          <label for="problem">What problem do you want to solve?</label>
+          <p id="problemHelp" class="muted">Tell it in your own words, in any language. You get a tool you can use again and again.</p>
+          <textarea id="problem" rows="5" maxlength="4000" aria-describedby="problemHelp" placeholder="What do you do again and again? What do you have, and what do you want back?"></textarea>
+          <button type="submit" class="primary">Build it for me</button>
+        </form>
+        <div id="unfinished" hidden>
+          <h2>Not finished yet</h2>
+          <ul id="draftList" class="cards"></ul>
+        </div>
+        <h2>Need an idea? Pick one and change the words.</h2>
+        <ul id="examples" class="cards"></ul>
+      </section>
+
+      <section id="draftView" hidden>
+        <p id="draftStatus" class="status" role="status"></p>
+        <p id="draftError" class="error" role="alert"></p>
+        <div id="draftReady" hidden>
+          <h2>1. What it does</h2>
+          <p id="draftSummary" class="text"></p>
+          <ul id="draftSteps" class="steps"></ul>
+          <p id="draftProblem" class="warning" hidden>It isn't complete yet. Describe in step 3 what you give it and what you want back.</p>
+
+          <h2>2. Try it</h2>
+          <p class="muted">Use something real. This is practice: no records are saved and no messages are sent.</p>
+          <form id="tryForm" novalidate>
+            <div id="trySlot"></div>
+            <button id="tryButton" type="submit" class="primary">Try it</button>
+          </form>
+          <div id="tryResult" role="status"></div>
+        </div>
+
+        <h2 id="changeTitle">3. Not right? Say what to change</h2>
+        <form id="changeForm" novalidate>
+          <label id="changeLabel" for="change">Use your own words. It can see your last try.</label>
+          <textarea id="change" rows="3" maxlength="4000"></textarea>
+          <button id="changeButton" type="submit" class="primary">Change it</button>
+          <button id="undoChange" type="button" class="link">Undo the last change</button>
+        </form>
+
+        <form id="publishForm" novalidate hidden>
+          <h2 id="publishTitle">4. Publish it</h2>
+          <label for="toolName">Name</label>
+          <input id="toolName" type="text" maxlength="60" aria-describedby="publishHelp" />
+          <p id="publishHelp" class="muted">Then it is in your list, in the right-click menu and in NextFlow.</p>
+          <div id="breaking" class="warning" role="alert" hidden></div>
+          <button id="publishButton" type="submit" class="primary">Publish</button>
+        </form>
+        <button id="removeDraft" type="button" class="link">Remove from this list</button>
       </section>
 
       <div class="messages">

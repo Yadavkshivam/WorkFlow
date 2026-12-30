@@ -111,3 +111,18 @@ summary { cursor: pointer; color: var(--link); }
 .chosen img { display: block; max-width: 100%; max-height: 220px; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; background: white; }
 .chosen p { margin: 4px 0 0; }
 .dragging .takes-file { outline: 2px dashed var(--link); outline-offset: 4px; border-radius: 8px; }
+
+.links { display: flex; justify-content: space-between; gap: 12px; }
+#createView h2, #draftView h2 { font-size: 14px; margin: 20px 0 6px; }
+#draftView h3 { font-size: 13px; margin: 14px 0 4px; }
+#createView label { font-size: 15px; font-weight: 600; }
+#createView p, #draftView p { margin: 0 0 8px; }
+.text { white-space: pre-wrap; }
+.steps { margin: 0 0 8px; padding-left: 20px; }
+.warning { padding: 8px 10px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); }
+.warning ul { margin: 0; padding-left: 20px; }
+#tryResult dl { margin: 0; }
+#tryResult dt { color: var(--muted); font-size: 12px; margin-top: 6px; }
+#tryResult dd { margin: 0; }
+#tryResult .list { margin: 0; padding-left: 20px; }
+button:disabled { opacity: 0.6; cursor: default; }

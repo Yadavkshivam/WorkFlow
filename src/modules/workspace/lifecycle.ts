@@ -22,7 +22,7 @@ export async function exportWorkspaceData(ctx: WorkspaceContext) {
     db.member.findMany({ where, select: { clerkUserId: true, role: true, createdAt: true } }),
     db.usage.findMany({ where }),
     db.auditLog.findMany({ where, orderBy: { createdAt: 'asc' } }),
-    db.workflow.findMany({ where }),
+    db.workflow.findMany({ where, omit: { undo: true } }),
     db.workflowRun.findMany({ where }),
     db.workflowApp.findMany({ where }),
     db.workflowAppVersion.findMany({ where }),

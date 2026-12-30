@@ -6,6 +6,8 @@
 const GET_TIMEOUT_MS = 30_000;
 // Longer than the 60 seconds the server may take to start a run.
 const POST_TIMEOUT_MS = 90_000;
+// Longer than the 120 seconds the AI may take to design a tool.
+const DESIGN_TIMEOUT_MS = 130_000;
 // The server refuses larger requests.
 export const MAX_REQUEST_BYTES = 6_000_000;
 
@@ -92,6 +94,9 @@ export async function exchangeCode(baseUrl, proof) {
   return connection;
 }
 
+// Something that is done once, however often it is sent with the same key.
+const once = (key, body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
+
 // Makes NextFlow forget this connection.
 export const endConnection = (settings) => request(settings, '/api/public/extension/disconnect', { ...json({}), timeout: 10_000 });
 
@@ -104,11 +109,7 @@ export async function listApps(settings) {
 // `body` is the exact text to send. Repeating a start needs the same key and
 // the same text, letter for letter, to be recognised as a repeat.
 export async function startRun(settings, slug, { key, body }) {
-  const { runId } = await request(settings, `/api/public/apps/${encodeURIComponent(slug)}/runs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body,
-  });
+  const { runId } = await request(settings, `/api/public/apps/${encodeURIComponent(slug)}/runs`, once(key, body));
   if (typeof runId !== 'string') throw notNextFlow(settings);
   return runId;
 }
@@ -118,3 +119,41 @@ export async function getRun(settings, runId) {
   if (typeof run.status !== 'string') throw notNextFlow(settings);
   return run;
 }
+
+export function wait(ms) {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      removeEventListener('online', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    addEventListener('online', done); // back online: no need to sit out the wait
+  });
+}
+
+/** Tries a few times when asking again can help. Only for what may be repeated: a GET, or a POST with its key. */
+export async function insist(work, tries = 4) {
+  for (let i = 1; ; i += 1) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof ApiError) || !error.retry || i >= tries) throw error;
+      await wait(error.retryAfterMs ?? 1000 * i);
+    }
+  }
+}
+
+// ── Creating and improving tools ───────────────────────────────────────────
+// `view` is what the Create screen shows of a draft (BuilderView on the server).
+const builder = (path = '') => `/api/public/builder${path}`;
+const workflow = (id, path = '') => builder(`/${encodeURIComponent(id)}${path}`);
+
+// Answers { summary, view }. `body` holds { workflowId?, request, history, lastRunId? }.
+export const describeProblem = (settings, { key, body }) => request(settings, builder(), { ...once(key, body), timeout: DESIGN_TIMEOUT_MS });
+export const getDraftView = async (settings, id) => (await request(settings, workflow(id))).view;
+export const undoChange = async (settings, id, key) => (await request(settings, workflow(id, '/undo'), once(key, '{}'))).view;
+// Answers { view }, or { breaking } when people already use the form as it was.
+export const publishDraft = (settings, id, { key, body }) => request(settings, workflow(id, '/publish'), once(key, body));
+export const startTry = async (settings, id, { key, body }) => (await request(settings, workflow(id, '/runs'), once(key, body))).runId;
+export const getTry = (settings, runId) => request(settings, builder(`/runs/${encodeURIComponent(runId)}`));

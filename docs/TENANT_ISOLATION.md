@@ -36,6 +36,9 @@ tested, and what is left to do.
 - `src/__tests__/chrome.integration.test.ts`: a person's Chrome connection sees
   only its workspace, and stops with the person's membership, role, account or
   workspace.
+- `src/__tests__/chrome-builder.integration.test.ts`: another workspace, a
+  Viewer, someone who left and an API key can't open, change, try, undo or
+  publish a workspace's tools from the extension.
 - Each module's integration tests include cross-workspace cases (e.g.
   approvals and exports closed to other workspaces, leads and sources scoped,
   audit export scoped, usage report and job failures scoped).

@@ -21,6 +21,9 @@ export const tool = (name: string, fields: Field[], more: Partial<Tool> = {}): T
   ...more,
 });
 
+/** A draft as the server keeps it. `before` is what Undo goes back to. */
+export type Draft = { id: string; name: string; summary: string; steps: { id: string; label: string; does: string }[]; fields: Field[]; problems: string[]; before: Partial<Draft> | null; slug: string | null };
+
 export const REWRITER = tool('Rewriter', [
   field('style', 'text'),
   field('paragraph', 'long_text', { required: true, helpText: 'Any language works.' }),
@@ -42,6 +45,11 @@ export class FakeNextFlow {
   device = '';
   private codes = new Map<string, string>();
   requests: string[] = [];
+  drafts: Draft[] = [];
+  /** What was sent to describe, change and publish. */
+  asked: Record<string, any>[] = [];
+  /** What the AI makes of a request. */
+  design: (request: string, draft: Draft | null) => Partial<Draft> = () => ({});
   /** Ordinary web pages by path. 127.0.0.1 and localhost are two websites to Chrome. */
   pages: Record<string, string> = {};
   /** Pictures by path. Like on most websites, other websites may show them but not read them. */
@@ -124,6 +132,70 @@ export class FakeNextFlow {
       <a id="forged" href="${back({ code, state: 'something-else' })}">Forged</a>`;
   }
 
+  private once(req: http.IncomingMessage, body: string, work: () => Answer): Answer {
+    const key = req.headers['idempotency-key'] && `${req.url} ${req.headers['idempotency-key']}`;
+    const seen = key && this.answers.get(key);
+    if (seen) return seen.body === body ? seen.answer : { status: 422, body: { error: 'This Idempotency-Key was already used with a different request body.' } };
+    const answer = work();
+    if (key) this.answers.set(key, { body, answer });
+    return answer;
+  }
+
+  /** Behaves like /api/public/builder: the guided Create screen. */
+  private builder(req: http.IncomingMessage, body: string, isPerson: boolean): Answer {
+    if (!isPerson) return { status: 403, body: { error: 'An API key can only run tools.' } };
+    const [, , , , id, action] = (req.url ?? '').split('/');
+    const input = body ? JSON.parse(body) : {};
+    const view = (draft: Draft) => ({
+      workflowId: draft.id, name: draft.name, steps: draft.steps, fields: draft.fields, problems: draft.problems,
+      published: draft.slug ? { slug: draft.slug, name: this.tools.find((item) => item.slug === draft.slug)?.name ?? draft.name, apiEnabled: false } : null,
+      canUndo: draft.before !== null,
+    });
+    if (id === 'runs') {
+      const run = this.runs.find((item) => item.id === action);
+      return run ? { status: 200, body: { runId: run.id, status: run.status, result: run.result, error: run.error } } : { status: 404, body: { error: 'Run not found' } };
+    }
+    if (!id) {
+      this.asked.push(input);
+      let draft = this.drafts.find((item) => item.id === input.workflowId) ?? null;
+      if (input.workflowId && !draft) return { status: 404, body: { error: 'Workflow not found.' } };
+      const made = this.design(input.request, draft);
+      if (draft) Object.assign(draft, { before: { steps: draft.steps, fields: draft.fields, problems: draft.problems } }, made);
+      else {
+        draft = {
+          id: `wf-${this.drafts.length + 1}`, name: 'Profit Checker', summary: 'Adds up your notes.', problems: [], before: null, slug: null,
+          steps: [{ id: 'read', label: 'Read the numbers', does: 'AI reads the file or photo' }], fields: [field('note', 'text', { required: true })], ...made,
+        };
+        this.drafts.push(draft);
+      }
+      return { status: 200, body: { summary: draft.summary, view: view(draft) } };
+    }
+    const draft = this.drafts.find((item) => item.id === id);
+    if (!draft) return { status: 404, body: { error: 'Workflow not found.' } };
+    if (!action) return { status: 200, body: { view: view(draft) } };
+    if (action === 'undo') {
+      if (!draft.before) return { status: 422, body: { error: 'There is nothing to undo any more.' } };
+      Object.assign(draft, draft.before, { before: null });
+      return { status: 200, body: { view: view(draft) } };
+    }
+    if (action === 'runs') {
+      const missing = draft.fields.filter((item) => item.required && !String(input.inputs[item.name] ?? '').trim());
+      if (missing.length > 0 || Object.values(input.inputs).includes('REFUSE')) return { status: 422, body: { error: 'Some fields need attention.', fieldErrors: { [(missing[0] ?? draft.fields[0]).name]: 'NextFlow refused this.' } } };
+      const run: Run = { id: `try_${this.runs.length + 1}`, slug: `draft ${id}`, key: null, inputs: input.inputs, status: 'running', result: null, error: null, waitingFor: [], ...this.nextRun };
+      this.runs.push(run);
+      return { status: 202, body: { runId: run.id } };
+    }
+    // publish
+    this.asked.push(input);
+    const old = this.tools.find((item) => item.slug === draft.slug);
+    const gone = old?.fields.filter((item) => !draft.fields.some((now) => now.name === item.name)) ?? [];
+    if (gone.length > 0 && !input.acknowledgeBreaking) return { status: 200, body: { breaking: gone.map((item) => `Input "${item.name}" was removed or renamed.`) } };
+    const published = tool(input.name, draft.fields, { description: input.description || old?.description, ...(old ? { slug: old.slug, version: old.version + 1 } : {}) });
+    this.tools = old ? this.tools.map((item) => (item === old ? published : item)) : [...this.tools, published];
+    draft.slug = published.slug;
+    return { status: 200, body: { view: view(draft) } };
+  }
+
   private answer(req: http.IncomingMessage, body: string): Answer {
     const url = req.url ?? '';
     if (url === '/api/public/extension/token') {
@@ -144,7 +216,11 @@ export class FakeNextFlow {
       this.personKeys = this.personKeys.filter((item) => item !== key);
       return { status: 200, body: { disconnected: true } };
     }
-    if (url === '/api/public/apps') return { status: 200, body: { apps: this.tools } };
+    if (url.startsWith('/api/public/builder')) return this.once(req, body, () => this.builder(req, body, isPerson));
+    if (url === '/api/public/apps') {
+      const improvable = this.tools.map((item) => ({ ...item, workflowId: this.drafts.find((draft) => draft.slug === item.slug)?.id ?? `wf-${item.slug}` }));
+      return { status: 200, body: { apps: isPerson ? improvable : this.tools } };
+    }
 
     const status = url.match(/^\/api\/public\/apps\/runs\/([^/]+)$/);
     if (status) {

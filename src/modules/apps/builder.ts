@@ -1,11 +1,14 @@
 import 'server-only';
+import { Prisma } from '@prisma/client';
 import type { Edge, Node } from '@xyflow/react';
+import { z } from 'zod';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { hasRole } from '@/lib/auth/roles';
 import { recordAudit } from '@/lib/audit';
 import { db } from '@/lib/db';
 import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
 import { asJson } from '@/lib/json';
+import { logger } from '@/lib/logger';
 import { buildExecutionPlan, canonicalNodeType } from '@/lib/execution/engine';
 import { dispatchOrMarkFailed } from '@/lib/execution/runner';
 import { DEFAULT_INPUTS_ID, DEFAULT_RESPONSE_ID } from './assistant-spec';
@@ -13,7 +16,8 @@ import { STEP_EXPLANATIONS } from './constants';
 import { designWorkflow } from './designer';
 import { inputsForHistory, validateInputs, type PublishedField } from './fields';
 import { checkWorkflowForPublish, injectInputs } from './graph';
-import { getAppRun } from './service';
+import { getAppRun, type PublishSettings } from './service';
+import { publishAndTest } from './tests';
 import { getTriggerSettings, updateTriggerSettings } from './triggers';
 
 // The guided "Create" screen: describe a problem, try the result, say what is
@@ -29,9 +33,24 @@ export type BuilderView = {
   fields: PublishedField[];
   problems: string[]; // what still stops it from being published
   published: { slug: string; name: string; apiEnabled: boolean } | null;
-  // Sent back to undo a change; the server checks it again before saving.
+  canUndo: boolean; // undoLastChange would work
+  // Sent back to undo a change on the website; the server checks it again
+  // before saving. Can hold keys of HTTP steps, so it never goes to the Chrome
+  // extension (viewForExtension).
   graph: { nodes: Node[]; edges: Edge[] };
 };
+
+/** The same without the graph. */
+export function viewForExtension({ graph: _graph, ...view }: BuilderView) {
+  return view;
+}
+
+export const buildSchema = z.object({
+  workflowId: z.string().min(1).optional(),
+  request: z.string().trim().min(3).max(4_000),
+  history: z.array(z.string().max(4_000)).max(10).default([]),
+  lastRunId: z.string().min(1).optional(),
+});
 
 const startingGraph = () => ({
   nodes: [
@@ -61,7 +80,7 @@ function describeSteps(nodes: Node[], edges: Edge[]): BuilderStep[] {
 async function loadWorkflow(workspaceId: string, workflowId: string) {
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId },
-    select: { id: true, name: true, nodes: true, edges: true, updatedAt: true, app: { select: { slug: true, name: true, isActive: true, apiEnabled: true } } },
+    select: { id: true, name: true, nodes: true, edges: true, undo: true, updatedAt: true, app: { select: { slug: true, name: true, isActive: true, apiEnabled: true } } },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
   return workflow;
@@ -77,6 +96,7 @@ export async function getBuilderView(workspaceId: string, workflowId: string): P
     fields: check.fields,
     problems: check.errors,
     published: workflow.app?.isActive ? { slug: workflow.app.slug, name: workflow.app.name, apiEnabled: workflow.app.apiEnabled } : null,
+    canUndo: workflow.undo !== null,
     graph: { nodes: workflow.nodes as unknown as Node[], edges: workflow.edges as unknown as Edge[] },
   };
 }
@@ -89,19 +109,23 @@ async function lastRunFor(workspaceId: string, workflowId: string, runId: string
   return JSON.stringify({ inputs: run.inputs, result: run.result, error: run.error }).slice(0, 6_000);
 }
 
-/** Builds a new workflow, or changes the one given, and saves it. */
-export async function buildFromRequest(
-  ctx: WorkspaceContext,
-  input: { workflowId?: string; request: string; history: string[]; lastRunId?: string }
-) {
+/**
+ * Builds a new workflow, or changes the one given, and saves it. `newId` is the
+ * id for a new one: when it exists already, this is a repeat of the request
+ * that made it.
+ */
+export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<typeof buildSchema>, newId?: string) {
   const workspaceId = ctx.workspace.id;
 
   if (!input.workflowId) {
+    if (newId && (await db.workflow.count({ where: { id: newId, workspaceId } })) > 0) {
+      return { summary: '', view: await getBuilderView(workspaceId, newId) };
+    }
     // Created only once the design worked, so a failed attempt leaves nothing behind.
     const design = await designWorkflow(ctx, { name: '', request: input.request, mode: 'create', ...startingGraph(), guided: true });
     const workflow = await db.$transaction(async (tx) => {
       const created = await tx.workflow.create({
-        data: { workspaceId, userId: ctx.userId, name: design.name, nodes: asJson(design.nodes), edges: asJson(design.edges) },
+        data: { id: newId, workspaceId, userId: ctx.userId, name: design.name, nodes: asJson(design.nodes), edges: asJson(design.edges) },
         select: { id: true },
       });
       await recordAudit({ workspaceId, actorId: ctx.userId, action: 'workflow.created_from_description', targetType: 'workflow', targetId: created.id }, tx);
@@ -124,17 +148,29 @@ export async function buildFromRequest(
   // Someone may have edited it on the canvas while the AI was working.
   const { count } = await db.workflow.updateMany({
     where: { id: workflow.id, workspaceId, updatedAt: workflow.updatedAt },
-    data: { nodes: asJson(design.nodes), edges: asJson(design.edges) },
+    data: { nodes: asJson(design.nodes), edges: asJson(design.edges), undo: asJson({ nodes: workflow.nodes, edges: workflow.edges }) },
   });
-  if (count === 0) throw new ConflictError('This workflow was changed somewhere else in the meantime. Reload the page and try again.');
+  if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
   return { summary: design.summary, view: await getBuilderView(workspaceId, workflow.id) };
 }
 
-/** Puts an earlier version of the draft back ("Undo"). */
+const CHANGED_ELSEWHERE = 'This workflow was changed somewhere else in the meantime. Reload the page and try again.';
+
+/** Takes back the last change by the AI, from the version kept with the workflow. */
+export async function undoLastChange(ctx: WorkspaceContext, workflowId: string) {
+  const { undo, updatedAt } = await loadWorkflow(ctx.workspace.id, workflowId);
+  if (!undo) throw new ConflictError('There is nothing to undo any more.');
+  const { nodes, edges } = undo as { nodes: Prisma.InputJsonValue; edges: Prisma.InputJsonValue };
+  const { count } = await db.workflow.updateMany({ where: { id: workflowId, workspaceId: ctx.workspace.id, updatedAt }, data: { nodes, edges, undo: Prisma.DbNull } });
+  if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
+  return getBuilderView(ctx.workspace.id, workflowId);
+}
+
+/** Puts an earlier version of the draft back ("Undo" on the website). */
 export async function restoreDraft(ctx: WorkspaceContext, workflowId: string, graph: { nodes: Node[]; edges: Edge[] }) {
   const { count } = await db.workflow.updateMany({
     where: { id: workflowId, workspaceId: ctx.workspace.id },
-    data: { nodes: asJson(graph.nodes), edges: asJson(graph.edges) },
+    data: { nodes: asJson(graph.nodes), edges: asJson(graph.edges), undo: Prisma.DbNull },
   });
   if (count === 0) throw new NotFoundError('Workflow not found.');
   return getBuilderView(ctx.workspace.id, workflowId);
@@ -142,9 +178,11 @@ export async function restoreDraft(ctx: WorkspaceContext, workflowId: string, gr
 
 /**
  * Runs the saved draft on real input. Uses test mode: reviews are approved
- * automatically, and records, leads and outgoing requests are skipped.
+ * automatically, and records, leads and outgoing requests are skipped. `runId`
+ * is the id for the run: when it exists already, this is a repeat.
  */
-export async function startPracticeRun(ctx: WorkspaceContext, workflowId: string, submitted: unknown) {
+export async function startPracticeRun(ctx: WorkspaceContext, workflowId: string, submitted: unknown, runId?: string) {
+  if (runId && (await db.workflowRun.count({ where: { id: runId, workspaceId: ctx.workspace.id } })) > 0) return { ok: true as const, runId };
   const workflow = await loadWorkflow(ctx.workspace.id, workflowId);
   const check = checkWorkflowForPublish(workflow.nodes, workflow.edges);
   if (check.errors.length > 0) throw new InputError(`This can't run yet: ${check.errors[0]}`);
@@ -154,6 +192,7 @@ export async function startPracticeRun(ctx: WorkspaceContext, workflowId: string
   const nodes = injectInputs(check.nodes, validation.values);
   const run = await db.workflowRun.create({
     data: {
+      id: runId,
       workspaceId: ctx.workspace.id,
       workflowId,
       userId: ctx.userId,
@@ -183,4 +222,30 @@ export async function allowApiKeys(ctx: WorkspaceContext, workflowId: string) {
     scheduleInputs: now.scheduleInputs,
   });
   return result.ok;
+}
+
+export const publishDraftSchema = z.object({
+  name: z.string(),
+  description: z.string().default(''),
+  apiEnabled: z.boolean().default(false),
+  acknowledgeBreaking: z.boolean().optional(),
+});
+
+export type PublishDraftOutcome = { ok: true; view: BuilderView } | { ok: false; error: string } | { ok: false; breaking: string[] };
+
+/** Publishes from the guided screen, which only asks for a name. */
+export async function publishDraft(ctx: WorkspaceContext, workflowId: string, input: z.output<typeof publishDraftSchema>): Promise<PublishDraftOutcome> {
+  // What was chosen elsewhere for a published app stays.
+  const before = await db.workflowApp.findFirst({ where: { workflowId, workspaceId: ctx.workspace.id }, select: { icon: true, layout: true, description: true } });
+  const outcome = await publishAndTest(ctx, workflowId, {
+    name: input.name,
+    description: (input.description || before?.description || '').slice(0, 280),
+    ...(before ? ({ icon: before.icon, layout: before.layout } as Pick<PublishSettings, 'icon' | 'layout'>) : {}),
+    acknowledgeBreaking: input.acknowledgeBreaking,
+  });
+  if (!outcome.ok) return 'breaking' in outcome ? outcome : { ok: false, error: outcome.errors.join(' ') };
+  // The app is live already: a problem here must not report the publish as
+  // failed. The view says whether API keys can use it.
+  if (input.apiEnabled) await allowApiKeys(ctx, workflowId).catch((error) => logger.error('Turning on API access failed', { workflowId, error }));
+  return { ok: true, view: await getBuilderView(ctx.workspace.id, workflowId) };
 }

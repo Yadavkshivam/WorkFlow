@@ -9,7 +9,7 @@ export async function saveSettings(baseUrl, apiKey, person = null) {
   await navigator.locks.request(RUNS_LOCK, async () => {
     const current = await getSettings();
     if (current.baseUrl === baseUrl && current.apiKey === apiKey) return;
-    await chrome.storage.local.set({ baseUrl, apiKey, person, connectionId: crypto.randomUUID(), apps: null, runs: [] });
+    await chrome.storage.local.set({ baseUrl, apiKey, person, connectionId: crypto.randomUUID(), apps: null, runs: [], drafts: [], newRequest: '' });
     await clearRunData();
   });
 }

@@ -164,11 +164,12 @@ export function fieldForFile(app, form, file, near) {
   return fields.find((field) => wrapperOf(form, field.name).contains(near)) ?? fields.find(isEmpty) ?? fields[0] ?? null;
 }
 
-// `onPickSelection(field)` runs when the person asks for the text selected on the page.
-export function buildForm(app, onPickSelection) {
+// `onPickSelection(field)` runs when the person asks for the text selected on
+// the page. `prefix` keeps the ids of two forms apart.
+export function buildForm(app, onPickSelection, prefix = 'field') {
   const form = el('div', { class: 'fields' });
   app.fields.forEach((field, index) => {
-    const id = `field-${index}`;
+    const id = `${prefix}-${index}`;
     const control = fieldControl(field, id);
     const name = field.label || field.name;
     const wrapper = el('div', { class: 'field', 'data-name': field.name });

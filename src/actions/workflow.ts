@@ -6,6 +6,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { buildSampleWorkflowGraph } from "@/lib/sample-workflow";
 import { requireWorkspace } from "@/lib/auth/workspace";
 import { recordAudit } from "@/lib/audit";
+import { Prisma } from "@prisma/client";
 import { asJson } from '@/lib/json';
 
 function revalidateWorkflowPages(workflowId?: string) {
@@ -85,6 +86,7 @@ export async function updateWorkflow(id: string, nodes: Node[], edges: Edge[]) {
     data: {
       nodes: asJson(nodes),
       edges: asJson(edges),
+      undo: Prisma.DbNull,
     }
   });
 

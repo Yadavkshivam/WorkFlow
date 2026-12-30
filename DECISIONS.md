@@ -33,3 +33,7 @@
 | 29 | A file that can't be used has to be replaced or removed before Run works | Otherwise an optional picture would be left out without the person noticing |
 | 30 | The website's forms make pictures smaller with the extension's own file (`chrome-extension/picture.js`) | One tested piece of code; a phone photo over 4 MB now works on the website too |
 | 31 | Pictures of another website are read by the extension after Chrome's own question for that one website | Pages may show them but not read them. A permission for all websites would be needed otherwise |
+| 32 | The extension gets a draft without its graph; the version before the last AI change is kept in `Workflow.undo` | Steps can hold keys of other services. Any other change to the workflow clears it, so Undo never overwrites work done elsewhere. The website keeps its own undo |
+| 33 | In `/api/public/builder` a conflict is answered with 422, and AI errors too | 409 already means "the first request is still being worked on", and a stored 422 gives a repeat the same clear answer without a second AI request |
+| 34 | Unfinished drafts are listed per browser, at most 10 | The tools themselves are in NextFlow under Workflows. Nothing is deleted when one leaves the list |
+| 35 | A new version published from the Create screen keeps the tool's icon, layout and (when there is no new one) description | The screen doesn't show them, and they were reset without telling anyone |

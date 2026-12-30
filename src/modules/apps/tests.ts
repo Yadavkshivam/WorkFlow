@@ -2,10 +2,12 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db';
+import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { InputError, NotFoundError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import { validateInputs } from './fields';
 import { parseInputSchema, resultFromRun } from './graph';
-import { startAppRunAs } from './service';
+import { publishApp, startAppRunAs, type PublishSettings } from './service';
 import { checkAll, expectationSchema, type Expectation } from './test-checks';
 import { asRecord } from '@/lib/execution/node-data';
 
@@ -80,6 +82,21 @@ export async function runTestCases(ctx: { workspaceId: string; userId: string },
     if (outcome.ok) started += 1;
   }
   return { started, total: cases.length };
+}
+
+/** Publishes the saved workflow, then runs the app's test cases against the new version. */
+export async function publishAndTest(ctx: WorkspaceContext, workflowId: string, settings: PublishSettings) {
+  const outcome = await publishApp(ctx, workflowId, settings);
+  if (outcome.ok) {
+    // The new version is live already; a problem starting tests must not report the publish as failed.
+    try {
+      const app = await db.workflowApp.findUnique({ where: { workflowId }, select: { id: true } });
+      if (app) await runTestCases({ workspaceId: ctx.workspace.id, userId: ctx.userId }, app.id);
+    } catch (error) {
+      logger.error('Starting test cases after publish failed', error);
+    }
+  }
+  return outcome;
 }
 
 // Lists test cases, grading any whose run has finished since the last look.
