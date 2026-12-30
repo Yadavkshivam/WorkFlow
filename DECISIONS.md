@@ -46,3 +46,5 @@
 | 42 | Calculate reads form fields by `inputs.name`, and by the plain name when no connected field has it | AI-written formulas use both, and it can only mean one thing |
 | 43 | On the canvas every platform step can be connected to every other by hand | The canvas silently refused all connections to and from the newer steps (AI structured output, condition, template and so on), so they could only be connected by the assistant |
 | 44 | A form or output field called "image", "prompt" or "output" keeps its own handle | These were old handle names, and the value was lost on the way: a photo field named "image" arrived empty |
+| 45 | Publishing gives the workflow the tool's name the first time, and later as long as both have the same name. The Create screen, which shows only one name, always does | Nobody has to look for "Photo Profit Loss" when the tool is called "Shop profit". A name somebody chose on purpose on the canvas is kept |
+| 46 | A running step that has saved nothing for 2 hours is no longer kept alive | Without an end, a step that hangs would show "running" for ever |

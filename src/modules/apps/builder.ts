@@ -242,7 +242,7 @@ export async function publishDraft(ctx: WorkspaceContext, workflowId: string, in
     description: (input.description || before?.description || '').slice(0, 280),
     ...(before ? ({ icon: before.icon, layout: before.layout } as Pick<PublishSettings, 'icon' | 'layout'>) : {}),
     acknowledgeBreaking: input.acknowledgeBreaking,
-  });
+  }, { sameName: true });
   if (!outcome.ok) return 'breaking' in outcome ? outcome : { ok: false, error: outcome.errors.join(' ') };
   // The app is live already: a problem here must not report the publish as
   // failed. The view says whether API keys can use it.

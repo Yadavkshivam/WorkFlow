@@ -24,7 +24,8 @@ jest.mock('@/integrations/ai/workflow-assistant', () => {
 import { db } from '@/lib/db';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
-import { loadAppRecords } from '@/actions/apps';
+import { loadAppRecords, publishWorkflowApp } from '@/actions/apps';
+import { renameWorkflow } from '@/actions/workflow';
 import * as assistant from '@/integrations/ai/workflow-assistant';
 import { POST as startPractice } from '@/app/api/builder/[workflowId]/runs/route';
 import { GET as practiceStatus } from '@/app/api/builder/runs/[runId]/route';
@@ -188,12 +189,29 @@ describeDb('guided Create screen', () => {
 
     const published = ok(await publishFromBuilder(view.workflowId, { name: 'Profit', description: '', apiEnabled: false }) as any) as any;
     expect(published.published.slug).toBe('profit');
+    expect(published.name).toBe('Profit'); // the workflow is called the same
     const app = await db.workflowApp.findFirstOrThrow({ where: { workflowId: view.workflowId } });
     const started = await startAppRun(new Request('http://localhost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs: { photo: PHOTO } }) }), params({ appId: app.id }));
     const { runId } = await started.json();
     for (let i = 0; i < 100 && (await db.workflowRun.findUniqueOrThrow({ where: { id: runId } })).status === 'running'; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
     const { run } = await (await appRunStatus(new Request('http://localhost'), params({ runId }))).json();
     expect(run).toEqual(expect.objectContaining({ status: 'success', result: { numbers: ['+40', '-60'], total: -20 } }));
+  });
+
+  it('gives a workflow and its tool one name, unless somebody renamed the workflow', async () => {
+    asAlice();
+    const { view } = ok(await describeProblem({ request: 'Summarise my meeting notes' }));
+    const nameOf = async () => (await db.workflow.findUniqueOrThrow({ where: { id: view.workflowId } })).name;
+    const publish = async (name: string) => expect((await publishWorkflowApp(view.workflowId, { name })).ok).toBe(true);
+    await publish('Notes');
+    expect(await nameOf()).toBe('Notes');
+    await publish('Meeting notes');
+    expect(await nameOf()).toBe('Meeting notes');
+    await renameWorkflow(view.workflowId, 'Notes, with the new model');
+    await publish('Summaries');
+    expect(await nameOf()).toBe('Notes, with the new model');
+    ok(await publishFromBuilder(view.workflowId, { name: 'Summary', description: '', apiEnabled: false }) as any);
+    expect(await nameOf()).toBe('Summary');
   });
 
   it('keeps other workspaces and viewers out', async () => {

@@ -82,15 +82,22 @@ async function publishTransaction<T>(work: (tx: Prisma.TransactionClient) => Pro
   }
 }
 
-// Freezes the saved workflow as a new version and shows it in the sidebar.
-export async function publishApp(ctx: WorkspaceContext, workflowId: string, input: PublishSettings): Promise<PublishOutcome> {
+/**
+ * Freezes the saved workflow as a new version and shows it in the sidebar.
+ *
+ * The workflow takes the app's name the first time, and later while both have
+ * the same one, so a tool is not called two things. A workflow renamed on
+ * purpose keeps its name; `sameName` (the Create screen, where people see only
+ * one name) gives both the same.
+ */
+export async function publishApp(ctx: WorkspaceContext, workflowId: string, input: PublishSettings, { sameName = false } = {}): Promise<PublishOutcome> {
   const parsed = publishSettingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errors: parsed.error.issues.map((issue) => issue.message) };
   const settings = parsed.data;
 
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId: ctx.workspace.id },
-    select: { id: true, nodes: true, edges: true },
+    select: { id: true, name: true, nodes: true, edges: true },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
 
@@ -99,7 +106,7 @@ export async function publishApp(ctx: WorkspaceContext, workflowId: string, inpu
 
   const existing = await db.workflowApp.findUnique({
     where: { workflowId },
-    select: { id: true, currentVersion: { select: { inputSchema: true } } },
+    select: { id: true, name: true, currentVersion: { select: { inputSchema: true } } },
   });
   if (existing?.currentVersion && !settings.acknowledgeBreaking) {
     const breaking = breakingInputChanges(parseInputSchema(existing.currentVersion.inputSchema), check.fields);
@@ -135,6 +142,10 @@ export async function publishApp(ctx: WorkspaceContext, workflowId: string, inpu
           createdById: ctx.userId,
         },
       });
+    }
+
+    if (workflow.name !== settings.name && (sameName || !existing || existing.name === workflow.name)) {
+      await tx.workflow.update({ where: { id: workflowId }, data: { name: settings.name } });
     }
 
     const last = await tx.workflowAppVersion.findFirst({

@@ -85,8 +85,8 @@ export async function runTestCases(ctx: { workspaceId: string; userId: string },
 }
 
 /** Publishes the saved workflow, then runs the app's test cases against the new version. */
-export async function publishAndTest(ctx: WorkspaceContext, workflowId: string, settings: PublishSettings) {
-  const outcome = await publishApp(ctx, workflowId, settings);
+export async function publishAndTest(ctx: WorkspaceContext, workflowId: string, settings: PublishSettings, options?: { sameName?: boolean }) {
+  const outcome = await publishApp(ctx, workflowId, settings, options);
   if (outcome.ok) {
     // The new version is live already; a problem starting tests must not report the publish as failed.
     try {

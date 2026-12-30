@@ -87,6 +87,6 @@ The result must be deployable with no known open bugs, so these are fixed too:
 - 0.4 Operators see a "Not a duplicate" button that only Admins can use. **Fixed**: they see "Confirm duplicate" and who can clear it. `DuplicateDecision.test.tsx`.
 - 0.5 Two invoices approved at the same moment can together exceed a purchase order. **Fixed**: the checks run inside the approval with the order locked. `approvals-export.integration.test.ts` approves four at once, three times; on the old code more went through than fit.
 - 0.6 A single step that takes more than 15 minutes is marked as failed while it is running. **Fixed**: a running step says every minute that it is alive; when the process dies or a step hangs for 2 hours, the run is failed as before. `reliability.integration.test.ts`.
-- 0.7 The workflow keeps its first name after the tool is published under another name.
+- 0.7 The workflow keeps its first name after the tool is published under another name. **Fixed**: see decision 45. `builder.integration.test.ts`.
 - 0.8 `minimatch` advisory (moderate) in production dependencies.
 - 0.9 The homepage and page titles describe only invoices and leads, not building your own tools.
