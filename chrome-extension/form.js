@@ -73,7 +73,8 @@ const controlOf = (form, name) => wrapperOf(form, name)?.querySelector('input, t
 // ── What the person typed ──────────────────────────────────────────────────
 // Text from a page may replace text from a page, but never something typed
 // that was not used yet. Each control remembers what it held last time that
-// nothing would have been lost: empty, filled from a page, or just run.
+// nothing would have been lost: empty, filled from a page, or used in a run
+// that worked.
 const contentOf = (control) => {
   if (control.type === 'checkbox') return control.checked ? 'checked' : '';
   return control.type === 'file' ? [...control.files].map((file) => file.name).join() : control.value;
@@ -83,7 +84,9 @@ const markKnown = (control) => (control.dataset.known = contentOf(control));
 const controlsOf = (form) => [...form.querySelectorAll('input, textarea, select')];
 
 export const hasTyped = (form, field) => (field ? [controlOf(form, field.name)] : controlsOf(form)).some(isTyped);
-export const markUsed = (form) => controlsOf(form).forEach(markKnown);
+export const contentsOf = (form) => controlsOf(form).map(contentOf);
+// `contents` is what was sent. Something typed after that stays "typed".
+export const markUsed = (form, contents) => controlsOf(form).forEach((control, index) => contentOf(control) === contents[index] && markKnown(control));
 
 // `onPickSelection(field)` runs when the person asks for the text selected on the page.
 export function buildForm(app, onPickSelection) {

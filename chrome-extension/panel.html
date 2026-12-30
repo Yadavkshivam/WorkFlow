@@ -19,9 +19,6 @@
     </nav>
 
     <main>
-      <p id="message" role="alert" hidden></p>
-      <p id="notice" role="status" hidden></p>
-
       <section id="toolsView" hidden>
         <div id="setup" hidden>
           <p id="setupText"></p>
@@ -60,12 +57,18 @@
         <p id="runTime" class="muted"></p>
         <div id="result"></div>
         <div class="row">
+          <button id="insertResult" class="primary" type="button" title="Puts it in the box you are in on the page" hidden>Insert</button>
           <button id="copyResult" class="secondary" type="button" hidden>Copy</button>
           <button id="runAgain" class="secondary" type="button">Run again</button>
           <button id="deleteRun" class="secondary" type="button">Delete</button>
         </div>
         <p id="aiNote" class="muted" hidden>AI can make mistakes. Check numbers and facts before you rely on them.</p>
       </section>
+
+      <div class="messages">
+        <p id="message" role="alert" hidden></p>
+        <p id="notice" role="status" hidden></p>
+      </div>
     </main>
 
     <script type="module" src="panel.js"></script>

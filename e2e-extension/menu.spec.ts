@@ -63,8 +63,12 @@ test.describe('what is in the menu', () => {
       chrome.contextMenus.removeAll = () => ((state.titles = []), removeAll.call(chrome.contextMenus));
     });
     const menu = () => extension.worker.evaluate(() => (globalThis as any).menu);
-    const panel = await extension.openPanel();
+    // Right after connecting, before the panel was ever opened.
+    await extension.connect('', '');
+    await expect.poll(async () => (await menu()).titles).toEqual(['NextFlow', 'Connect NextFlow…']);
+    await extension.connect(nextflow.url);
     await expect.poll(async () => (await menu()).titles).toEqual(['NextFlow', 'Rewriter', '-', 'Open NextFlow']);
+    const panel = await extension.openPanel();
 
     nextflow.tools = [{ ...REWRITER, name: 'Rewrite it' }, OTHER];
     await panel.reload();
@@ -145,6 +149,20 @@ test.describe('choosing a tool', () => {
     await panel.reload();
     await expect(panel.getByRole('button', { name: /^Rewriter/ })).toBeVisible();
     await expect(paragraph(panel)).toHaveCount(0);
+  });
+
+  test('waits for the list of tools when it is not there yet', async ({ extension, nextflow }) => {
+    const page = await extension.openPage(`${nextflow.url}/article`);
+    await selectArticle(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    nextflow.hook = async () => (await held, null);
+    await extension.connect(nextflow.url); // nothing remembered from before
+    const panel = await extension.openPanel();
+    await extension.chooseMenuItem(page, 'tool:rewriter');
+    await expect(panel.locator('#picked')).toContainText('First line');
+    release();
+    await expect(paragraph(panel)).toHaveValue(EXACT);
   });
 
   test('"All tools": the text waits until a tool is chosen', async ({ extension, nextflow }) => {
@@ -232,14 +250,22 @@ test.describe('nothing typed is lost', () => {
     await expect(panel.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('half a note');
   });
 
-  test('text that was already used can be replaced', async ({ extension, nextflow }) => {
+  test('text that gave a result can be replaced, text of a failed run is asked about', async ({ extension, nextflow }) => {
     const panel = await extension.openPanel();
     await panel.getByRole('button', { name: /^Rewriter/ }).click();
     await paragraph(panel).fill('typed and used');
+    nextflow.nextRun = { status: 'failed', error: 'No luck.' };
     await panel.getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(panel.locator('#runStatus')).toHaveText('Done');
+    await expect(panel.locator('#runStatus')).toContainText('No luck.');
     const page = await extension.openPage(`${nextflow.url}/article`);
     await selectArticle(page);
+    await extension.chooseMenuItem(page, 'tool:rewriter');
+    await panel.getByRole('button', { name: 'Keep what I typed' }).click();
+    await expect(paragraph(panel)).toHaveValue('typed and used');
+
+    nextflow.nextRun = { status: 'success', result: 'fine' };
+    await panel.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(panel.locator('#runStatus')).toHaveText('Done');
     await extension.chooseMenuItem(page, 'tool:rewriter');
     await expect(paragraph(panel)).toHaveValue(EXACT);
   });

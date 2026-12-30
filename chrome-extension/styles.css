@@ -49,14 +49,15 @@ body.panel nav { display: flex; padding: 0 12px; border-bottom: 1px solid var(--
 body.panel nav button { flex: 1; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
 body.panel nav button[aria-current="page"] { border-bottom-color: var(--link); color: var(--text); font-weight: 600; }
 body.panel main { padding: 12px; max-width: 640px; }
-#message, #notice { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }
+/* At the bottom, always in view: appearing never moves a button that is about to be clicked. */
+.messages { position: sticky; bottom: 8px; }
+#message, #notice { margin: 12px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }
 #message { color: var(--error); border-color: var(--error); }
-#notice button { margin-left: 8px; }
+#notice button { display: block; margin-top: 2px; }
 
 button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border); padding: 7px 12px; background: var(--panel); color: var(--text); }
-button:disabled { opacity: 0.6; cursor: wait; }
 button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; width: 100%; margin-top: 8px; }
-button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+button.primary:hover { background: var(--accent-hover); }
 button.secondary { margin-top: 8px; }
 button.secondary:hover { border-color: var(--link); }
 button.icon { border: none; background: none; padding: 2px 8px; color: var(--muted); font-size: 18px; line-height: 1.4; }

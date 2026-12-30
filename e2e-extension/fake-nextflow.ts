@@ -24,7 +24,8 @@ export const REWRITER = tool('Rewriter', [
 ]);
 
 type Answer = { status: number; body: unknown; headers?: Record<string, string> };
-type Hook = (req: http.IncomingMessage) => Answer | 'drop' | 'drop-after' | null;
+type Reaction = Answer | 'drop' | 'drop-after' | null;
+type Hook = (req: http.IncomingMessage) => Reaction | Promise<Reaction>;
 
 /** Behaves like the public API of NextFlow (src/app/api/public/apps), including its Idempotency-Key rules. */
 export class FakeNextFlow {
@@ -81,7 +82,7 @@ export class FakeNextFlow {
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString();
     this.requests.push(`${req.method} ${req.url}`);
-    const early = this.hook(req);
+    const early = await this.hook(req);
     if (early === 'drop') return void req.socket.destroy();
     const answer = early && early !== 'drop-after' ? early : this.answer(req, body);
     if (early === 'drop-after') return void req.socket.destroy();

@@ -1,6 +1,6 @@
 import { $, el } from './dom.js';
-import { buildForm, collectValues, fillText, hasTyped, markUsed, moveValues, showFieldErrors, textField } from './form.js';
-import { readAgainWithAccess, readSelectedText } from './page.js';
+import { buildForm, collectValues, contentsOf, fillText, hasTyped, markUsed, moveValues, showFieldErrors, textField } from './form.js';
+import { insertIntoPage, readAgainWithAccess, readSelectedText } from './page.js';
 import { renderResult, textOf } from './result.js';
 import { clearFinishedRuns, createRun, deleteRun, followRuns, isUnfinished, loadResult, loadRuns } from './runs.js';
 import { getApps, getSettings, isConnected, refreshApps } from './store.js';
@@ -23,8 +23,8 @@ let refused = false; // NextFlow no longer accepts the key
 
 // One form per tool, kept while the panel is open: going to another tool and
 // back loses nothing that was typed.
-// `target` is the box on a page that the text came from.
-const forms = new Map(); // slug -> { app, element, target }
+// `target` is the box on a page that the text came from, `sent` the last run and what was in the form then.
+const forms = new Map(); // slug -> { app, element, target, sent }
 let picked = null; // text from a page that has no tool yet
 
 function showView(name) {
@@ -208,14 +208,20 @@ async function takePick() {
   // Just "Open NextFlow": what the panel shows is fine.
   if (!pick.text.trim() && !pick.slug) return;
   picked = pick;
-  const item = apps?.find((candidate) => candidate.slug === pick.slug);
-  if (item) applyPick(item);
-  else {
+  const find = () => apps?.find((item) => item.slug === pick.slug);
+  if (!find()) {
+    showTools();
+    if (!pick.slug) return;
+    await refresh({ force: true }); // the menu may be newer than the list here
+    if (picked !== pick) return; // the person chose one meanwhile
+  }
+  if (find()) applyPick(find());
+  else if (apps) {
     if (!pick.text.trim()) picked = null;
     showTools();
-    if (pick.slug && apps) showMessage('That tool is no longer published. Choose another one.');
+    showMessage('That tool is no longer published. Choose another one.');
   }
-  void refresh({ force: true });
+  void refresh();
 }
 
 function applyPick(item) {
@@ -239,11 +245,12 @@ async function submit(event) {
   starting = true;
   showMessage('');
   try {
-    const { element } = forms.get(app.slug);
-    const values = await collectValues(app, element);
+    const form = forms.get(app.slug);
+    const contents = contentsOf(form.element);
+    const values = await collectValues(app, form.element);
     if (!values) return showMessage('Some fields need attention.');
-    const run = await createRun(app, values, forms.get(app.slug).target);
-    markUsed(element);
+    const run = await createRun(app, values, form.target);
+    form.sent = { id: run.id, contents };
     runs = await loadRuns();
     openRun(run.id);
     await followRuns();
@@ -326,8 +333,11 @@ async function renderRun() {
   }
   if (view !== 'runView' || runId !== run.id) return; // something else was opened meanwhile
   resultText = textOf(result);
-  $('result').replaceChildren(renderResult(result, (name, text) => copyButton(text, `Copy ${name}`)));
-  $('copyResult').hidden = !resultText;
+  $('result').replaceChildren(renderResult(result, (name, text) => fieldActions(name, text)));
+  const several = $('result').querySelector('button') !== null; // each field has its own buttons
+  $('copyResult').textContent = several ? 'Copy all' : 'Copy';
+  $('insertResult').textContent = several ? 'Insert all' : 'Insert';
+  $('copyResult').hidden = $('insertResult').hidden = !resultText;
   $('aiNote').hidden = false;
 }
 
@@ -336,8 +346,7 @@ function openRun(id) {
   showView('runView');
   $('result').replaceChildren();
   $('runStatus').textContent = '';
-  $('copyResult').hidden = true;
-  $('aiNote').hidden = true;
+  $('copyResult').hidden = $('insertResult').hidden = $('aiNote').hidden = true;
   void renderRun();
   $('title').focus();
 }
@@ -351,23 +360,48 @@ async function onRunsChanged() {
   const before = JSON.stringify(runs.find((run) => run.id === runId));
   runs = await loadRuns();
   renderRuns();
+  for (const { element, sent } of forms.values()) {
+    if (runs.some((run) => run.id === sent?.id && run.status === 'success')) markUsed(element, sent.contents);
+  }
   if (view === 'runView' && JSON.stringify(runs.find((run) => run.id === runId)) !== before) await renderRun();
   // One may have been started in another window that is closed by now.
   await followRuns();
 }
 
-async function copy(text, button) {
+// Says on the button itself that it worked. For a moment it can't be pressed
+// again, so a double click inserts once.
+async function doOnce(button, done, work) {
+  if (button.dataset.busy) return;
+  button.dataset.busy = 'yes';
+  const label = button.textContent;
+  showMessage('');
+  showNotice('');
   try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
-    setTimeout(() => (button.textContent = 'Copy'), 1500);
-  } catch {
-    showMessage('Chrome did not allow copying. Select the text and copy it yourself.');
+    showNotice(await work());
+    button.textContent = done;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (button.textContent === done) button.textContent = label;
+  } catch (error) {
+    showMessage(error.message);
   }
+  delete button.dataset.busy;
 }
 
-function copyButton(text, label) {
-  return el('button', { type: 'button', class: 'link', text: 'Copy', 'aria-label': label, onclick: (event) => copy(text, event.currentTarget) });
+const copy = (text, button) =>
+  doOnce(button, 'Copied', () =>
+    navigator.clipboard.writeText(text).then(
+      () => 'Copied.',
+      () => {
+        throw new Error('Chrome did not allow copying. Select the text and copy it yourself.');
+      }
+    )
+  );
+
+const insert = (text, button) => doOnce(button, 'Inserted', () => insertIntoPage(text, runs.find((run) => run.id === runId)?.target));
+
+function fieldActions(name, text) {
+  const button = (label, act) => el('button', { type: 'button', class: 'link', text: label, 'aria-label': `${label} ${name}`, onclick: (event) => act(text, event.currentTarget) });
+  return el('div', {}, [button('Copy', copy), button('Insert', insert)]);
 }
 
 // ── Wiring ─────────────────────────────────────────────────────────────────
@@ -390,6 +424,7 @@ $('back').addEventListener('click', () => {
 $('showTools').addEventListener('click', showTools);
 $('showResults').addEventListener('click', showResults);
 $('copyResult').addEventListener('click', (event) => copy(resultText, event.currentTarget));
+$('insertResult').addEventListener('click', (event) => insert(resultText, event.currentTarget));
 $('runAgain').addEventListener('click', () => {
   const { slug } = runs.find((run) => run.id === runId);
   const item = apps?.find((candidate) => candidate.slug === slug);

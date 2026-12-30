@@ -1,11 +1,16 @@
-// Reads the selected text from a web page. Only ever after a click: on the
-// icon, in the right-click menu or in the panel. Nothing runs on pages by itself.
+// Reads the selected text from a web page, and puts an answer back. Only ever
+// after a click: on the icon, in the right-click menu or in the panel. Nothing
+// runs on pages by itself.
 
 // More than any field takes; keeps a selected whole book out of the browser's storage.
 const MAX_TEXT = 250_000;
 
-// Runs inside the page, so it can use nothing from this file.
-function inPage(action, input) {
+// Runs inside the page, so it can use nothing from this file. What it leaves in
+// globalThis is seen only by this extension, and is gone when the page is.
+//   read    the selected text; remembers the box it is in under input.id
+//   focus   what the cursor is in: box, other, frame or none
+//   insert  puts input.text in the box, in place of what is selected there
+async function inPage(action, input) {
   const squish = (text) => text.replace(/\s+/g, '');
 
   // The box the cursor is in, also when it is inside a web component.
@@ -32,8 +37,105 @@ function inPage(action, input) {
     const text = found.find((item) => squish(item) === squish(input.selectionText ?? '')) ?? found[0] ?? '';
     // Text selected elsewhere on the page leaves no box to go back to.
     const boxHasIt = box && (!text || text === inBox || (!isField(box) && box.contains(selection.anchorNode)));
+    if (boxHasIt) {
+      const range = !isField(box) && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
+      const place = isField(box) ? { value: box.value, start: box.selectionStart, end: box.selectionEnd, text: inBox } : { range, text: String(range ?? '') };
+      (globalThis.nextflowBoxes ??= new Map()).set(input.id, { element: box, ...place });
+    }
     return { text, box: Boolean(boxHasIt) };
   }
+
+  if (action === 'focus') {
+    const active = activeElement();
+    if (isBox(active)) return 'box';
+    if (active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement) return 'frame';
+    const noText = ['button', 'submit', 'reset', 'checkbox', 'radio', 'image'];
+    return active instanceof HTMLInputElement && !noText.includes(active.type) ? 'other' : 'none';
+  }
+
+  // ── insert ──
+  // The box the cursor is in now. Many pages keep it there while the panel is
+  // used; on the others, the box the text came from.
+  const active = activeElement();
+  const saved = globalThis.nextflowBoxes?.get(input.id);
+  if (active instanceof HTMLInputElement && !isBox(active)) return { problem: 'wrong-type' };
+  const box = isBox(active) ? active : saved?.element;
+  if (!box) return { problem: 'no-box' };
+  if (!box.isConnected || !isBox(box)) return { problem: 'changed' };
+  if (box.disabled || box.readOnly || box.ariaReadOnly === 'true' || box.ariaDisabled === 'true') return { problem: 'read-only' };
+
+  const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const back = box !== active; // the selection has to be put back as well
+  const text = input.text.replace(/\r\n?/g, '\n');
+  // What typing the text would do. It keeps the page's undo, and tells the page
+  // the same things as real typing, so frameworks such as React notice it. It
+  // never presses a key, so nothing can be sent, and HTML stays text.
+  const type = (value) => {
+    try {
+      return document.execCommand('insertText', false, value);
+    } catch {
+      return false; // not an HTML document
+    }
+  };
+
+  if (isField(box)) {
+    const oneLine = box instanceof HTMLInputElement;
+    const value = oneLine ? text.trim().replace(/\s*\n\s*/g, ' ') : text;
+    if (box.type === 'number' && !(value && Number.isFinite(Number(value)))) return { problem: 'not-a-number' };
+    if (back && saved.start !== null) {
+      const same = saved.text ? box.value.slice(saved.start, saved.end) === saved.text : box.value === saved.value;
+      if (!same) return { problem: 'changed' };
+    }
+    const before = box.value;
+    // Email and number boxes don't tell where the cursor is: they hold one value, which is replaced.
+    const whole = box.selectionStart === null;
+    const start = whole ? 0 : back ? saved.start : box.selectionStart;
+    const end = whole ? before.length : back ? saved.end : box.selectionEnd;
+    const expected = before.slice(0, start) + value + before.slice(end);
+    if (box.maxLength >= 0 && expected.length > box.maxLength) return { problem: 'too-long', max: box.maxLength };
+
+    box.focus();
+    if (whole) box.select();
+    else box.setSelectionRange(start, end);
+    type(value);
+    await settle(50);
+    let undo = true;
+    if (box.isConnected && box.value === before && before !== expected) {
+      // Past any setter the page's framework put on the box, then the event it listens for.
+      const kind = oneLine ? HTMLInputElement : HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(box, expected);
+      box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      undo = false;
+      await settle(50);
+    }
+    // The page may have formatted it, or put the old value back.
+    const arrived = box.isConnected && (box.value === expected || (box.value !== before && squish(box.value).includes(squish(value))));
+    return arrived ? { done: true, undo, joined: value !== text.trim() && oneLine } : { problem: 'refused' };
+  }
+
+  const selection = box.getRootNode().getSelection?.() ?? document.getSelection();
+  if (back) {
+    if (!saved.range || !box.contains(saved.range.startContainer) || String(saved.range) !== saved.text) return { problem: 'changed' };
+    box.focus();
+    selection.removeAllRanges();
+    selection.addRange(saved.range);
+    await settle(150); // editors notice a new selection a moment later
+  } else if (!selection.rangeCount || !box.contains(selection.anchorNode)) {
+    selection.selectAllChildren(box);
+    selection.collapseToEnd();
+  }
+  const count = (whole) => squish(whole).split(squish(text)).length - 1;
+  const expected = count(box.innerText) - count(String(selection)) + 1;
+  // Editors such as Slate, Lexical and Draft.js keep their own copy of the
+  // text, which typing by command gets past. They all take a paste (as plain
+  // text). When nothing on the page takes it, it is an ordinary editable area.
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', text);
+  const taken = !box.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true, composed: true }));
+  if (!taken) type(text);
+  await settle(150); // some editors draw the change a moment later
+  return box.isConnected && count(box.innerText) >= expected ? { done: true, undo: true } : { problem: 'refused' };
 }
 
 const originOf = (url) => {
@@ -53,7 +155,7 @@ const originOf = (url) => {
 export async function readClickedText(info, tab) {
   const fallback = info.selectionText ?? '';
   const frameId = info.frameId ?? 0;
-  const target = { tabId: tab?.id, frameId, title: tab?.title, origin: originOf(info.frameUrl ?? info.pageUrl ?? tab?.url), box: Boolean(info.editable) };
+  const target = { id: crypto.randomUUID(), tabId: tab?.id, frameId, title: tab?.title, origin: originOf(info.frameUrl ?? info.pageUrl ?? tab?.url), box: Boolean(info.editable) };
   if (!(tab?.id >= 0)) return { text: fallback, target: null, problem: fallback ? 'protected' : null };
   return read(target, fallback);
 }
@@ -71,7 +173,7 @@ async function read(target, fallback) {
     const [{ result, documentId }] = await chrome.scripting.executeScript({
       target: { tabId: target.tabId, frameIds: [target.frameId] },
       func: inPage,
-      args: ['read', { selectionText: fallback }],
+      args: ['read', { id: target.id, selectionText: fallback }],
       injectImmediately: true,
     });
     // Some pages, such as the PDF viewer, show text a script can't see.
@@ -85,9 +187,10 @@ async function read(target, fallback) {
 // The text selected on the page in front, for the button in the form.
 export async function readSelectedText() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const id = crypto.randomUUID();
   let frames;
   try {
-    frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: inPage, args: ['read', {}], injectImmediately: true });
+    frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: inPage, args: ['read', { id }], injectImmediately: true });
   } catch (error) {
     throw new Error(
       needsAccess(error)
@@ -97,9 +200,69 @@ export async function readSelectedText() {
   }
   const frame = frames.find(({ result }) => result?.text);
   if (!frame) throw new Error('Select some text on the page first. If you did, right-click it and choose NextFlow.');
-  const target = { tabId: tab.id, frameId: frame.frameId, documentId: frame.documentId, title: tab.title, origin: null, box: frame.result.box };
+  const target = { id, tabId: tab.id, frameId: frame.frameId, documentId: frame.documentId, title: tab.title, origin: null, box: frame.result.box };
   return { text: frame.result.text.slice(0, MAX_TEXT), target, problem: null };
 }
 
 // Access comes with a click on the icon, except on pages Chrome protects.
 const needsAccess = (error) => /must request permission|Cannot access contents/.test(error.message);
+
+// ── Putting an answer back ─────────────────────────────────────────────────
+
+const PROBLEMS = {
+  'no-box': 'Click in the box on the page where the text should go, then press Insert again.',
+  'wrong-type': "This box doesn't take text. Click in another one, or use Copy.",
+  'read-only': "The page doesn't let anyone change this box. Use Copy instead.",
+  'not-a-number': 'This box takes only a number. Click in another one, or use Copy.',
+  changed: 'The page has changed since you picked the text. Click where the answer should go, then press Insert again.',
+  refused: 'The page did not take the text. Use Copy and paste it yourself.',
+};
+
+// Puts text in the page in front, at the cursor: in the box the person is in
+// now, or else the box the text came from (`target`). Returns what to tell
+// them. Throws an Error that says what to do when it did not work.
+// Call it from a click: Chrome may have to ask for access.
+export async function insertIntoPage(text, target) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const moved = target && target.tabId !== tab.id;
+  const input = { id: target?.id, text };
+  let frames;
+  try {
+    frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: inPage, args: ['focus', {}], injectImmediately: true });
+  } catch (error) {
+    if (!needsAccess(error)) throw new Error("Chrome doesn't let extensions change this page. Use Copy instead.");
+    throw new Error(
+      `${moved ? `You are on another page now. Go back to “${target.title}”, or to insert it here, click` : 'Click'} the NextFlow icon in Chrome's toolbar, click in the box, then press Insert again.`
+    );
+  }
+  const holding = (what) => frames.find((frame) => frame.result === what);
+  const focused = holding('box') ?? holding('other');
+  if (focused) return outcome(await insertAt(tab.id, { documentIds: [focused.documentId] }, input));
+  if (moved || !target?.box) {
+    if (holding('frame')) throw new Error('This box is in a part of the page that comes from another website. Right-click in it and choose NextFlow, or use Copy.');
+    throw new Error(moved ? `You are on another page now. Go back to “${target.title}”, or click in a box here, then press Insert again.` : PROBLEMS['no-box']);
+  }
+  const place = target.documentId ? { documentIds: [target.documentId] } : { frameIds: [target.frameId] };
+  try {
+    return outcome(await insertAt(tab.id, place, input));
+  } catch (error) {
+    if (/^No (document|frame)/.test(error.message)) throw new Error(PROBLEMS.changed);
+    if (!needsAccess(error) || !target.origin) throw error;
+    // The box is in a frame of another website.
+    if (!(await chrome.permissions.request({ origins: [`${target.origin}/*`] }))) {
+      throw new Error(`Without access to ${new URL(target.origin).host} the text can't be inserted. Use Copy instead.`);
+    }
+    return outcome(await insertAt(tab.id, place, input));
+  }
+}
+
+async function insertAt(tabId, place, input) {
+  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId, ...place }, func: inPage, args: ['insert', input], injectImmediately: true });
+  return result ?? { problem: 'refused' };
+}
+
+function outcome({ problem, max, undo, joined }) {
+  if (problem === 'too-long') throw new Error(`This box takes at most ${max.toLocaleString()} characters, so nothing was inserted. Use Copy instead.`);
+  if (problem) throw new Error(PROBLEMS[problem]);
+  return `Inserted.${joined ? ' The box has one line, so line breaks became spaces.' : ''}${undo ? ' To take it back, undo on the page.' : ''}`;
+}

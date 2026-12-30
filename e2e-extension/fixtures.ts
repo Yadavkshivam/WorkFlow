@@ -50,6 +50,8 @@ export class Extension {
       args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--no-proxy-server'],
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    // Right after it is installed, for a few milliseconds, nothing listens for clicks yet.
+    await expect.poll(() => worker.evaluate(() => (globalThis as any).chrome.action?.onClicked.hasListeners())).toBe(true);
     return new Extension(dir, profile, context, worker, new URL(worker.url()).host);
   }
 
@@ -166,9 +168,9 @@ export class SidePanel {
   }
   /** Clicks the visible button with this text (or label). */
   async click(name: string) {
-    const code = `[...document.querySelectorAll('button')].find((b) => b.checkVisibility() && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))?.click() ?? 'clicked'`;
-    await expect.poll(() => this.evaluate(`Boolean([...document.querySelectorAll('button')].find((b) => b.checkVisibility() && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})))`)).toBe(true);
-    await this.evaluate(code);
+    const find = `[...document.querySelectorAll('button')].find((b) => b.checkVisibility() && !b.dataset.busy && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+    await expect.poll(() => this.evaluate(`Boolean(${find})`)).toBe(true);
+    await this.evaluate(`${find}.click()`);
   }
 }
 

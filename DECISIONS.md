@@ -16,3 +16,6 @@
 | 12 | The right-click menu lists the first 20 tools that take text, in sidebar order; the rest open in the panel with the text waiting | A menu that needs scrolling is hard to use, and a fixed order lets people learn where a tool is |
 | 13 | The menu also shows in text boxes without a selection | The answer can then go in at the cursor (phase 3) |
 | 14 | One-line text fields are shown as a growing box in the extension | Selected text keeps its line breaks; Enter still sends the form |
+| 15 | Insert goes to the box the cursor is in on the page in front; only when there is none, to the box the text came from | One rule people can predict, and it never changes a page they are not looking at |
+| 16 | Rich editors get the answer as a plain-text paste; inputs and textareas get `execCommand('insertText')` | Tried with Slate, Lexical, Draft.js, ProseMirror and Quill: typing by command changed Slate's page but not its text, and lost line breaks in Lexical and Draft.js. All five take the paste |
+| 17 | When access to a page is gone, the panel asks for a click on the NextFlow icon instead of a permission for the site | The click gives access to that page only. A site permission is asked for only for a frame of another website, where the click does not help |

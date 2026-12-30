@@ -40,6 +40,7 @@ This creates `dist/nextflow-apps-extension-<version>.zip`. Whoever receives it u
 ## Use it
 
 - Click the icon to open the side panel, pick a tool, fill in the form and press **Run**.
+- **Insert** puts the answer in the box you are in on the page: in place of the selected text, or at the cursor. It never sends anything. When the page doesn't allow it, the panel says why and **Copy** still works. An answer with several fields has both buttons for each one.
 - You can close the panel, lose the connection or restart Chrome while a tool is running. Open the panel again and it carries on where it was. One press of **Run** is always one run.
 - **Results** keeps the last 20 results in this browser. Open one again, delete it, or clear them all.
 - **Right-click selected text** and choose **NextFlow**, then a tool: the panel opens with that text filled in, line breaks included. **Open NextFlow** (or **All tools…** when you have more than 20) lets you choose the tool in the panel. If a field already has text you typed, the panel asks before replacing it.
@@ -57,7 +58,7 @@ Plain ES modules, no build step and no dependencies.
 | `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting` and `contextMenus`. Access to your NextFlow address is asked for only when you save it (optional host permissions). |
 | `background.js` | Opens the side panel when the icon is clicked, keeps the right-click menu up to date, and hands the clicked text to the panel. |
 | `menu.js` | What the right-click menu shows. |
-| `page.js` | Reads the selected text from a page. |
+| `page.js` | Reads the selected text from a page and inserts an answer. |
 | `panel.html` / `panel.js` | The side panel: tools, form, runs and results. |
 | `form.js`, `result.js`, `dom.js` | Building a form from a tool's fields, showing a result, creating elements. |
 | `runs.js` | Keeps track of runs, so none is lost or started twice. |
@@ -68,6 +69,8 @@ Plain ES modules, no build step and no dependencies.
 **Runs.** Each run is written down with its Idempotency-Key before it is sent. If the answer to the start is lost, the same request is sent again with the same key and NextFlow answers with the first run. What was sent (it can hold photos) is kept only until NextFlow confirms the start. After 23 hours an unconfirmed start is not repeated, because the server forgets keys after 24.
 
 **Pages** are read only after a click, with `activeTab`: Chrome gives access to the page in front when you click the icon or a menu item, and takes it back when the tab goes to another website. No script runs on pages by itself. Text in a frame of another website arrives without line breaks, with a button to allow reading that website.
+
+**Inserting.** The answer goes to the box the cursor is in on the page in front, or else to the box the text came from. In inputs and textareas it is typed with `execCommand('insertText')`, which keeps the page's undo and is noticed by React; editors such as Slate, Lexical and ProseMirror get it as a plain-text paste, because they keep their own copy of the text. Afterwards the extension checks that the text is really there. It never overwrites text that changed since it was picked.
 
 **Results** are shown as text only (never as HTML), so a result cannot run code in the extension. They belong to one connection: changing the address or the key clears them.
 

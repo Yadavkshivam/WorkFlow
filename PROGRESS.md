@@ -25,11 +25,15 @@ Covered by (`npm run test:extension`, `e2e-extension/panel.spec.ts`, real Chromi
 
 Covered by `e2e-extension/menu.spec.ts`: 2.1 exact text from a page, text box and editable area. 2.2 menu contents for new, renamed, unpublished, 45 tools, odd names, 12 changes at once with no duplicate-id error, key refused, not connected. 2.3 frames of the same and of another website, protected pages, Connect. 2.4 asks before replacing typed text; other half-filled forms are kept and that is said. 2.5 the shipped manifest has no host permissions and no content scripts; the real activeTab limits are tested in the real side panel. The menu itself is drawn by the operating system: see the native run under phase 3.
 
-## Phase 3. Insert the answer back — Not started
+## Phase 3. Insert the answer back — Built
 - 3.1 Insert replaces the selected text, or puts the answer at the cursor, in the box the user was in: input, textarea, contenteditable, and React-controlled fields. The page's own undo works where the browser allows it.
 - 3.2 It never submits, sends or presses Enter. HTML in an answer is inserted as text.
 - 3.3 When there is no box, the box is read-only, the page changed or access is missing, the user is told and can still Copy.
 - 3.4 For answers with several fields, the user can copy or insert each one.
+
+Covered by `e2e-extension/insert.spec.ts`: 3.1 input, textarea, editable area, a real React 19 page, frames of the same and of another website, at the cursor, box that lost the focus, undo with Ctrl+Z. 3.2 no submit and no key events, HTML stays text. 3.3 no box, read-only, too long, password, date and number boxes, a page that puts the old value back or blocks pasting, text changed, box removed, page reloaded, other tab, protected page, access taken away. 3.4 Copy and Insert for each field.
+
+Native run (31 December 2026; the shipped extension in headed Chrome 159, production build of the app, simulated Groq, real mouse clicks): build and publish a tool, create a key, press Allow in Chrome's own question, right-click the selected text > NextFlow > tool, Run, Insert, Ctrl+Z; then the same in a frame of another website, allowing access when asked. Everything worked.
 
 ## Phase 4. One-click Connect — Not started
 - 4.1 Connect opens the website; a signed-in user sees which workspace and account will be connected and presses once. Signed-out users sign in first and come back. No key is copied by hand.

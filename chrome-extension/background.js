@@ -34,7 +34,10 @@ async function refreshMenu() {
 chrome.runtime.onInstalled.addListener(refreshMenu);
 chrome.runtime.onStartup.addListener(refreshMenu);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.apps || changes.apiKey || changes.baseUrl)) void rebuildMenu();
+  if (area !== 'local') return;
+  // Just connected: the menu is right before the panel is opened for the first time.
+  if (changes.connectionId) void refreshMenu();
+  else if (changes.apps) void rebuildMenu();
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
