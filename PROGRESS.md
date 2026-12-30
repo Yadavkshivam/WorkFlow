@@ -1,0 +1,74 @@
+# Progress: Chrome extension v2 (phases 1-8)
+
+Branch `feature/chrome-extension-v2`, started 31 December 2026. Goal: describe a repeated
+problem once, then solve it on any web page without switching tabs. Everything stays generic:
+no tool is built for one use only.
+
+Status values: Not started / Built / QA passed. Evidence is listed in `docs/qa/`.
+
+## Phase 1. Side panel that never loses a run — Not started
+- 1.1 Clicking the toolbar icon opens the side panel. It stays open while the user moves between tabs and pages.
+- 1.2 Closing and reopening the panel, or restarting the browser, shows a run that is still going and then its result.
+- 1.3 The last 20 results are listed with tool, time and status, and can be reopened and cleared.
+- 1.4 One press of Run can never start two runs: double click, lost connection, retry and reopening all lead to one run on the server (Idempotency-Key).
+- 1.5 A lost connection while waiting keeps waiting and recovers. Clear messages for: no network, wrong address, key revoked, tool unpublished, limit reached, run failed, waiting for approval.
+- 1.6 The panel works from 320 px wide, by keyboard, and in light and dark mode.
+
+## Phase 2. Right-click on selected text — Not started
+- 2.1 Selecting text and right-clicking shows "NextFlow" with the user's tools that take text. Choosing one opens the panel with that tool and the exact selected text, including line breaks, filled in.
+- 2.2 The menu follows the published tools: new, renamed and unpublished tools are right after the list loads. Many tools stay usable.
+- 2.3 Works in normal pages, text boxes, editable areas and iframes. When not connected it leads to Connect. On pages Chrome protects there is a clear message.
+- 2.4 If the panel already shows another tool or a half-filled form, nothing the user typed is lost without warning.
+- 2.5 Pages are read only after a user action. No content script runs on all pages.
+
+## Phase 3. Insert the answer back — Not started
+- 3.1 Insert replaces the selected text, or puts the answer at the cursor, in the box the user was in: input, textarea, contenteditable, and React-controlled fields. The page's own undo works where the browser allows it.
+- 3.2 It never submits, sends or presses Enter. HTML in an answer is inserted as text.
+- 3.3 When there is no box, the box is read-only, the page changed or access is missing, the user is told and can still Copy.
+- 3.4 For answers with several fields, the user can copy or insert each one.
+
+## Phase 4. One-click Connect — Not started
+- 4.1 Connect opens the website; a signed-in user sees which workspace and account will be connected and presses once. Signed-out users sign in first and come back. No key is copied by hand.
+- 4.2 Secure: one-time code, short expiry, PKCE, state check, only allowed extension ids, only the hash stored, code never usable twice, no open redirect, cannot be framed.
+- 4.3 The connection belongs to that person. It stops working when they leave the workspace or lose the right to run tools, and it can run every published tool they could run on the website.
+- 4.4 Disconnect in the extension and revoke in the workspace settings both work. Connections are listed by person and can be told apart from API keys.
+- 4.5 The old way (address and pasted key) still works for existing users.
+
+## Phase 5. Photos — Not started
+- 5.1 Right-clicking a picture shows the tools that take a picture and opens the panel with it attached and previewed.
+- 5.2 Pasting a screenshot and dropping a picture into the panel fill the picture field.
+- 5.3 Big photos are made smaller in the browser, turned upright, and stay under the server limit.
+- 5.4 Pictures the page may not share lead to one permission request for that site, or a clear message. Unsupported types are refused with a clear message.
+
+## Phase 6. Create and improve inside the panel — Not started
+- 6.1 In the panel a user can describe a problem, see what the tool does, try it, change it in words, undo, name it and publish, and then use it at once in the list and right-click menu.
+- 6.2 Improve works on an existing tool. The question about forms people already use is asked here too.
+- 6.3 Same permissions as the website: no viewer access, no access to other workspaces. Old API keys cannot create or change tools.
+- 6.4 Closing the panel in the middle keeps the draft. Slow and failed AI answers are handled.
+
+## Phase 7. Exact calculation step — Not started
+- 7.1 A general Calculate step does arithmetic in code with exact decimals: + - * / %, brackets, comparisons, sum, count, average, min, max, round, abs, if, and only the positive or negative values of a list.
+- 7.2 It reads values as people write them ("+40", "-60", "₹1,200.50", "(500)") and never guesses: something that isn't a number gives an error that names it. Division by zero and unknown names give clear errors.
+- 7.3 No code can be run through a formula, and very long or deep formulas are refused.
+- 7.4 The AI builder uses it whenever numbers are added or compared; the AI only reads the numbers. The result shows the numbers read and the total. "+40 -60" gives exactly -20, and 0.1 + 0.2 gives 0.3.
+- 7.5 It can be added, edited and run on the canvas, is described in plain words on the Create screen, and works in published apps.
+
+## Phase 8. Ready for the Chrome Web Store — Not started
+- 8.1 `npm run extension:zip` makes a store-ready zip for the chosen website address, with only the needed files, and fails on a wrong address.
+- 8.2 Only needed permissions, each explained. No remote code. No key or test address in the zip.
+- 8.3 `docs/CHROME_WEB_STORE.md`: listing text, single purpose, permission reasons, data-use answers, exact upload steps. Screenshots (1280x800) and icons are in the repo.
+- 8.4 The privacy page covers what the extension reads, sends and stores.
+- 8.5 Extension tests run in CI in a real browser.
+- 8.6 Submitting needs the owner's developer account ($5): documented, not done.
+
+## Phase 0. Problems known before this work — Not started
+The result must be deployable with no known open bugs, so these are fixed too:
+- 0.1 Secret scan fails on the placeholder keys in `.github/workflows/ci.yml`.
+- 0.2 `next start --hostname 127.0.0.1` hangs; used by CI and the Playwright config.
+- 0.3 The run API returns a `statusUrl` with the server's bind address instead of `APP_URL`.
+- 0.4 Operators see a "Not a duplicate" button that only Admins can use.
+- 0.5 Two invoices approved at the same moment can together exceed a purchase order.
+- 0.6 A single step that takes more than 15 minutes is marked as failed while it is running.
+- 0.7 The workflow keeps its first name after the tool is published under another name.
+- 0.8 `minimatch` advisory (moderate) in production dependencies.
+- 0.9 The homepage and page titles describe only invoices and leads, not building your own tools.
