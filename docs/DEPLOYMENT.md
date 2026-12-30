@@ -153,8 +153,8 @@ For local development in containers, `docker compose up --build` starts Postgres
 
 1. **Before it is in the store** you can use it from a file. Run `npm run extension:zip` with `APP_URL` set (or `npm run extension:zip -- https://<domain>`), unzip `dist/nextflow-extension-<version>.zip` and load the folder on `chrome://extensions` (Developer mode, Load unpacked). Chrome shows an id of 32 letters there.
 2. Set `CHROME_EXTENSION_IDS` to that id and deploy again, so people can connect with one click. Without it they can only paste an API key. For teams the Clerk webhook of section 2 has to work.
-3. **Publish it** with `docs/CHROME_WEB_STORE.md`: texts, permission reasons, pictures and every step. It needs your own Chrome Web Store developer account.
-4. **After Google approves it:** put the id from the store in `CHROME_EXTENSION_IDS` (several ids are separated by commas; take test ids out), set `NEXT_PUBLIC_CHROME_STORE_URL` to its store page, and build and deploy again. The homepage, docs and settings then link to the store.
+3. **Publish it** with `docs/CHROME_WEB_STORE.md`: texts, permission reasons, pictures and every step. It needs your own Chrome Web Store developer account. The store gives the extension another id as soon as you upload the zip: add it to `CHROME_EXTENSION_IDS` and deploy before you submit (several ids are separated by commas).
+4. **After Google approves it:** set `NEXT_PUBLIC_CHROME_STORE_URL` to its store page, take test ids out of `CHROME_EXTENSION_IDS`, and build and deploy again. The homepage, docs and settings then link to the store.
 
 ## Updating
 

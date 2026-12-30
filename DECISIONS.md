@@ -51,3 +51,9 @@
 | 47 | Pages name their own address (canonical, link preview) only when `APP_URL` is known while building | A wrong address, such as localhost, would take the page out of search results |
 | 48 | Signed-in areas get a noindex header instead of a line in `robots.txt` | A page closed in robots.txt can still be listed by its address; the header is only seen when the page may be asked for |
 | 49 | The examples on the homepage are written as things people could build, with one made-up tool | There are no customers or numbers to quote |
+| 50 | The zip is made for one address and by our own small zip writer | People never type an address, Chrome asks for nothing extra, and it works on a Mac, Linux and Windows without a zip program |
+| 51 | Files get into the zip by following what the extension loads, starting at the manifest | Developer files can't slip in, and a forgotten file stops the zip instead of breaking the extension |
+| 52 | Optional access stays `https://*/*`; plain http websites were dropped (localhost stays for development, only outside the zip) | Which website a picture comes from can't be known beforehand. On http pages a pasted screenshot still works |
+| 53 | Playwright went from 1.59 to 1.65 | CI installs the browser that belongs to it: Chromium 158 instead of 147, close to the 159 all tests ran on here |
+| 54 | The store id has to be in `CHROME_EXTENSION_IDS` before submitting | The server refuses unknown ids, so reviewers could not connect |
+| 55 | Changes waiting for autosave are saved at once when a run starts or the canvas closes | They were lost otherwise |

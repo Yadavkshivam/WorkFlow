@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -84,6 +84,28 @@ describe('the zip for the store', () => {
     const wrong = new Map(files).set('config.js', Buffer.from("export const DEFAULT_BASE_URL = 'http://localhost:3000';"));
     expect(problemsOf(wrong, ORIGIN)).toEqual([expect.stringContaining('config.js names')]);
     expect(problemsOf(files, 'https://other.in')).toEqual([expect.stringContaining('host_permissions')]);
+  });
+});
+
+describe('docs/CHROME_WEB_STORE.md', () => {
+  const docs = path.resolve(__dirname, '../../../docs');
+  const guide = readFileSync(path.join(docs, 'CHROME_WEB_STORE.md'), 'utf8');
+  const manifest = JSON.parse(readFileSync(path.join(SOURCE, 'manifest.json'), 'utf8'));
+
+  it('gives a reason for every permission, and the summary as it is', () => {
+    for (const permission of manifest.permissions) expect(guide).toMatch(new RegExp(`^\\| \`${permission}\` \\| .{40,}`, 'm'));
+    expect(guide).toContain(`*${manifest.description}* (from the manifest, ${manifest.description.length} of 132`);
+  });
+
+  it('names pictures that exist in the size the store wants', () => {
+    const size = (name: string) => {
+      const png = readFileSync(path.join(docs, 'chrome-web-store', name));
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    const pictures = readdirSync(path.join(docs, 'chrome-web-store')).filter((name) => name.startsWith('screenshot-'));
+    expect(pictures).toHaveLength(4);
+    for (const name of pictures) expect(size(name)).toEqual([1280, 800]);
+    expect(size('promo-tile-440x280.png')).toEqual([440, 280]);
   });
 });
 

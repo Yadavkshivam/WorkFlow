@@ -71,7 +71,7 @@ Native run of phases 4-6 (31 December 2026; the shipped extension in headed Chro
 
 Covered by `src/lib/calculate/__tests__/calculate.test.ts` (200 tests): 7.1 every operator and function, 3,000 random formulas and 500 random lists against decimal.js. 7.2 45 ways to write a number, 45 texts that are refused, currencies that don't mix, division by zero, unknown names. 7.3 prototype and code attacks, very long, deep, large and slow inputs. `calculate-node.test.ts` (the engine): photo to -20, conditions on a total, review, retry, export and import, what stops publishing. 7.4 `builder.integration.test.ts` (describe, practise, publish, run: -20), `assistant.test.ts` (the AI's plan there and back), `groq.test.ts` (the request still leaves room for a full answer within 8,000 tokens: about 3,100 used, 2,600 before). 7.5 `CalculateNode.test.tsx`. Whether the real Groq models follow the new rules is not tested: no key here. `npm run check:ai` shows it for a photo.
 
-## Phase 8. Ready for the Chrome Web Store — Not started
+## Phase 8. Ready for the Chrome Web Store — Built
 - 8.1 `npm run extension:zip` makes a store-ready zip for the chosen website address, with only the needed files, and fails on a wrong address.
 - 8.2 Only needed permissions, each explained. No remote code. No key or test address in the zip.
 - 8.3 `docs/CHROME_WEB_STORE.md`: listing text, single purpose, permission reasons, data-use answers, exact upload steps. Screenshots (1280x800) and icons are in the repo.
@@ -79,7 +79,11 @@ Covered by `src/lib/calculate/__tests__/calculate.test.ts` (200 tests): 7.1 ever
 - 8.5 Extension tests run in CI in a real browser.
 - 8.6 Submitting needs the owner's developer account ($5): documented, not done.
 
-## Phase 0. Problems known before this work — Not started
+Covered by: 8.1 and 8.2 `extension-package.test.ts` (addresses, exact file list, permissions, ten ways to spoil a package) and `e2e-extension/package.spec.ts` (the package in Chromium: connects and runs a tool without asking for an address or access). 8.3 texts, permissions and picture sizes are compared with the manifest in the same test; pictures come from the packaged extension in headed Chrome 159. 8.4 `/privacy#chrome`, plus a short notice on the connect screens. 8.5 job `chrome-extension` in `ci.yml`; it has not run on GitHub yet, and its Chromium (158) could not be downloaded here, so the tests ran on 159. 8.6 `docs/CHROME_WEB_STORE.md`.
+
+Native run of phases 7 and 8 (31 December 2026; headed Chrome 159, production build, simulated Groq and test sign-in, real right-clicks): the packaged extension connects, makes two tools, rewrites selected text and inserts it, and turns a photo with +40 and -60 into -20. The scripted run of phases 4-6 was repeated and passed; after Disconnect Chrome reported no access to any website. On the canvas: the template "Add up a photo" gives -20; a second Calculate added, connected by dragging, corrected after its hint, and run; an error shown on the step.
+
+## Phase 0. Problems known before this work — Built
 The result must be deployable with no known open bugs, so these are fixed too:
 - 0.1 Secret scan fails on the placeholder keys in `.github/workflows/ci.yml`. **Fixed**: `.gitleaks.toml` allows four exact values (two placeholders in CI, one made-up value in a test, the public key in `manifest.json`). Checked with gitleaks 8.30.1 (CI has 8.24.3, which could not be downloaded here): 4 findings before, none after, on the commits of the pull request and on the whole history; a made-up Stripe key is still found.
 - 0.2 `next start --hostname 127.0.0.1` hangs; used by CI and the Playwright config. **Fixed**: they use `localhost`. Next.js writes 127.0.0.1 in a request as localhost, so the middleware's answer looked like another website and the server called itself in a circle. Seen here with the real build: no answer in 6 s before, 200 at once after. `project-config.test.ts` keeps it out; a warning is in the deployment guide.
