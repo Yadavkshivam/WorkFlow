@@ -7,6 +7,7 @@ import { Loader2, Plus } from "lucide-react";
 import { createLeadAction, moveLeadStageAction } from "@/actions/leads";
 import { LEAD_STAGES, STAGE_LABELS, type LeadStageValue } from "@/modules/leads/schemas";
 import { LeadLabelChip, LocalTime } from "./LeadBits";
+import { attempt } from "@/lib/requests";
 
 export type BoardLead = {
   id: string;
@@ -32,7 +33,7 @@ function NewLeadForm({ onDone }: { onDone: () => void }) {
   const submit = () =>
     startTransition(async () => {
       setError(null);
-      const result = await createLeadAction(values);
+      const result = await attempt(() => createLeadAction(values));
       if (!result.ok) return setError(result.error);
       if (result.data && !result.data.created) {
         setError("A lead with this email already exists; the details were added to its timeline.");
@@ -84,7 +85,7 @@ export function LeadBoard({ slug, leads, canEdit }: { slug: string; leads: Board
     setItems((current) => current.map((lead) => (lead.id === leadId ? { ...lead, stage } : lead)));
     setError(null);
     startTransition(async () => {
-      const result = await moveLeadStageAction(leadId, stage);
+      const result = await attempt(() => moveLeadStageAction(leadId, stage));
       if (!result.ok) {
         setItems(previous);
         setError(result.error);

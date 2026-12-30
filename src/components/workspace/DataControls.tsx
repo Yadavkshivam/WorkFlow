@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { deleteWorkspaceAction } from "@/actions/workspace";
+import { attempt } from "@/lib/requests";
 
 export function DataControls({ slug, personal, retentionDays }: { slug: string; personal: boolean; retentionDays: number }) {
   const [confirm, setConfirm] = useState("");
@@ -11,7 +12,7 @@ export function DataControls({ slug, personal, retentionDays }: { slug: string; 
   function remove() {
     setError(null);
     startTransition(async () => {
-      const result = await deleteWorkspaceAction(confirm);
+      const result = await attempt(() => deleteWorkspaceAction(confirm));
       if (!result.ok) return setError(result.error);
       window.location.assign("/w");
     });

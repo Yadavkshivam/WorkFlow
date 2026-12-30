@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Pencil, Trash2, Loader2, Zap, Clock, CheckCircle2, XCircle, PlayCircle, ChevronRight, LayoutTemplate } from "lucide-react";
 import { createWorkflow, deleteWorkflow, renameWorkflow } from "@/actions/workflow";
 import { createWorkflowFromTemplate } from "@/actions/apps";
+import { attempt } from "@/lib/requests";
 import { WORKFLOW_TEMPLATES } from "@/modules/apps/templates";
 
 type WorkflowType = {
@@ -48,43 +49,40 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [templateBusy, setTemplateBusy] = useState<string | null>(null);
 
+  const [error, setError] = useState<string | null>(null);
+
   const handleTemplate = async (templateId: string) => {
     setTemplateBusy(templateId);
-    try {
-      const result = await createWorkflowFromTemplate(templateId);
-      if (result.ok && result.data) router.push(`/workflow/${result.data.workflowId}`);
-      else if (!result.ok) alert(result.error);
-    } finally {
-      setTemplateBusy(null);
-    }
+    setError(null);
+    const result = await attempt(() => createWorkflowFromTemplate(templateId));
+    setTemplateBusy(null);
+    if (!result.ok) return setError(result.error);
+    if (result.data) router.push(`/workflow/${result.data.workflowId}`);
   };
 
   const handleCreate = async () => {
     setIsCreating(true);
-    try {
-      const id = await createWorkflow("Untitled Workflow");
-      router.push(`/workflow/${id}`);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsCreating(false);
-    }
+    setError(null);
+    const id = await attempt(() => createWorkflow("Untitled Workflow"));
+    setIsCreating(false);
+    if (typeof id !== "string") return setError(id.error);
+    router.push(`/workflow/${id}`);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm("Are you sure you want to delete this workflow?")) {
       setDeletingId(id);
-      try {
-        await deleteWorkflow(id);
-      } finally {
-        setDeletingId(null);
-      }
+      const failed = await attempt(() => deleteWorkflow(id));
+      setDeletingId(null);
+      setError(failed ? failed.error : null);
     }
   };
 
   const submitRename = async (id: string) => {
     if (editName.trim()) {
-      await renameWorkflow(id, editName.trim());
+      const failed = await attempt(() => renameWorkflow(id, editName.trim()));
+      setError(failed ? failed.error : null);
+      if (failed) return; // the new name stays in the box
     }
     setEditingId(null);
   };
@@ -131,6 +129,8 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
         </button>
         </div>}
       </div>
+
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
       {/* Empty state */}
       {initialWorkflows.length === 0 && (

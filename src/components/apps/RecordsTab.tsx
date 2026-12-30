@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { loadAppRecords, removeAppRecord } from '@/actions/apps';
 import { humanize } from '@/modules/apps/fields';
+import { attempt } from '@/lib/requests';
 
 type AppRecordRow = { id: string; collection: string; data: unknown; createdAt: string; runId: string | null };
 
@@ -22,9 +23,9 @@ export function RecordsTab({ appId, canEdit }: { appId: string; canEdit: boolean
   const [collection, setCollection] = useState<string>('all');
 
   const refresh = useCallback(async () => {
-    const result = await loadAppRecords(appId);
+    const result = await attempt(() => loadAppRecords(appId));
+    setError(result.ok ? null : result.error);
     if (result.ok) setRecords(result.data as AppRecordRow[]);
-    else setError(result.error);
   }, [appId]);
 
   useEffect(() => {
@@ -33,7 +34,9 @@ export function RecordsTab({ appId, canEdit }: { appId: string; canEdit: boolean
     void refresh();
   }, [refresh]);
 
-  if (error) return <p className="text-sm text-red-400">{error}</p>;
+  if (!records && error) {
+    return <p role="alert" className="text-sm text-red-400">{error} <button type="button" onClick={refresh} className="underline">Try again</button></p>;
+  }
   if (!records) return <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />;
 
   const collections = [...new Set(records.map((record) => record.collection))];
@@ -58,6 +61,7 @@ export function RecordsTab({ appId, canEdit }: { appId: string; canEdit: boolean
           <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </button>
       </div>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-700 py-12 text-center text-sm text-zinc-500">
@@ -90,9 +94,9 @@ export function RecordsTab({ appId, canEdit }: { appId: string; canEdit: boolean
                         className="text-zinc-500 hover:text-red-400"
                         onClick={async () => {
                           if (!confirm('Delete this record?')) return;
-                          const result = await removeAppRecord(appId, row.id);
+                          const result = await attempt(() => removeAppRecord(appId, row.id));
                           if (result.ok) void refresh();
-                          else alert(result.error);
+                          else setError(result.error);
                         }}
                       >
                         <Trash2 className="h-4 w-4" />

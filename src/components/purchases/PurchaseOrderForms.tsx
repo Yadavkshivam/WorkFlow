@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { createPurchaseOrderAction, importPurchaseOrdersAction, setPurchaseOrderStatusAction } from "@/actions/purchaseOrders";
+import { attempt } from "@/lib/requests";
 
 const inputClass = "w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder:text-zinc-600";
 const buttonClass = "rounded-md bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-60";
@@ -29,7 +30,7 @@ export function NewPurchaseOrderForm() {
   const submit = () => {
     setError(null);
     startTransition(async () => {
-      const result = await createPurchaseOrderAction({ ...header, orderDate: header.orderDate || null, lines });
+      const result = await attempt(() => createPurchaseOrderAction({ ...header, orderDate: header.orderDate || null, lines }));
       if (result.ok) {
         setOpen(false);
         setHeader({ poNumber: "", vendorName: "", currency: header.currency, orderDate: "" });
@@ -85,7 +86,7 @@ export function ImportPurchaseOrdersCsv() {
     setResult(null);
     setError(null);
     startTransition(async () => {
-      const outcome = await importPurchaseOrdersAction(await file.text());
+      const outcome = await attempt(async () => importPurchaseOrdersAction(await file.text()));
       if (inputRef.current) inputRef.current.value = "";
       if (outcome.ok) {
         setResult(outcome.data ?? { created: 0, errors: [] });
@@ -136,7 +137,7 @@ export function PurchaseOrderStatusButton({ purchaseOrderId, status }: { purchas
         className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
         onClick={() =>
           startTransition(async () => {
-            const result = await setPurchaseOrderStatusAction(purchaseOrderId, next);
+            const result = await attempt(() => setPurchaseOrderStatusAction(purchaseOrderId, next));
             if (result.ok) router.refresh();
             else setError(result.error);
           })

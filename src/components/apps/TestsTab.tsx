@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2, Play, Plus, Trash2, XCircle } from 'lucide-react
 import { addTestCase, loadTestCases, removeTestCase, runAppTests } from '@/actions/apps';
 import type { PublishedField } from '@/modules/apps/fields';
 import { EXPECTATION_LABELS, EXPECTATION_OPERATORS, type Expectation } from '@/modules/apps/test-checks';
+import { attempt, pollUntilDone } from '@/lib/requests';
 import { AppForm, initialFormValues, type FormValues } from './AppForm';
 
 type TestCase = {
@@ -37,9 +38,10 @@ export function TestsTab({ appId, fields, canEdit }: { appId: string; fields: Pu
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const result = await loadTestCases(appId);
+    const result = await attempt(() => loadTestCases(appId));
     if (result.ok) setCases(result.data as TestCase[]);
     else setMessage(result.error);
+    return result.ok ? { ok: true as const, data: result.data as TestCase[] } : { ok: false as const, error: result.error, status: 0 };
   }, [appId]);
 
   useEffect(() => {
@@ -50,15 +52,20 @@ export function TestsTab({ appId, fields, canEdit }: { appId: string; fields: Pu
   const anyRunning = cases?.some((testCase) => testCase.lastStatus === 'running') ?? false;
   useEffect(() => {
     if (!anyRunning) return;
-    const timer = window.setInterval(() => void refresh(), 2000);
-    return () => window.clearInterval(timer);
+    const stop = new AbortController();
+    void pollUntilDone(async () => {
+      const answer = await refresh();
+      if (answer.ok) setMessage(null); // a lost request before it
+      return answer;
+    }, { isDone: (list) => !list.some((testCase) => testCase.lastStatus === 'running'), everyMs: 2_000, signal: stop.signal });
+    return () => stop.abort();
   }, [anyRunning, refresh]);
 
   const save = async () => {
     setBusy(true);
     setErrors({});
     setMessage(null);
-    const result = await addTestCase(appId, { name, inputs: values, expectations: expectations.filter((item) => item.operator === 'not_empty' || item.value.trim()) });
+    const result = await attempt(() => addTestCase(appId, { name, inputs: values, expectations: expectations.filter((item) => item.operator === 'not_empty' || item.value.trim()) }));
     setBusy(false);
     if (!result.ok) {
       if ('fieldErrors' in result) setErrors(result.fieldErrors);
@@ -72,7 +79,7 @@ export function TestsTab({ appId, fields, canEdit }: { appId: string; fields: Pu
     void refresh();
   };
 
-  if (!cases) return <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />;
+  if (!cases) return message ? <p role="alert" className="text-sm text-red-400">{message}</p> : <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />;
   const passed = cases.filter((testCase) => testCase.lastStatus === 'passed').length;
 
   return (
@@ -85,7 +92,7 @@ export function TestsTab({ appId, fields, canEdit }: { appId: string; fields: Pu
           <div className="ml-auto flex gap-2">
             <button type="button" disabled={busy || cases.length === 0} onClick={async () => {
               setBusy(true);
-              const result = await runAppTests(appId);
+              const result = await attempt(() => runAppTests(appId));
               setBusy(false);
               if (!result.ok) setMessage(result.error);
               void refresh();
@@ -162,7 +169,8 @@ export function TestsTab({ appId, fields, canEdit }: { appId: string; fields: Pu
               {canEdit && (
                 <button type="button" className="ml-auto text-zinc-500 hover:text-red-400" title="Delete test case" onClick={async () => {
                   if (!confirm('Delete this test case?')) return;
-                  await removeTestCase(appId, testCase.id);
+                  const result = await attempt(() => removeTestCase(appId, testCase.id));
+                  if (!result.ok) return setMessage(result.error);
                   void refresh();
                 }}>
                   <Trash2 className="h-4 w-4" />

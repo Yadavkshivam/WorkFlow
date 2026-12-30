@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import { OutputView } from './OutputView';
+import { sendJson } from '@/lib/requests';
 
 export type PendingReview = { id: string; title: string; instructions: string | null; value: unknown };
 
@@ -32,21 +33,10 @@ export function ReviewPanel({ review, canDecide, onDecided }: { review: PendingR
       }
     }
     setBusy(approved ? 'approve' : 'reject');
-    try {
-      const response = await fetch(`/api/apps/reviews/${review.id}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approved, ...(value !== undefined ? { value } : {}), ...(note.trim() ? { note: note.trim() } : {}) }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setError(data.error ?? 'The decision could not be saved.');
-        return;
-      }
-      onDecided?.();
-    } finally {
-      setBusy(null);
-    }
+    const answer = await sendJson(`/api/apps/reviews/${review.id}`, { approved, ...(value !== undefined ? { value } : {}), ...(note.trim() ? { note: note.trim() } : {}) });
+    setBusy(null);
+    if (!answer.ok) setError(answer.status === 0 ? `Your decision was not saved. ${answer.error}` : answer.error);
+    if (answer.ok || answer.status === 409) onDecided?.(); // 409: decided already, maybe by the try before this one
   };
 
   return (

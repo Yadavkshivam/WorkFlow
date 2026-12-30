@@ -19,6 +19,7 @@ import {
   updateLeadAction,
 } from "@/actions/leads";
 import { LocalTime } from "./LeadBits";
+import { attempt } from "@/lib/requests";
 
 const inputClass = "w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder:text-zinc-600 disabled:opacity-70";
 const primary = "rounded-md bg-white px-3 py-1.5 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50";
@@ -33,7 +34,7 @@ function useAction() {
   const run = (action: () => Promise<Result | { ok: boolean; error?: string }>, onOk?: () => void) => {
     setError(null);
     startTransition(async () => {
-      const result = await action();
+      const result = await attempt(action);
       if (result.ok) {
         onOk?.();
         router.refresh();

@@ -7,6 +7,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { AlertTriangle, ExternalLink, Loader2, Rocket, X } from 'lucide-react';
 import { loadPublishState, publishWorkflowApp, unpublishWorkflowApp } from '@/actions/apps';
 import { updateWorkflow } from '@/actions/workflow';
+import { attempt } from '@/lib/requests';
 import { APP_ICONS, APP_LAYOUTS, type AppIcon as AppIconKey, type AppLayout } from '@/modules/apps/constants';
 import { APP_ICON_COMPONENTS } from '@/components/apps/AppIcon';
 
@@ -52,7 +53,7 @@ export function PublishDialog({
 
   useEffect(() => {
     let cancelled = false;
-    loadPublishState(workflowId).then((result) => {
+    attempt(() => loadPublishState(workflowId)).then((result) => {
       if (cancelled) return;
       if (!result.ok) {
         setErrors([result.error]);
@@ -104,7 +105,7 @@ export function PublishDialog({
   const unpublish = async () => {
     if (!confirm('Remove this app from the sidebar? Its run history is kept, and you can publish it again later.')) return;
     setBusy(true);
-    const result = await unpublishWorkflowApp(workflowId);
+    const result = await attempt(() => unpublishWorkflowApp(workflowId));
     setBusy(false);
     if (!result.ok) return setErrors([result.error]);
     setState((current) => (current?.app ? { ...current, app: { ...current.app, isActive: false } } : current));

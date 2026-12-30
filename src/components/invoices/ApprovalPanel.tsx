@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { approveInvoiceAction, rejectInvoiceAction, reopenInvoiceAction } from "@/actions/invoices";
+import { attempt } from "@/lib/requests";
 
 const primary = "rounded-md bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50";
 const secondary = "rounded-md border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-800 disabled:opacity-50";
@@ -32,7 +33,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
   const run = (action: () => Promise<{ ok: boolean; error?: string }>) => {
     setError(null);
     startTransition(async () => {
-      const result = await action();
+      const result = await attempt(action);
       if (result.ok) {
         setMode("idle");
         setText("");

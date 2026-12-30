@@ -13,6 +13,7 @@ import { ReviewPanel } from './ReviewPanel';
 import { RecordsTab } from './RecordsTab';
 import { TestsTab } from './TestsTab';
 import { ConnectTab } from './ConnectTab';
+import { pollUntilDone, requestJson, sendJson } from '@/lib/requests';
 
 type AppInfo = {
   id: string;
@@ -24,7 +25,8 @@ type AppInfo = {
   workflowId: string;
 };
 
-const POLL_MS = 1200;
+/** How often the history is asked about runs nobody is looking at. */
+const HISTORY_MS = 3_000;
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; className: string; icon: typeof Clock }> = {
@@ -116,10 +118,10 @@ function RunDetail({
               onClick={async () => {
                 setRetrying(true);
                 setRetryError(null);
-                const response = await fetch(`/api/apps/runs/${run.id}/retry`, { method: 'POST' });
+                const answer = await sendJson(`/api/apps/runs/${run.id}/retry`, {});
                 setRetrying(false);
-                if (response.ok) onChanged();
-                else setRetryError((await response.json().catch(() => ({}))).error ?? 'Retry failed.');
+                if (!answer.ok) setRetryError(answer.error);
+                if (answer.ok || answer.status === 409) onChanged(); // 409: somebody else was faster
               }}
               className="inline-flex items-center gap-1.5 rounded-md border border-red-400/40 px-3 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-500/20 disabled:opacity-60"
             >
@@ -127,7 +129,7 @@ function RunDetail({
               Retry from the failed step
             </button>
           )}
-          {retryError && <p className="text-xs text-red-300">{retryError}</p>}
+          {retryError && <p role="alert" className="text-xs text-red-300">{retryError}</p>}
         </div>
       )}
 
@@ -222,97 +224,87 @@ export function AppRunner({
   const [runs, setRuns] = useState(initialRuns);
   const [detail, setDetail] = useState<AppRunDetail | null>(null);
   const [pollId, setPollId] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(app.layout !== 'list_detail' || initialRuns.length === 0);
   const selectedRef = useRef<string | null>(null);
 
-  const refreshRuns = useCallback(async () => {
-    const response = await fetch(`/api/apps/${app.id}/runs`, { cache: 'no-store' });
-    if (response.ok) setRuns((await response.json()).runs);
+  const loadRuns = useCallback(async (signal?: AbortSignal) => {
+    const answer = await requestJson<{ runs: AppRunSummary[] }>(`/api/apps/${app.id}/runs`, { cache: 'no-store', timeoutMs: 20_000, signal });
+    if (answer.ok) setRuns(answer.data.runs);
+    return answer;
   }, [app.id]);
 
-  const loadRun = useCallback(async (runId: string) => {
-    const response = await fetch(`/api/apps/runs/${runId}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error('Could not load the run.');
-    const run = (await response.json()).run as AppRunDetail;
-    if (selectedRef.current === runId) setDetail(run);
-    return run;
+  const loadRun = useCallback(async (runId: string, signal?: AbortSignal) => {
+    const answer = await requestJson<{ run: AppRunDetail }>(`/api/apps/runs/${runId}`, { cache: 'no-store', timeoutMs: 20_000, signal });
+    if (answer.ok && selectedRef.current === runId) setDetail(answer.data.run);
+    return answer;
   }, []);
 
-  const selectRun = useCallback(
-    async (runId: string) => {
-      selectedRef.current = runId;
-      setShowForm(false);
-      try {
-        const run = await loadRun(runId);
-        setPollId(isActive(run.status) ? runId : null);
-      } catch (error) {
-        setFormError(error instanceof Error ? error.message : 'Could not load the run.');
-      }
-    },
-    [loadRun]
-  );
+  /** Shows a run, and keeps asking about it while it is going. */
+  const selectRun = async (runId: string) => {
+    selectedRef.current = runId;
+    setShowForm(false);
+    setTrouble(null);
+    const answer = await loadRun(runId);
+    if (selectedRef.current !== runId) return;
+    if (!answer.ok) setTrouble(answer.error);
+    setPollId(answer.ok && isActive(answer.data.run.status) ? runId : null);
+  };
 
   useEffect(() => {
     if (!pollId) return;
-    let stopped = false;
-    const timer = window.setInterval(async () => {
-      try {
-        const run = await loadRun(pollId);
-        if (!isActive(run.status) && !stopped) {
-          stopped = true;
-          setPollId(null);
-          void refreshRuns();
-        }
-      } catch {
-        setPollId(null);
-      }
-    }, POLL_MS);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, [pollId, loadRun, refreshRuns]);
+    const stop = new AbortController();
+    void pollUntilDone((signal) => loadRun(pollId, signal), { isDone: ({ run }) => !isActive(run.status), onTrouble: setTrouble, signal: stop.signal }).then((answer) => {
+      if (!answer) return;
+      if (!answer.ok) setTrouble(answer.error);
+      setPollId(null);
+      void loadRuns();
+    });
+    return () => stop.abort();
+  }, [pollId, loadRun, loadRuns]);
+
+  // Runs that were going when the page opened, or that something else started,
+  // end without anyone looking at them.
+  const anyActive = runs.some((run) => isActive(run.status));
+  useEffect(() => {
+    if (!anyActive) return;
+    const stop = new AbortController();
+    void pollUntilDone(loadRuns, { isDone: (data) => !data.runs.some((run) => isActive(run.status)), everyMs: HISTORY_MS, signal: stop.signal });
+    return () => stop.abort();
+  }, [anyActive, loadRuns]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSubmitting(true);
     setErrors({});
     setFormError(null);
-    try {
-      const response = await fetch(`/api/apps/${app.id}/runs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inputs: values }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (data.fieldErrors) setErrors(data.fieldErrors);
-        setFormError(data.error ?? 'The run could not be started.');
-        return;
-      }
-      selectedRef.current = data.runId;
-      setDetail({
-        id: data.runId,
-        status: 'running',
-        startedAt: new Date().toISOString(),
-        completedAt: null,
-        duration: null,
-        version: app.version,
-        inputs: {},
-        result: null,
-        error: null,
-        source: 'app',
-        reviews: [],
-        steps: [],
-      });
-      setPollId(data.runId);
-      if (app.layout === 'list_detail') setShowForm(false);
-      void refreshRuns();
-    } catch {
-      setFormError('The run could not be started. Check your connection and try again.');
-    } finally {
-      setSubmitting(false);
+    setTrouble(null);
+    const answer = await sendJson<{ runId: string }>(`/api/apps/${app.id}/runs`, { inputs: values }, { timeoutMs: 180_000 }); // a photo on a slow line
+    setSubmitting(false);
+    if (!answer.ok) {
+      if (answer.data?.fieldErrors) setErrors(answer.data.fieldErrors as Record<string, string>);
+      setFormError(answer.error);
+      return;
     }
+    const { runId } = answer.data;
+    selectedRef.current = runId;
+    setDetail({
+      id: runId,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      duration: null,
+      version: app.version,
+      inputs: {},
+      result: null,
+      error: null,
+      source: 'app',
+      reviews: [],
+      steps: [],
+    });
+    setPollId(runId);
+    if (app.layout === 'list_detail') setShowForm(false);
+    void loadRuns();
   };
 
   const form = (
@@ -350,14 +342,20 @@ export function AppRunner({
   );
 
   const card = 'rounded-2xl border border-zinc-800 bg-zinc-900 p-6';
+  // After a decision or a retry: it goes on, so it is asked about until it ends.
   const followRun = (runId: string) => {
     selectedRef.current = runId;
+    setTrouble(null);
     setPollId(runId);
     void loadRun(runId);
-    void refreshRuns();
+    void loadRuns();
   };
+  const troubleNote = trouble && <p role="status" className="mb-4 text-sm text-amber-300">{trouble}{pollId ? ' The run goes on, and its result appears here.' : ''}</p>;
   const detailView = (run: AppRunDetail, showInputs: boolean) => (
-    <RunDetail run={run} showInputs={showInputs} canRun={canRun} onChanged={() => followRun(run.id)} />
+    <>
+      {troubleNote}
+      <RunDetail key={run.id} run={run} showInputs={showInputs} canRun={canRun} onChanged={() => followRun(run.id)} />
+    </>
   );
 
   return (
@@ -445,6 +443,7 @@ export function AppRunner({
             {showForm || !detail ? (
               <>
                 <h2 className="mb-5 text-lg font-semibold">New run</h2>
+                {!showForm && troubleNote}
                 {form}
               </>
             ) : (
@@ -462,7 +461,7 @@ export function AppRunner({
             <section className={card}>
               <h2 className="mb-5 text-lg font-semibold">Result</h2>
               {detail ? detailView(detail, detail.id !== pollId && Object.keys(detail.inputs).length > 0) : (
-                <p className="text-sm text-zinc-500">Fill in the form and press Run. The result appears here.</p>
+                troubleNote || <p className="text-sm text-zinc-500">Fill in the form and press Run. The result appears here.</p>
               )}
             </section>
           </div>

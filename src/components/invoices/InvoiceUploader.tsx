@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UploadCloud } from "lucide-react";
+import { NO_CONNECTION } from "@/lib/requests";
 
 type Slot =
   | { name: string; ok: true; documentId: string; upload: { url: string; method: "PUT"; headers: Record<string, string> } }
@@ -42,6 +43,7 @@ export function InvoiceUploader({ slug }: { slug: string }) {
     setBusy(true);
     setOutcomes([]);
     const results: Outcome[] = [];
+    let connected = true;
 
     try {
       // 1. Reserve upload slots.
@@ -88,12 +90,14 @@ export function InvoiceUploader({ slug }: { slug: string }) {
         }
       }
     } catch (error) {
-      results.push({ name: "Upload", tone: "error", message: error instanceof Error ? error.message : "Upload failed." });
+      connected = !(error instanceof TypeError); // what fetch throws when nobody answers
+      results.push({ name: "Upload", tone: "error", message: !connected ? NO_CONNECTION : error instanceof Error ? error.message : "Upload failed." });
     } finally {
       setOutcomes(results);
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
-      router.refresh();
+      // Without a connection this would leave the page, and the message with it.
+      if (connected) router.refresh();
     }
   }
 

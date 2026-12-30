@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { Copy, KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { addApiKey, loadApiKeys, loadTriggerSettings, removeApiKey, saveTriggerSettings } from '@/actions/apps';
 import type { PublishedField } from '@/modules/apps/fields';
+import { attempt } from '@/lib/requests';
 import { AppForm, initialFormValues, type FormValues } from './AppForm';
 
 type Settings = {
@@ -55,14 +56,14 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
 
   const refreshKeys = useCallback(async () => {
     if (!canAdmin) return;
-    const result = await loadApiKeys();
+    const result = await attempt(loadApiKeys);
     if (result.ok) setKeys(result.data as ApiKey[]);
   }, [canAdmin]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setOrigin(window.location.origin);
-    loadTriggerSettings(appId).then((result) => {
+    attempt(() => loadTriggerSettings(appId)).then((result) => {
       if (!result.ok) return setMessage(result.error);
       const data = result.data as Settings;
       setSettings(data);
@@ -77,19 +78,19 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
     setSaving(true);
     setErrors({});
     setMessage(null);
-    const result = await saveTriggerSettings(appId, {
+    const result = await attempt(() => saveTriggerSettings(appId, {
       apiEnabled: next.apiEnabled,
       mcpEnabled: next.mcpEnabled,
       scheduleInterval: next.scheduleInterval,
       scheduleInputs: scheduleValues,
-    });
+    }));
     setSaving(false);
     if (!result.ok) {
       if ('fieldErrors' in result) setErrors(result.fieldErrors);
       else setMessage(result.error);
       return;
     }
-    const reloaded = await loadTriggerSettings(appId);
+    const reloaded = await attempt(() => loadTriggerSettings(appId));
     if (reloaded.ok) setSettings(reloaded.data as Settings);
     setMessage('Saved.');
   };
@@ -197,7 +198,8 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
                 </span>
                 <button type="button" title="Revoke" className="ml-auto text-zinc-500 hover:text-red-400" onClick={async () => {
                   if (!confirm(`Revoke "${key.name}"? Anything using it stops working.`)) return;
-                  await removeApiKey(key.id);
+                  const result = await attempt(() => removeApiKey(key.id));
+                  if (!result.ok) setMessage(`"${key.name}" was not revoked. ${result.error}`);
                   void refreshKeys();
                 }}>
                   <Trash2 className="h-4 w-4" />
@@ -209,7 +211,7 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
             <input className="flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm" placeholder="Key name, e.g. Zapier" value={keyName}
               maxLength={60} onChange={(event) => setKeyName(event.target.value)} />
             <button type="button" disabled={!keyName.trim()} onClick={async () => {
-              const result = await addApiKey(keyName);
+              const result = await attempt(() => addApiKey(keyName));
               if (!result.ok) return setMessage(result.error);
               setNewKey(result.data!.key);
               setKeyName('');

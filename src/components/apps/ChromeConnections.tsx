@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { loadChromes, removeChrome } from '@/actions/chrome';
 import type { ChromeSummary } from '@/modules/apps/chrome';
+import { attempt } from '@/lib/requests';
 import { CHROME_STORE_URL } from '@/lib/site';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -14,9 +15,9 @@ export function ChromeConnections({ canAdmin }: { canAdmin: boolean }) {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const result = await loadChromes().catch(() => null);
-    if (result?.ok) setChromes(result.data);
-    else setError(result?.error ?? 'The list could not be loaded. Check your connection and reload the page.');
+    const result = await attempt(loadChromes);
+    if (result.ok) setChromes(result.data);
+    else setError(result.error);
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -26,8 +27,8 @@ export function ChromeConnections({ canAdmin }: { canAdmin: boolean }) {
   const disconnect = async (chrome: ChromeSummary) => {
     if (!confirm(`Disconnect ${chrome.device} of ${chrome.person}? The extension there stops working until it is connected again.`)) return;
     setError(null);
-    const result = await removeChrome(chrome.id).catch(() => null);
-    if (!result?.ok) setError(result?.error ?? 'It could not be disconnected. Try again.');
+    const result = await attempt(() => removeChrome(chrome.id));
+    if (!result.ok) return setError(`It is still connected. ${result.error}`);
     void refresh();
   };
 

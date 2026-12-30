@@ -7,6 +7,7 @@ import { Check, Loader2, Play, RotateCcw, Sparkles } from 'lucide-react';
 import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
 import { AppForm, initialFormValues, type FormValues } from '@/components/apps/AppForm';
 import { OutputView } from '@/components/apps/OutputView';
+import { pollUntilDone, requestJson, sendJson } from '@/lib/requests';
 import type { BuilderView } from '@/modules/apps/builder';
 import type { AppRunDetail } from '@/modules/apps/service';
 
@@ -19,7 +20,6 @@ const EXAMPLES = [
   { who: 'Farmer', text: 'I upload a photo of my mandi receipt. Show the crop, weight, rate, deductions and the amount I should get.' },
 ];
 
-const POLL_MS = 1200;
 const box = 'w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-base text-white placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 disabled:opacity-60';
 const primary = 'inline-flex items-center justify-center gap-2 rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50';
 const secondary = 'inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-200 hover:border-purple-500 disabled:opacity-50';
@@ -99,13 +99,9 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
   const [apiEnabled, setApiEnabled] = useState(Boolean(initial?.published?.apiEnabled));
   const [breaking, setBreaking] = useState<string[]>([]);
   const [justPublished, setJustPublished] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const [trouble, setTrouble] = useState<string | null>(null); // while a try is waited for
+  const polling = useRef<AbortController | null>(null);
+  useEffect(() => () => polling.current?.abort(), []);
 
   const working = busy !== null;
 
@@ -174,36 +170,24 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
     setError(null);
     setFieldErrors({});
     setRun(null);
-    try {
-      const response = await fetch(`/api/builder/${view.workflowId}/runs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inputs: values }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (data.fieldErrors) setFieldErrors(data.fieldErrors);
-        return setError(data.error ?? 'It could not be started. Try again.');
-      }
-      let missed = 0;
-      while (mounted.current) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-        const status = await fetch(`/api/builder/runs/${data.runId}`, { cache: 'no-store' }).catch(() => null);
-        if (!status?.ok) {
-          // One dropped request is normal on a phone; the run itself goes on.
-          missed += 1;
-          if (missed >= 5) return setError('The connection was lost. Press Try it again.');
-          continue;
-        }
-        missed = 0;
-        const next = (await status.json()).run as AppRunDetail;
-        if (!isRunning(next)) return setRun(next);
-      }
-    } catch {
-      setError('It could not be started. Check your connection and try again.');
-    } finally {
-      if (mounted.current) setBusy(null);
+    setTrouble(null);
+    const stop = (polling.current = new AbortController());
+    const started = await sendJson<{ runId: string }>(`/api/builder/${view.workflowId}/runs`, { inputs: values }, { timeoutMs: 180_000 }); // a photo on a slow line
+    if (!started.ok) {
+      setBusy(null);
+      if (started.data?.fieldErrors) setFieldErrors(started.data.fieldErrors as Record<string, string>);
+      return setError(started.error);
     }
+    // Lost requests are normal on a phone; the run itself goes on.
+    const answer = await pollUntilDone(
+      (signal) => requestJson<{ run: AppRunDetail }>(`/api/builder/runs/${started.data.runId}`, { cache: 'no-store', timeoutMs: 20_000, signal }),
+      { isDone: (data) => !isRunning(data.run), onTrouble: setTrouble, signal: stop.signal }
+    );
+    if (!answer) return; // left the page
+    setTrouble(null);
+    setBusy(null);
+    if (answer.ok) setRun(answer.data.run);
+    else setError(answer.error);
   };
 
   const publish = async (acknowledgeBreaking = false) => {
@@ -334,6 +318,7 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
               </div>
             </form>
             <div aria-live="polite">
+              {trouble && <p className="mt-4 text-sm text-amber-300">{trouble} Your try goes on, and its result appears here.</p>}
               {run && (
                 <div className="mt-6 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
                   <h3 className="mb-3 text-sm font-semibold text-zinc-300">Result</h3>

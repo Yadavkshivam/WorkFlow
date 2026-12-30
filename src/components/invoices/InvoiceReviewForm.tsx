@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { saveInvoiceReviewAction } from "@/actions/invoices";
+import { attempt } from "@/lib/requests";
 
 export type ReviewLine = {
   description: string;
@@ -73,7 +74,7 @@ export function InvoiceReviewForm({
   const save = () => {
     setMessage(null);
     startTransition(async () => {
-      const result = await saveInvoiceReviewAction(invoiceId, values);
+      const result = await attempt(() => saveInvoiceReviewAction(invoiceId, values));
       if (result.ok) {
         setValues((current) => ({ ...current, version: current.version + 1 }));
         setMessage({ tone: "ok", text: "Saved. Checks re-ran." });
