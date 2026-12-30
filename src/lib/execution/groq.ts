@@ -113,7 +113,7 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
         logger.warn(`Model ${modelName} not available: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);
       } else if (status === 429) {
         logger.warn(`Model ${modelName} quota exceeded: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);
-        break; // Don't try other models if quota is exceeded
+        // Groq counts limits per model, so the next one may still answer.
       } else {
         logger.warn(`Model ${modelName} failed: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);
       }

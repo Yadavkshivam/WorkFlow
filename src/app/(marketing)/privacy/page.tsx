@@ -26,7 +26,7 @@ export default function PrivacyPage() {
       <p>We do not sell personal data and do not use your workspace content to train AI models.</p>
 
       <h2>Who processes it for us</h2>
-      <p>We use these sub-processors: Clerk (authentication), Neon (database), Cloudflare R2 (file storage), Anthropic (AI extraction, scoring and drafting), Trigger.dev (background jobs), Stripe (payments), Resend (notification email), Vercel (hosting), Upstash (rate limiting) and Sentry (error monitoring), where enabled. [Confirm this list and add each provider’s region before launch.]</p>
+      <p>We use these sub-processors: Clerk (authentication), Neon (database), Cloudflare R2 (file storage), Groq or Anthropic (AI workflows, extraction, scoring and drafting), Trigger.dev (background jobs), Stripe (payments), Resend (notification email), Vercel (hosting), Upstash (rate limiting) and Sentry (error monitoring), where enabled. [Confirm this list and add each provider’s region before launch.]</p>
 
       <h2>Retention</h2>
       <p>Workspace content is kept until you delete it or close your workspace, then removed within 30 days, except where the law requires us to keep records longer. Backups expire on their normal schedule. [Confirm periods.]</p>

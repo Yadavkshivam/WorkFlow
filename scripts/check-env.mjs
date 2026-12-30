@@ -35,8 +35,10 @@ need('CRON_SECRET', 'protects /api/cron/reminders');
 want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled');
 
 // AI
-need('ANTHROPIC_API_KEY', 'invoice extraction, lead scoring and drafts');
-want('GROQ_API_KEY', 'workflow LLM steps (Groq); those steps fail without it');
+if (!has('ANTHROPIC_API_KEY')) need('GROQ_API_KEY', 'AI for workflows, invoices and leads (or set ANTHROPIC_API_KEY)');
+if (env.AI_PROVIDER === 'anthropic') need('ANTHROPIC_API_KEY', 'AI_PROVIDER=anthropic');
+if (env.AI_PROVIDER === 'groq') need('GROQ_API_KEY', 'AI_PROVIDER=groq');
+want('GROQ_API_KEY', 'the "AI text" step on the canvas; it fails without it');
 for (const key of ['AI_PROVIDER', 'INVOICE_AI_PROVIDER', 'LEAD_AI_PROVIDER', 'WORKFLOW_AI_PROVIDER']) {
   if (env[key] === 'mock') problems.push(`${key}=mock is for development only; remove it`);
 }

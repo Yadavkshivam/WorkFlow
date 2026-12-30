@@ -6,6 +6,9 @@ import type { AllowedMimeType } from '@/modules/invoices/files';
 import { sha256Hex } from '@/modules/invoices/files';
 import { NO_TOKENS, tokensFrom, type AiTokenUsage } from '@/lib/ai-usage';
 import { traced } from '@/lib/tracing';
+import { ExtractionError } from './errors';
+import { groqJson } from './groq-json';
+import { aiProvider } from './provider';
 
 export type ExtractionResult = { data: InvoiceExtraction; model: string; tokens: AiTokenUsage };
 
@@ -14,12 +17,7 @@ export interface InvoiceExtractor {
   extract(input: { bytes: Uint8Array; mimeType: AllowedMimeType }): Promise<ExtractionResult>;
 }
 
-// Errors whose message is safe to show to the user and that retrying won't fix.
-export class ExtractionError extends Error {
-  constructor(message: string, readonly retryable = false) {
-    super(message);
-  }
-}
+export { ExtractionError };
 
 const SYSTEM_PROMPT = `You extract structured data from supplier invoices for an accounts-payable team.
 
@@ -92,6 +90,20 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
   }
 }
 
+class GroqInvoiceExtractor implements InvoiceExtractor {
+  readonly name = 'groq';
+
+  extract({ bytes, mimeType }: { bytes: Uint8Array; mimeType: AllowedMimeType }): Promise<ExtractionResult> {
+    return groqJson({
+      schema: invoiceExtractionSchema,
+      system: SYSTEM_PROMPT,
+      user: 'Extract the invoice fields from this document.',
+      files: [{ mediaType: mimeType, data: Buffer.from(bytes).toString('base64') }],
+      maxOutputTokens: 4_000,
+    });
+  }
+}
+
 // Development-only stand-in so the upload -> review flow can be tried without an
 // API key. Values are fake and derived from the file hash. Refused in production.
 class MockInvoiceExtractor implements InvoiceExtractor {
@@ -129,16 +141,12 @@ class MockInvoiceExtractor implements InvoiceExtractor {
 }
 
 export function getInvoiceExtractor(): InvoiceExtractor {
-  const provider = process.env.INVOICE_AI_PROVIDER || process.env.AI_PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : '');
-
-  if (provider === 'anthropic') return new AnthropicInvoiceExtractor();
-
-  if (provider === 'mock') {
-    if (process.env.NODE_ENV === 'production') {
-      throw new ExtractionError('The mock invoice extractor cannot run in production.');
-    }
-    return new MockInvoiceExtractor();
+  switch (aiProvider(process.env.INVOICE_AI_PROVIDER)) {
+    case 'anthropic':
+      return new AnthropicInvoiceExtractor();
+    case 'groq':
+      return new GroqInvoiceExtractor();
+    case 'mock':
+      return new MockInvoiceExtractor();
   }
-
-  throw new ExtractionError('Invoice extraction is not configured. Set ANTHROPIC_API_KEY (or AI_PROVIDER=mock for local testing).');
 }

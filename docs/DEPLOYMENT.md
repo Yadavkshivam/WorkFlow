@@ -50,7 +50,7 @@ Set `ANTHROPIC_API_KEY`. Make sure `AI_PROVIDER`, `INVOICE_AI_PROVIDER` and `LEA
 Without Trigger.dev, invoice extraction, lead scoring and workflow runs happen right after the response, inside the same Vercel function (Next.js `after()`). That works, but a job that fails isn't retried and must finish within the function's maximum duration. With Trigger.dev, each job retries up to 3 times.
 
 1. Create a project; set `TRIGGER_PROJECT_REF` and the production `TRIGGER_SECRET_KEY`.
-2. Give the Trigger.dev project the same `DATABASE_URL`, `ANTHROPIC_API_KEY`, `R2_*` and `GROQ_API_KEY` values (Trigger.dev → Environment variables).
+2. Give the Trigger.dev project the same `DATABASE_URL`, AI (`GROQ_API_KEY` or `ANTHROPIC_API_KEY`, and `AI_PROVIDER` if set) and `R2_*` values (Trigger.dev → Environment variables).
 3. Deploy the tasks (`execute-workflow`, `extract-invoice`, `qualify-lead`). `trigger.config.ts` reads the project ref from `TRIGGER_PROJECT_REF` (it starts with `proj_`), and the CLI version must match the SDK in `package.json`:
 
    ```bash
@@ -79,7 +79,7 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 - Email (optional): `RESEND_API_KEY` and a verified `EMAIL_FROM` address.
 - Rate limits (required): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Production refuses to run the in-memory limiter, because each server instance would count separately. On exactly one server (a single Docker container) you may set `RATE_LIMIT_ALLOW_MEMORY=true` instead.
 - Error tracking (recommended): create a Next.js project in Sentry and set `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser). Optional: `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.1`). Personal data collection is switched off in `src/lib/sentry-privacy.ts`.
-- Workflow AI steps: `GROQ_API_KEY` for LLM steps (optional `GROQ_TEXT_MODEL`, `GROQ_VISION_MODEL`). `WORKFLOW_AI_PROVIDER` picks the provider for structured-output steps; never set it to `mock` in production.
+- AI: set `GROQ_API_KEY` (free plan: small limits, photos but no PDFs) or `ANTHROPIC_API_KEY` (paid, reads PDFs). With both, Anthropic is used unless `AI_PROVIDER=groq`. `WORKFLOW_AI_PROVIDER`, `INVOICE_AI_PROVIDER` and `LEAD_AI_PROVIDER` choose per feature; never use `mock` in production. The canvas "AI text" step always uses Groq. Optional: `GROQ_TEXT_MODEL`, `GROQ_VISION_MODEL`, `GROQ_MAX_TOKENS_PER_REQUEST`. Run `npm run check:ai` to test the key.
 - CSP rollback switch: `CSP_REPORT_ONLY=true` only logs policy violations instead of blocking (see `next.config.ts`).
 - Logs: production server logs are one JSON object per line; set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change verbosity.
 - AI cost (optional): `AI_PRICES_JSON`, your prices in US dollars per million tokens per model, e.g. `{"claude-opus-5-5":{"input":...,"output":...}}`. Without it the Usage page shows tokens but no cost. See `docs/OBSERVABILITY.md`.

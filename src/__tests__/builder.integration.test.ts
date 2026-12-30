@@ -193,4 +193,39 @@ describeDb('guided Create screen', () => {
     expect(result.published).toEqual({ slug: 'notes', inChrome: false });
     expect(ok(await loadAppRecords((await db.workflowApp.findFirstOrThrow({ where: { workflowId: view.workflowId } })).id))).toEqual([]);
   });
+
+  it('solves a photo problem from description to answer on Groq', async () => {
+    asAlice();
+    const blank = { instruction: '', outputFields: [], template: '', prompt: '', systemPrompt: '', conditionLeft: '', conditionOperator: 'equals', conditionRight: '', httpMethod: 'GET', httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' };
+    const spec = {
+      name: 'Profit', summary: 'Adds up your photo.',
+      inputs: [{ name: 'photo', label: 'Photo', type: 'image', required: true, options: [], helpText: '' }],
+      steps: [{ ...blank, id: 'read', type: 'extractNode', label: 'Read the numbers', instruction: '+ is earned, - is spent', outputFields: [{ name: 'numbers_read', type: 'list', description: '' }, { name: 'total', type: 'number', description: '' }] }],
+      connections: [{ from: 'inputs', fromHandle: 'photo', to: 'read' }, { from: 'read', fromHandle: 'Result', to: 'result' }],
+    };
+    const realFetch = global.fetch;
+    const calls: { model: string; messages: { content: unknown }[] }[] = [];
+    process.env.AI_PROVIDER = 'groq';
+    process.env.GROQ_API_KEY = 'gsk_test';
+    global.fetch = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      calls.push(body);
+      const content = calls.length === 1 ? spec : { numbers_read: ['+40', '-60'], total: -20 };
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const { view } = ok(await describeProblem({ request: 'Plus means earned, minus means spent. Tell me my profit or loss from a photo.' }));
+      expect(view.steps).toEqual([{ id: 'read', label: 'Read the numbers', does: 'AI reads the file or photo' }]);
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const run = await finished((await (await practise(view.workflowId, { photo: `data:image/png;base64,${png}` })).json()).runId);
+      expect(run.error).toBeNull();
+      expect(run.result).toEqual({ numbers_read: ['+40', '-60'], total: -20 });
+      expect(calls[1].model).toBe('qwen/qwen3.8-27b');
+      expect(calls[1].messages[1].content).toEqual([expect.objectContaining({ type: 'text' }), expect.objectContaining({ type: 'image_url' })]);
+    } finally {
+      global.fetch = realFetch;
+      process.env.AI_PROVIDER = 'mock';
+      delete process.env.GROQ_API_KEY;
+    }
+  });
 });
