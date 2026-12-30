@@ -180,4 +180,15 @@ describe('mock assistant', () => {
       delete process.env.AI_PROVIDER;
     }
   });
+
+  it('moves the Response past a step added at the end', () => {
+    const first = specToGraph({ ...triage, steps: triage.steps.slice(0, 1), connections: [{ from: 'inputs', fromHandle: 'ticket', to: 'classify' }, { from: 'classify', fromHandle: 'Result', to: 'result' }] });
+    const spec = graphToSpec(first.nodes, first.edges);
+    spec.steps.push({ ...blank, id: 'save', type: 'saveRecordNode', label: 'Save', collection: 'records' });
+    spec.connections = [spec.connections[0], { from: 'classify', fromHandle: 'Result', to: 'save' }, { from: 'save', fromHandle: 'Record', to: 'result' }];
+    const next = specToGraph(spec, first.nodes, first.edges);
+    const x = (id: string) => next.nodes.find((node) => node.id === id)!.position.x;
+    expect(x('classify')).toBe(first.nodes[1].position.x);
+    expect(x('response')).toBeGreaterThanOrEqual(x('save') + 380);
+  });
 });

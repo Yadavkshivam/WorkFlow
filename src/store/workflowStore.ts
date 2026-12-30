@@ -193,7 +193,9 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
   past: [],
   future: [],
   onNodesChange: (changes: NodeChange[]) => {
-    const shouldTrack = changes.some((change) => change.type !== 'select');
+    // React Flow reports each node's measured size by itself after every render;
+    // tracking that would add undo steps nobody made.
+    const shouldTrack = changes.some((change) => change.type !== 'select' && change.type !== 'dimensions');
     const state = get();
     set({
       ...(shouldTrack ? pushHistory(state) : {}),

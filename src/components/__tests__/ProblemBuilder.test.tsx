@@ -1,10 +1,29 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProblemBuilder } from '@/components/builder/ProblemBuilder';
 import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
 
 jest.mock('@/actions/builder', () => ({ describeProblem: jest.fn(), publishFromBuilder: jest.fn(), undoChange: jest.fn() }));
-jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
+// Like the real hook: the address bar drives useSearchParams, also after replaceState.
+jest.mock('next/navigation', () => {
+  const { useSyncExternalStore } = jest.requireActual('react');
+  const listeners = new Set<() => void>();
+  for (const name of ['replaceState', 'pushState'] as const) {
+    const original = window.history[name].bind(window.history);
+    window.history[name] = (data: unknown, unused: string, url?: string | URL | null) => {
+      original(data, unused, url);
+      listeners.forEach((listener) => listener());
+    };
+  }
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return {
+    useRouter: () => ({ refresh: jest.fn() }),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  };
+});
 
 const view = (extra: object = {}) => ({
   workflowId: 'wf1', name: 'Profit checker', problems: [], published: null, graph: { nodes: [], edges: [] },
@@ -15,7 +34,10 @@ const view = (extra: object = {}) => ({
 const reply = (body: unknown, ok = true) => ({ ok, json: async () => body });
 
 describe('ProblemBuilder', () => {
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => {
+    jest.resetAllMocks();
+    window.history.replaceState(null, '', '/');
+  });
 
   it('goes from a description to a try, a change and an undo', async () => {
     const user = userEvent.setup();
@@ -46,6 +68,10 @@ describe('ProblemBuilder', () => {
     jest.mocked(undoChange).mockResolvedValueOnce({ ok: true, data: view() } as never);
     await user.click(screen.getByRole('button', { name: /Undo/ }));
     expect(await screen.findByText('Adds up your note.')).toBeInTheDocument();
+
+    // Pressing Create in the sidebar starts a new one.
+    act(() => window.history.pushState(null, '', '/w/me/create'));
+    expect(await screen.findByText('What problem do you want to solve?')).toBeInTheDocument();
   }, 15000);
 
   it('keeps the words when building fails', async () => {

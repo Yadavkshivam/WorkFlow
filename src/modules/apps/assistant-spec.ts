@@ -318,6 +318,13 @@ export function specToGraph(spec: WorkflowSpec, previousNodes: Node[] = [], prev
     },
   ];
 
+  // A new step can land where the Response already is: move the Response past it.
+  const added = nodes.filter((node) => steps.has(node.id) && !previousById.has(node.id));
+  const response = nodes[nodes.length - 1];
+  if (added.some((node) => node.position.x > response.position.x - 380)) {
+    response.position = { ...response.position, x: Math.max(...nodes.slice(0, -1).map((node) => node.position.x)) + 420 };
+  }
+
   // Steps the spec cannot describe (e.g. Crop Image) are kept with their connections.
   const kept = previousNodes.filter(
     (node) => node.type !== 'requestInputs' && node.type !== 'responseNode' && !(ASSISTANT_STEP_TYPES as readonly string[]).includes(String(node.type)) && !steps.has(node.id)

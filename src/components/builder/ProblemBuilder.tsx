@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, Loader2, Play, RotateCcw, Sparkles } from 'lucide-react';
 import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
 import { AppForm, initialFormValues, type FormValues } from '@/components/apps/AppForm';
@@ -52,7 +52,35 @@ function keepValues(before: BuilderView | null, after: BuilderView, values: Form
   return next;
 }
 
-export function ProblemBuilder({ slug, canUseChrome, initial = null }: { slug: string; canUseChrome: boolean; initial?: BuilderView | null }) {
+type Props = { slug: string; canUseChrome: boolean; initial?: BuilderView | null };
+
+// Starts over when the address points at another draft (or none), but not when
+// the address changes because this screen just created the draft it is showing:
+// that would drop the undo and the earlier requests.
+export function ProblemBuilder(props: Props) {
+  const draft = useSearchParams().get('workflow');
+  const [created, setCreated] = useState<string | null>(null);
+  const [session, setSession] = useState({ draft, key: 0 });
+  if (session.draft !== draft) {
+    const justCreated = draft !== null && draft === created;
+    setSession({ draft, key: justCreated ? session.key : session.key + 1 });
+    if (!justCreated) setCreated(null);
+  }
+
+  // Going back in the browser can show a page cached before the draft existed.
+  const router = useRouter();
+  const loaded = draft === created ? null : (props.initial?.workflowId ?? null);
+  const stale = draft !== created && loaded !== draft;
+  useEffect(() => {
+    if (stale) router.refresh();
+    // Once per address: a deleted draft stays missing after a refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  return <Builder key={`${session.key}:${loaded ?? ''}`} {...props} onCreated={setCreated} />;
+}
+
+function Builder({ slug, canUseChrome, initial = null, onCreated }: Props & { onCreated: (workflowId: string) => void }) {
   const router = useRouter();
   const [view, setView] = useState<BuilderView | null>(initial);
   const [request, setRequest] = useState('');
@@ -107,6 +135,7 @@ export function ProblemBuilder({ slug, canUseChrome, initial = null }: { slug: s
       applyView(result.data.view);
       if (!view) {
         setName(result.data.view.name);
+        onCreated(result.data.view.workflowId);
         // A reload (or coming back later) opens this draft again.
         window.history.replaceState(null, '', `/w/${slug}/create?workflow=${result.data.view.workflowId}`);
       }

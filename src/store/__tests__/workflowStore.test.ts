@@ -117,4 +117,14 @@ describe('useWorkflowStore', () => {
     const { edges } = useWorkflowStore.getState();
     expect(edges).toHaveLength(2);
   });
+
+  it('does not count React Flow measuring a node as an undo step', () => {
+    const { replaceGraph } = useWorkflowStore.getState();
+    replaceGraph(useWorkflowStore.getState().nodes, []);
+    const { past, nodes, onNodesChange } = useWorkflowStore.getState();
+    onNodesChange([{ id: nodes[0].id, type: 'dimensions', dimensions: { width: 200, height: 100 } }]);
+    expect(useWorkflowStore.getState().past).toBe(past);
+    onNodesChange([{ id: nodes[0].id, type: 'position', position: { x: 1, y: 2 } }]);
+    expect(useWorkflowStore.getState().past).toHaveLength(past.length + 1);
+  });
 });

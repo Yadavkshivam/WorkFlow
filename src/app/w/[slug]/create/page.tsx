@@ -25,5 +25,5 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
       if (!(error instanceof NotFoundError)) throw error; // deleted, or another workspace's: start fresh
     }
   }
-  return <ProblemBuilder key={initial?.workflowId ?? 'new'} slug={workspace.slug} canUseChrome={hasRole(role, 'ADMIN')} initial={initial} />;
+  return <ProblemBuilder slug={workspace.slug} canUseChrome={hasRole(role, 'ADMIN')} initial={initial} />;
 }
