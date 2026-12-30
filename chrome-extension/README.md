@@ -42,6 +42,7 @@ This creates `dist/nextflow-apps-extension-<version>.zip`. Whoever receives it u
 - Click the icon to open the side panel, pick a tool, fill in the form and press **Run**.
 - You can close the panel, lose the connection or restart Chrome while a tool is running. Open the panel again and it carries on where it was. One press of **Run** is always one run.
 - **Results** keeps the last 20 results in this browser. Open one again, delete it, or clear them all.
+- **Right-click selected text** and choose **NextFlow**, then a tool: the panel opens with that text filled in, line breaks included. **Open NextFlow** (or **All tools…** when you have more than 20) lets you choose the tool in the panel. If a field already has text you typed, the panel asks before replacing it.
 - **Use text selected on the page** fills a text field with whatever you selected on the current page. If Chrome doesn't allow it yet, click the NextFlow icon on that page first.
 - **Solve a new problem** opens NextFlow, where you describe a problem in your own words and publish the tool it builds. It then shows up here.
 - Files: image fields take PNG, JPEG, WebP or GIF; file fields also take a PDF or a text file. Each file can be up to 4 MB.
@@ -53,8 +54,10 @@ Plain ES modules, no build step and no dependencies.
 
 | File | Purpose |
 | --- | --- |
-| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab` and `scripting`. Access to your NextFlow address is asked for only when you save it (optional host permissions). |
-| `background.js` | Opens the side panel when the icon is clicked. |
+| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting` and `contextMenus`. Access to your NextFlow address is asked for only when you save it (optional host permissions). |
+| `background.js` | Opens the side panel when the icon is clicked, keeps the right-click menu up to date, and hands the clicked text to the panel. |
+| `menu.js` | What the right-click menu shows. |
+| `page.js` | Reads the selected text from a page. |
 | `panel.html` / `panel.js` | The side panel: tools, form, runs and results. |
 | `form.js`, `result.js`, `dom.js` | Building a form from a tool's fields, showing a result, creating elements. |
 | `runs.js` | Keeps track of runs, so none is lost or started twice. |
@@ -63,6 +66,8 @@ Plain ES modules, no build step and no dependencies.
 | `options.html` / `options.js` | The settings page. |
 
 **Runs.** Each run is written down with its Idempotency-Key before it is sent. If the answer to the start is lost, the same request is sent again with the same key and NextFlow answers with the first run. What was sent (it can hold photos) is kept only until NextFlow confirms the start. After 23 hours an unconfirmed start is not repeated, because the server forgets keys after 24.
+
+**Pages** are read only after a click, with `activeTab`: Chrome gives access to the page in front when you click the icon or a menu item, and takes it back when the tab goes to another website. No script runs on pages by itself. Text in a frame of another website arrives without line breaks, with a button to allow reading that website.
 
 **Results** are shown as text only (never as HTML), so a result cannot run code in the extension. They belong to one connection: changing the address or the key clears them.
 

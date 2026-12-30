@@ -1,12 +1,16 @@
 import { $, el } from './dom.js';
-import { buildForm, collectValues, fillText, moveValues, showFieldErrors } from './form.js';
+import { buildForm, collectValues, fillText, hasTyped, markUsed, moveValues, showFieldErrors, textField } from './form.js';
+import { readAgainWithAccess, readSelectedText } from './page.js';
 import { renderResult, textOf } from './result.js';
 import { clearFinishedRuns, createRun, deleteRun, followRuns, isUnfinished, loadResult, loadRuns } from './runs.js';
 import { getApps, getSettings, isConnected, refreshApps } from './store.js';
 
 const VIEWS = ['toolsView', 'resultsView', 'formView', 'runView'];
 const REFRESH_AFTER_MS = 30_000;
+// Text left for a panel that never opened is not used later on.
+const PICK_EXPIRES_MS = 60_000;
 
+const windowId = (await chrome.windows.getCurrent()).id;
 let settings = await getSettings();
 let apps = null; // null: not loaded yet
 let runs = [];
@@ -19,7 +23,9 @@ let refused = false; // NextFlow no longer accepts the key
 
 // One form per tool, kept while the panel is open: going to another tool and
 // back loses nothing that was typed.
-const forms = new Map(); // slug -> { app, element }
+// `target` is the box on a page that the text came from.
+const forms = new Map(); // slug -> { app, element, target }
+let picked = null; // text from a page that has no tool yet
 
 function showView(name) {
   view = name;
@@ -60,11 +66,14 @@ function renderTools() {
     : 'Connect NextFlow to use your tools on any page.';
   if (!connected) return;
   const query = $('search').value.trim().toLowerCase();
-  const shown = (apps ?? []).filter((item) => `${item.name} ${item.description ?? ''}`.toLowerCase().includes(query));
+  $('picked').hidden = !picked;
+  $('pickedText').textContent = picked?.text.slice(0, 300) ?? '';
+  const usable = (apps ?? []).filter((item) => !picked || textField(item));
+  const shown = usable.filter((item) => `${item.name} ${item.description ?? ''}`.toLowerCase().includes(query));
   $('appList').replaceChildren(
     ...shown.map((item) =>
       el('li', {}, [
-        el('button', { class: 'card', type: 'button', onclick: () => openApp(item) }, [
+        el('button', { class: 'card', type: 'button', onclick: () => (picked ? applyPick(item) : openApp(item)) }, [
           el('strong', { text: item.name }),
           item.description ? el('span', { class: 'muted', text: item.description }) : null,
         ]),
@@ -75,7 +84,9 @@ function renderTools() {
   $('emptyList').textContent = !apps
     ? 'Loading your tools…'
     : apps.length > 0
-      ? 'No tool matches your search.'
+      ? usable.length > 0
+        ? 'No tool matches your search.'
+        : 'None of your tools takes text.'
       : "Nothing here yet. Describe a problem to create your first tool, or turn on API access in a tool's Connect tab.";
 }
 
@@ -118,10 +129,10 @@ function showTools() {
 function formFor(item) {
   const known = forms.get(item.slug);
   if (known && JSON.stringify(known.app.fields) === JSON.stringify(item.fields)) return Object.assign(known, { app: item });
-  const element = buildForm(item, (field) => useSelection(field));
+  const element = buildForm(item, (field) => pickSelection(field));
   // Published again with other fields: keep what still fits.
   if (known) moveValues(known.app, known.element, item, element);
-  const form = { app: item, element };
+  const form = { app: item, element, target: known?.target ?? null };
   forms.set(item.slug, form);
   return form;
 }
@@ -138,22 +149,86 @@ function openApp(item, { keepFocus = false } = {}) {
   (element.querySelector('textarea, input, select') ?? $('title')).focus();
 }
 
-async function selectedText() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) throw new Error('No page is open.');
-  const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => String(window.getSelection() ?? '') });
-  return frame?.result ?? '';
-}
-
-async function useSelection(field) {
+// The button at a text field.
+async function pickSelection(field) {
   showMessage('');
   try {
-    const text = await selectedText();
-    if (!text.trim()) return showMessage('Select some text on the page first.');
-    if (!fillText(forms.get(app.slug).element, field, text)) showNotice('The selected text was longer than this box allows, so the end was left out.');
-  } catch {
-    showMessage("Chrome doesn't let NextFlow read this page yet. Click the NextFlow icon in Chrome's toolbar and try again. Chrome's own pages can't be read at all.");
+    placeText(field, await readSelectedText());
+  } catch (error) {
+    showMessage(error.message);
   }
+}
+
+// Puts text from a page in a field of the open form. Asks first when that
+// would replace something the person typed.
+function placeText(field, { text, target, problem }, note = '') {
+  const form = forms.get(app.slug);
+  if (hasTyped(form.element, field)) {
+    showNotice(`${note} “${field.label || field.name}” already has text you typed.`.trim(), [
+      ['Replace it with the selected text', () => (fill(), $('title').focus())],
+      ['Keep what I typed', () => {}],
+    ]);
+    return;
+  }
+  fill();
+
+  function fill() {
+    const notes = note ? [note] : [];
+    const actions = [];
+    if (!fillText(form.element, field, text)) notes.push('The selected text was longer than this box allows, so the end was left out.');
+    form.target = target;
+    if (problem === 'protected') notes.push("Chrome doesn't let extensions read this page, so line breaks may be missing.");
+    if (problem === 'frame') {
+      notes.push(`This text is part of ${new URL(target.origin).host}, shown inside the page, so line breaks may be missing.`);
+      actions.push(['Allow reading it', () => readAgain(field, { text, target })]);
+    }
+    showNotice(notes.join(' '), actions);
+  }
+}
+
+async function readAgain(field, before) {
+  const again = await readAgainWithAccess(before);
+  if (again) placeText(field, again);
+  else showNotice('The text could not be read again. You can correct it here.');
+}
+
+// ── Text picked in the right-click menu ────────────────────────────────────
+
+// Takes the text that background.js left for this window. Only one page gets
+// it, once, also when the panel is open in a tab as well.
+async function takePick() {
+  await ready;
+  const key = `pick:${windowId}`;
+  const pick = await navigator.locks.request('nextflow-pick', async () => {
+    const found = (await chrome.storage.session.get(key))[key];
+    if (found) await chrome.storage.session.remove(key);
+    return found;
+  });
+  if (!pick || Date.now() - pick.at > PICK_EXPIRES_MS) return;
+  // Just "Open NextFlow": what the panel shows is fine.
+  if (!pick.text.trim() && !pick.slug) return;
+  picked = pick;
+  const item = apps?.find((candidate) => candidate.slug === pick.slug);
+  if (item) applyPick(item);
+  else {
+    if (!pick.text.trim()) picked = null;
+    showTools();
+    if (pick.slug && apps) showMessage('That tool is no longer published. Choose another one.');
+  }
+  void refresh({ force: true });
+}
+
+function applyPick(item) {
+  const pick = picked;
+  picked = null;
+  // Forms stay as they are while the panel is open, so nothing is lost here.
+  const left = view === 'formView' && app.slug !== item.slug && hasTyped(forms.get(app.slug).element) ? app.name : '';
+  const note = left ? `What you typed in ${left} is kept.` : '';
+  openApp(item);
+  const field = textField(item);
+  if (pick.text.trim() && field) return placeText(field, pick, note);
+  forms.get(item.slug).target = pick.target;
+  showNotice(note);
 }
 
 let starting = false;
@@ -167,7 +242,8 @@ async function submit(event) {
     const { element } = forms.get(app.slug);
     const values = await collectValues(app, element);
     if (!values) return showMessage('Some fields need attention.');
-    const run = await createRun(app, values);
+    const run = await createRun(app, values, forms.get(app.slug).target);
+    markUsed(element);
     runs = await loadRuns();
     openRun(run.id);
     await followRuns();
@@ -300,6 +376,11 @@ $('clearForm').addEventListener('click', () => {
   forms.delete(app.slug);
   openApp(app);
 });
+$('dropPicked').addEventListener('click', () => {
+  picked = null;
+  renderTools();
+  $('search').focus();
+});
 $('search').addEventListener('input', renderTools);
 $('back').addEventListener('click', () => {
   if (list === 'resultsView') showResults();
@@ -333,8 +414,9 @@ addEventListener('focus', () => {
 });
 
 chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area === 'session' && changes[`pick:${windowId}`]?.newValue) return takePick();
   if (area !== 'local') return;
-  if (changes.connectionId || changes.apiKey || changes.baseUrl) return start(); // another workspace: nothing of the old one stays
+  if (changes.connectionId || changes.apiKey || changes.baseUrl) return void (ready = start()); // another workspace: nothing of the old one stays
   if (changes.apps) onAppsChanged(changes.apps.newValue ?? null);
   if (changes.runs) await onRunsChanged();
 });
@@ -354,4 +436,5 @@ async function start() {
   if (going) openRun(going.id);
 }
 
-await start();
+let ready = start();
+await takePick();

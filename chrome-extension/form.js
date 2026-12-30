@@ -7,7 +7,10 @@ const MAX_TEXT_FILE_CHARS = 200_000;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const TEXT_LIMITS = { text: 2_000, long_text: 50_000 };
 
-export const takesText = (field) => ['text', 'long_text', 'list'].includes(field.type);
+const takesText = (field) => ['text', 'long_text', 'list'].includes(field.type);
+
+// The field that gets text picked on a page: the roomiest one the tool has.
+export const textField = (app) => ['long_text', 'text', 'list'].map((type) => app.fields.find((field) => field.type === type)).find(Boolean);
 
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -65,10 +68,25 @@ function fieldControl(field, id) {
 }
 
 const wrapperOf = (form, name) => form.querySelector(`[data-name="${CSS.escape(name)}"]`);
-export const controlOf = (form, name) => wrapperOf(form, name)?.querySelector('input, textarea, select');
+const controlOf = (form, name) => wrapperOf(form, name)?.querySelector('input, textarea, select');
 
-// `onUseSelection(field)` runs when the person asks for the text selected on the page.
-export function buildForm(app, onUseSelection) {
+// ── What the person typed ──────────────────────────────────────────────────
+// Text from a page may replace text from a page, but never something typed
+// that was not used yet. Each control remembers what it held last time that
+// nothing would have been lost: empty, filled from a page, or just run.
+const contentOf = (control) => {
+  if (control.type === 'checkbox') return control.checked ? 'checked' : '';
+  return control.type === 'file' ? [...control.files].map((file) => file.name).join() : control.value;
+};
+const isTyped = (control) => contentOf(control) !== '' && contentOf(control) !== (control.dataset.known ?? '');
+const markKnown = (control) => (control.dataset.known = contentOf(control));
+const controlsOf = (form) => [...form.querySelectorAll('input, textarea, select')];
+
+export const hasTyped = (form, field) => (field ? [controlOf(form, field.name)] : controlsOf(form)).some(isTyped);
+export const markUsed = (form) => controlsOf(form).forEach(markKnown);
+
+// `onPickSelection(field)` runs when the person asks for the text selected on the page.
+export function buildForm(app, onPickSelection) {
   const form = el('div', { class: 'fields' });
   app.fields.forEach((field, index) => {
     const id = `field-${index}`;
@@ -79,7 +97,7 @@ export function buildForm(app, onUseSelection) {
     else wrapper.append(el('label', { for: id }, [name, field.required ? el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' }) : null]), control);
     if (takesText(field)) {
       wrapper.append(
-        el('button', { type: 'button', class: 'link', text: 'Use text selected on the page', 'aria-label': `Use text selected on the page for ${name}`, onclick: () => onUseSelection(field) })
+        el('button', { type: 'button', class: 'link', text: 'Use text selected on the page', 'aria-label': `Use text selected on the page for ${name}`, onclick: () => onPickSelection(field) })
       );
     }
     if (field.helpText) wrapper.append(el('small', { id: `${id}-help`, class: 'muted', text: field.helpText }));
@@ -137,7 +155,9 @@ export async function collectValues(app, form) {
 // Puts text in a field. Returns false when it was longer than the field allows and had to be cut.
 export function fillText(form, field, text) {
   const limit = TEXT_LIMITS[field.type] ?? Infinity;
-  controlOf(form, field.name).value = text.slice(0, limit);
+  const control = controlOf(form, field.name);
+  control.value = text.slice(0, limit);
+  markKnown(control);
   setFieldError(form, field.name, '');
   return text.length <= limit;
 }
@@ -151,6 +171,7 @@ export function moveValues(oldApp, oldForm, newApp, newForm) {
     if (field.type === 'checkbox') to.checked = from.checked;
     else if (from.type === 'file') to.files = from.files;
     else to.value = from.value;
+    if (from.dataset.known) to.dataset.known = from.dataset.known;
     // A dropdown choice that no longer exists leaves nothing chosen.
     if (field.type === 'dropdown' && to.selectedIndex < 0) to.value = '';
   }

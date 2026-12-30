@@ -32,6 +32,8 @@ export class FakeNextFlow {
   runs: Run[] = [];
   key = KEY;
   requests: string[] = [];
+  /** Ordinary web pages by path. 127.0.0.1 and localhost are two websites to Chrome. */
+  pages: Record<string, string> = {};
   /** What a new run looks like. The default is done at once. */
   nextRun: Partial<Run> = { status: 'success', result: { rewritten: 'Better text' } };
   /** Gets every request first: answer it, drop it, or do the work and drop the answer. */
@@ -46,6 +48,10 @@ export class FakeNextFlow {
   get port() {
     return (this.server.address() as AddressInfo).port;
   }
+  /** The same server under another name, so another website. */
+  get otherSite() {
+    return `http://localhost:${this.port}`;
+  }
   get url() {
     return `http://127.0.0.1:${this.port}`;
   }
@@ -59,6 +65,18 @@ export class FakeNextFlow {
   }
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    const page = this.pages[req.url ?? ''];
+    if (page !== undefined) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return void res.end(page);
+    }
+    // The shipped extension has no access to this address (nobody can press
+    // Allow in a test), so it is let in the way browsers let websites in.
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, idempotency-key' };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      return void res.end();
+    }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString();
@@ -67,7 +85,7 @@ export class FakeNextFlow {
     if (early === 'drop') return void req.socket.destroy();
     const answer = early && early !== 'drop-after' ? early : this.answer(req, body);
     if (early === 'drop-after') return void req.socket.destroy();
-    res.writeHead(answer.status, { 'Content-Type': 'application/json', ...answer.headers });
+    res.writeHead(answer.status, { 'Content-Type': 'application/json', ...cors, ...answer.headers });
     res.end(typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body));
   }
 

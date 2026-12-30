@@ -73,6 +73,43 @@ export class Extension {
     );
   }
 
+  async openPage(url: string) {
+    const page = await this.context.newPage();
+    await page.goto(url);
+    return page;
+  }
+
+  /**
+   * Chooses an item of the right-click menu. The menu itself is drawn by the
+   * operating system, so Chrome's message about the click is sent instead,
+   * with what Chrome would send: the selected text without its line breaks.
+   */
+  async chooseMenuItem(page: Page, menuItemId: string, { frameUrl, editable = false }: { frameUrl?: string; editable?: boolean } = {}) {
+    await page.bringToFront();
+    const frame = frameUrl ? page.frames().find((item) => item.url() === frameUrl)! : page.mainFrame();
+    const selected = await frame.evaluate(() => {
+      const box = document.activeElement as HTMLTextAreaElement | null;
+      return (box?.selectionStart != null ? box.value.slice(box.selectionStart, box.selectionEnd!) : '') || String(getSelection());
+    });
+    // Chrome numbers frames in its own way; the debugger knows which number is which page.
+    const info = { menuItemId, editable, pageUrl: page.url(), selectionText: selected.replace(/\s+/g, ' ').trim(), ...(frameUrl ? { frameUrl } : {}) };
+    await this.worker.evaluate(async (click) => {
+      const { chrome } = globalThis as any;
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      let frameId = 0;
+      if (click.frameUrl) {
+        // Frames of the page are numbered upwards; find the one with this address, or the one that can't be read.
+        const readable = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => location.href });
+        frameId = readable.find((item: any) => item.result === click.frameUrl)?.frameId;
+        for (let id = 1; frameId === undefined; id += 1) {
+          const error = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [id] }, func: () => 1 }).catch((reason: Error) => reason.message);
+          if (typeof error === 'string' && !error.startsWith('No frame')) frameId = id;
+        }
+      }
+      chrome.contextMenus.onClicked.dispatch({ ...click, frameId }, tab);
+    }, info);
+  }
+
   storage<T = any>(key: string, area = 'local'): Promise<T> {
     return this.worker.evaluate(async ([name, from]) => (await (globalThis as any).chrome.storage[from].get(name))[name], [key, area]);
   }

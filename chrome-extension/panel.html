@@ -28,6 +28,11 @@
           <button id="setupButton" class="primary" type="button">Connect</button>
         </div>
         <div id="tools" hidden>
+          <div id="picked" class="picked" hidden>
+            <p>Choose a tool for the selected text:</p>
+            <blockquote id="pickedText"></blockquote>
+            <button id="dropPicked" class="link" type="button">Cancel</button>
+          </div>
           <input id="search" type="search" placeholder="Search tools" aria-label="Search tools" />
           <ul id="appList" class="cards"></ul>
           <p id="emptyList" class="muted" hidden></p>

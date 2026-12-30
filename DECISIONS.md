@@ -13,3 +13,6 @@
 | 9 | Changing the address or key clears tools and results | They may belong to another workspace |
 | 10 | Results over 300 KB are read from NextFlow again instead of being kept | 20 results always fit in the browser's limit |
 | 11 | Extension tests click the real icon through Chrome's debugging protocol and use a copy with local host access for the rest | Permission prompts can't be answered in a test; the shipped manifest is tested too |
+| 12 | The right-click menu lists the first 20 tools that take text, in sidebar order; the rest open in the panel with the text waiting | A menu that needs scrolling is hard to use, and a fixed order lets people learn where a tool is |
+| 13 | The menu also shows in text boxes without a selection | The answer can then go in at the cursor (phase 3) |
+| 14 | One-line text fields are shown as a growing box in the extension | Selected text keeps its line breaks; Enter still sends the form |

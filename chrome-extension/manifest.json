@@ -11,7 +11,7 @@
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "panel.html" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
-  "permissions": ["storage", "activeTab", "scripting", "sidePanel"],
+  "permissions": ["storage", "activeTab", "scripting", "sidePanel", "contextMenus"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "minimum_chrome_version": "116"
 }

@@ -16,12 +16,14 @@ Status values: Not started / Built / QA passed. Evidence is listed in `docs/qa/`
 
 Covered by (`npm run test:extension`, `e2e-extension/panel.spec.ts`, real Chromium): 1.1 a real click on the icon opens the real side panel, which stays the same over navigation and other tabs. 1.2 close and reopen mid-run, before the start is confirmed, takeover by a second panel, and a browser restart mid-run. 1.3 21 runs, reopen, delete, clear. 1.4 double click, two clicks in one instant, start answer lost, panel closed mid-start, two panels, too old to repeat. 1.5 one test per message, server gone and back, offline and online. 1.6 axe on every screen at 320 px in light and dark, and a keyboard-only run.
 
-## Phase 2. Right-click on selected text — Not started
+## Phase 2. Right-click on selected text — Built
 - 2.1 Selecting text and right-clicking shows "NextFlow" with the user's tools that take text. Choosing one opens the panel with that tool and the exact selected text, including line breaks, filled in.
 - 2.2 The menu follows the published tools: new, renamed and unpublished tools are right after the list loads. Many tools stay usable.
 - 2.3 Works in normal pages, text boxes, editable areas and iframes. When not connected it leads to Connect. On pages Chrome protects there is a clear message.
 - 2.4 If the panel already shows another tool or a half-filled form, nothing the user typed is lost without warning.
 - 2.5 Pages are read only after a user action. No content script runs on all pages.
+
+Covered by `e2e-extension/menu.spec.ts`: 2.1 exact text from a page, text box and editable area. 2.2 menu contents for new, renamed, unpublished, 45 tools, odd names, 12 changes at once with no duplicate-id error, key refused, not connected. 2.3 frames of the same and of another website, protected pages, Connect. 2.4 asks before replacing typed text; other half-filled forms are kept and that is said. 2.5 the shipped manifest has no host permissions and no content scripts; the real activeTab limits are tested in the real side panel. The menu itself is drawn by the operating system: see the native run under phase 3.
 
 ## Phase 3. Insert the answer back — Not started
 - 3.1 Insert replaces the selected text, or puts the answer at the cursor, in the box the user was in: input, textarea, contenteditable, and React-controlled fields. The page's own undo works where the browser allows it.
