@@ -1,132 +1,149 @@
-# NextFlow roadmap: solving a practical problem
+# NextFlow roadmap: build a workflow once, use it on any website and in Chrome
 
-Researched 30 December 2026. Assumes the first customers are small and mid-sized
-**Indian businesses that buy from other businesses, and their accountants**. If that
-is wrong, items 2, 3, 4 and 7 change. Status of every item: **Proposed**.
+Researched 30 December 2026. This replaces the earlier invoice and GST roadmap, which
+focused on the wrong part of the product. Status of every item: **Proposed**.
 
-## The problem to solve
+## The product in one line
 
-> "Is this supplier bill correct, is it safe to pay, and what is the last date to pay it
-> before it costs us tax?"
+> Build a workflow, press Publish, and it works for your **visitors on your website** and
+> for your **team in Chrome**, with a person approving the answers that matter.
 
-NextFlow already reads a bill, checks its arithmetic, finds duplicates, matches the
-purchase order and records who approved it. It then stops: there is no supplier record,
-no GST number, no record of payment, and the only way out is a CSV file.
+## What works today (branch `fix/production-review`)
 
-## Why this problem
-
-| Fact | What it means for a buyer |
+| Where a published workflow runs | Today |
 | --- | --- |
-| Micro and small suppliers must be paid within 15 days, or up to 45 with a written agreement. Late amounts unpaid at year-end are not deductible that year (s.43B(h), now s.37(2)(g) of the Income-tax Act, 2025) | A missed date raises this year's tax |
-| Suppliers unpaid after 180 days: the GST credit is reversed, with interest (CGST Rule 37) | A second, separate deadline on the same bill |
-| In the GST portal's Invoice Management System, a bill nobody acts on counts as accepted | Wrong or duplicate bills reach the credit claim unless someone checks them |
-| Vyapar TaxOne (formerly Suvit) does bill-to-Tally entry for Rs 7,000 a year | Data entry alone is already cheap. Compete on control and deadlines |
+| Inside NextFlow, signed in | Works |
+| API and MCP, with a workspace key | Works |
+| Chrome extension | Works, but only as a small popup with a form |
+| **On a website, for visitors** | **Not possible.** Only the separate lead form can be embedded (`next.config.ts`, `/f/`) |
 
-Many sites say the Invoice Management System became mandatory on 1 April 2026. Others
-found no rule that says so. Do not repeat "mandatory" in the product or marketing.
+Putting the workspace API key in a web page is not a workaround: the key can run every
+app with API access (`src/modules/apps/api-keys.ts`), and any visitor could copy it.
+
+## First problem to solve: slow, uneven replies to enquiries
+
+Enquiries arrive on a website, in Gmail and in WhatsApp Web. Small teams answer late, and
+each person answers differently.
+
+1. A visitor fills in the workflow form on the company's website.
+2. The workflow sorts the enquiry and drafts an answer from the company's own rules.
+3. Simple answers show at once. Risky ones wait for a person to approve.
+4. When the same question arrives in Gmail or WhatsApp Web, staff select the text,
+   right-click, and run **the same workflow** in Chrome.
+
+Most pieces exist already: AI output, conditions, human review, create lead, save record.
+
+## What others offer
+
+| Product | Website | Chrome | Gap we can use |
+| --- | --- | --- | --- |
+| Pickaxe (from about $29 a month) | Five embed styles, client billing | None found | Built for selling AI chat tools |
+| MindStudio | Embedding | Extension that reads the page and selection | Test its approval step before claiming a gap |
+| n8n | Form pages and a chat widget | Small third-party add-ons | Technical to set up |
+
+Embedding alone is not special. The difference to prove is **one workflow in both places,
+with approval, versions and tests**. NextFlow already has the last three.
 
 ## Features, in build order
 
 | ID | Feature | Size | Depends on |
 | --- | --- | --- | --- |
-| R0 | Merge `fix/production-review` into `development` | - | Owner |
-| R1 | Suppliers and payment status | M | R0 |
-| R2 | GST details and checks | M | R1 |
-| R3 | Pay-by dates and alerts | M | R1 |
-| R4 | Tally export file | M | R1, R2 |
-| R5 | Send to Tally from the Chrome extension | M | R4 |
-| R6 | Bank-detail change warning | S | R1 |
-| R7 | Match bills against GSTR-2B | M (2 PRs) | R2 |
-| R8 | Bills by email | M | R0 |
-| R9 | Approval rules by amount | M | R0 |
-| R10 | Indian billing (Razorpay, rupee prices) | M | Owner |
+| W0 | Merge `fix/production-review` into `development` | - | Owner |
+| W1 | Public app page, with cost and abuse limits | M | W0 |
+| W2 | Website embed code | M | W1 |
+| W3 | Extension side panel that never loses a run | M | W0 |
+| W4 | Right-click and page details in the extension | M | W3 |
+| W5 | Keys limited to chosen apps | S | W0 |
+| W6 | Send Email step, and answers after approval | M | W1 |
+| W7 | "Enquiry desk" template | S | W2, W4, W6 |
+| W8 | Saved secrets for HTTP steps | M | W0 |
+| W9 | Results by channel | S | W1 |
+| W10 | Chrome Web Store release | S | W3, W4, W5 |
+| W11 | Homepage, pricing and plans for workflows | S | W2, W3 |
 
-### R0. Merge the newer code first
-`development` is 29 commits behind and has no `chrome-extension/`. Building there would
-repeat finished work and cause conflicts.
+### W0. Merge the newer code first
+`development` has no published apps and no extension. Nothing below can start there.
 
-### R1. Suppliers and payment status
-- A supplier has a name, GSTIN, Udyam number and class (micro, small, medium, none),
-  whether it is a trader, written payment terms, and bank details.
-- Existing invoices link to a supplier through `vendorKey`; no invoice is lost.
-- An approved invoice can be marked paid or part-paid with date, amount and reference.
-- Only Operators and above can record a payment; each change is in the activity log.
-- Builds on: `prisma/schema.prisma` (Invoice), `src/modules/invoices/normalize.ts`.
+### W1. Public app page, with cost and abuse limits
+- A **Website** switch on the app's Connect tab, off by default. Admins only.
+- The page has an unguessable address and needs no sign-in or API key.
+- A visitor sees only their own result. Step names, inputs of others, errors from outside
+  services and workspace details are never returned.
+- Limits per visitor and per app per day, plus a bot check. At the limit, visitors see a
+  polite message and the owner is told.
+- Website runs can use only a set share of the monthly AI allowance, so visitors cannot
+  stop the team's own work.
+- File fields are off for public pages in the first version.
+- Turning the switch off stops the page at once.
+- Builds on: `startAppRunAs` in `src/modules/apps/service.ts`, `src/lib/rate-limit.ts`,
+  and the public lead form in `src/app/f`.
 
-### R2. GST details and checks
-- Extract supplier GSTIN, buyer GSTIN, CGST, SGST, IGST and HSN/SAC.
-- Flag: malformed GSTIN or wrong check digit, a buyer GSTIN that is not yours, tax parts
-  that do not add up, and CGST/SGST used together with IGST.
-- Non-Indian invoices are not flagged for missing GST fields.
-- Accuracy is measured on real sample bills before release.
-- Builds on: `extraction-schema.ts`, `checks.ts`, and `evals/invoices` (arrives with R0).
+### W2. Website embed code
+- Copy one snippet: inline, or a button that opens a popup.
+- Works on plain HTML, WordPress and Shopify; each is tested on a real page.
+- Runs in an iframe, so it cannot read or break the host page. Height adjusts itself.
+- The owner lists allowed websites; other sites cannot frame it.
+- Colour, logo, button text and thank-you message can be set. Keyboard and phone friendly.
 
-### R3. Pay-by dates and alerts
-- Each unpaid bill shows its earliest deadline and the reason for it.
-- MSME date: 15 days, or the agreed term up to 45, from **acceptance of goods** (a new
-  field; the invoice date is only a labelled fallback).
-- Medium enterprises and traders are excluded; an unknown class shows "check supplier".
-- GST date: 180 days from the invoice date, based on the unpaid part.
-- Alerts 7 days and 1 day before, sent once each. A "due this week" list with totals.
-- Wording is reviewed by a chartered accountant and says it is a reminder, not advice.
-- Builds on: reminders cron, notifications by email.
+### W3. Extension side panel that never loses a run
+- Opens beside the page and stays open while the user works. Chrome 116 or later, which
+  the extension already requires.
+- Closing and reopening shows the run in progress and the last 20 results.
+- A dropped connection resumes the same run. Starting sends an Idempotency-Key, so one
+  click can never start two runs (**confirmed bug today**, `chrome-extension/popup.js`).
+- Browser tests run in CI.
 
-### R4. Tally export file
-- Export approved bills as TallyPrime purchase-voucher XML.
-- Map suppliers, expense heads and taxes to Tally ledgers once per workspace.
-- Debits equal credits; an unmapped bill is listed, not guessed.
-- Exporting twice does not create a second voucher (verify in TallyPrime).
-- Tested by importing into a real TallyPrime test company.
-- Builds on: `src/modules/invoices/export.ts`.
+### W4. Right-click and page details in the extension
+- Select text, right-click, choose an app: the panel opens with the text filled in.
+- A form field can be set to fill from the selection, page title, page address or page text.
+- The page is read only after a click, and the user sees what will be sent.
+- **Copy** and **Insert** put the answer in the reply box. Nothing is ever sent by itself.
+- Tested on Gmail and WhatsApp Web.
 
-### R5. Send to Tally from the Chrome extension
-TallyPrime accepts XML over HTTP on the user's own computer (port 9000 by default). A
-cloud server cannot reach that; an extension on that computer may. This gives the
-extension a job the website cannot do.
-- One click sends approved bills and shows Tally's result for each.
-- Asks for permission to reach only the local Tally address.
-- A lost connection never sends a bill twice.
-- **Do a one-day proof first**: Chrome tightened local-network access in 2025 and
-  developers report mixed results. If it fails, R4 still works.
+### W5. Keys limited to chosen apps
+- A key can be limited to chosen apps and given an end date.
+- Existing keys keep working. The extension shows only allowed apps.
 
-### R6. Bank-detail change warning
-- If a bill shows a different bank account or UPI ID from the supplier's saved one,
-  approval is blocked until an Admin confirms it with a note.
-- Account numbers are masked on screen and never written to logs.
+### W6. Send Email step, and answers after approval
+- A Send Email step using the existing email integration. Skipped in test runs.
+- If a website run needs approval, the visitor leaves an email and gets the approved answer.
+- Public workflows can email only the workspace's own addresses or the visitor who filled
+  in the form, with limits, so the form cannot be used to send spam.
 
-### R7. Match bills against GSTR-2B
-- PR 1: upload the GSTR-2B file and parse it. PR 2: show matched, missing from the
-  portal, missing from books, and amount differences.
-- Suggest Accept, Reject or Pending; the user acts on the GST portal themselves.
+### W7. "Enquiry desk" template
+- Ready in under 10 minutes: company facts, reply tone, and when to ask a person.
+- The workflow answers only from the facts given, and says when it does not know.
+- Comes with 10 test cases.
 
-### R8. Bills by email
-- Each workspace has a private address; PDF and image attachments become invoices.
-- Unknown senders are held for review. Existing size, type and duplicate checks apply.
+### W8. Saved secrets for HTTP steps
+- Headers are typed into the workflow today, so a key is stored in the workflow and in
+  every run's saved copy (`src/lib/execution/engine/nodes/http.ts`).
+- Secrets are stored encrypted, chosen by name, and never shown again or saved in runs.
 
-### R9. Approval rules by amount
-- Example: above Rs 50,000 needs two different approvers. The uploader cannot approve
-  their own bill when the rule is on.
+### W9. Results by channel
+- Runs, failures, waiting time and AI cost by website, Chrome, API and schedule.
 
-### R10. Indian billing
-Stripe is invite-only for Indian businesses. If you have no Stripe India account, paid
-plans cannot launch as built. Prices are also in dollars only.
+### W10. Chrome Web Store release
+- Privacy policy covers page text; each permission is explained; screenshots are ready.
+- Submitted only after the owner approves.
 
-## Test demand before building R4 onwards
-1. Show R1-R3 mock-ups to 5 businesses and 3 accountants.
-2. Ask for last month's bills: how many were late, duplicated or wrong?
-3. Continue if at least 3 of the 8 will pay or run a one-month pilot.
+### W11. Homepage, pricing and plans for workflows
+- Plans count invoices, leads and AI actions today. Add website runs and published apps.
+
+## Prove it before building everything
+Build W1 to W3, then put one real workflow on three businesses' websites for two weeks.
+Continue if at least two keep it switched on and reply faster than before.
 
 ## Left out for now
-- Making payments from the app: regulated and high risk.
-- Filing GST returns: established products already do it.
-- More lead features: a separate buyer, so it splits the effort.
-- WhatsApp intake: useful, but email proves the same need with less setup.
+- A chat widget: a form is quicker to finish and easier to check.
+- Reselling and client billing: Pickaxe is well ahead; decide after the trial.
+- Hundreds of integrations: HTTP steps cover the first customers.
+- More invoice and lead features: they pull the product away from workflows.
 
 ## Sources
-- MSME rule: taxtmi.com/article/detailed?id=17880, taxguru.in/?p=1060588, taxguru.in/?p=956147
-- 180 days: tallysolutions.com/gst/cgst-itc-rules-rule-36-37-42-86a-86b-and-key-provisions/
-- IMS: audcrix.com/blog/is-ims-mandatory-gst-invoice-management-system
-- Tally: help.tallysolutions.com/pre-requisites-for-integrations/
-- Chrome: developer.chrome.com/blog/local-network-access
-- Competitor price (written by a rival): aiaccountant.com/blog/vyapar-taxone-pricing
-- Stripe: support.stripe.com/questions/stripe-accounts-are-invite-only-in-india
+- pickaxe.co/ai/embeddable-chatbot and gappsy.com/tools/pickaxe
+- university.mindstudio.ai/docs/deployment-of-ai-agents/ai-agents-for-chrome-extension
+- docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.formtrigger, npmjs.com/package/@n8n/chat
+- chromewebstore.google.com/detail/geekbgiepmeejeggiphblbjcodegedef (n8n Workflow Trigger)
+- cirrusinsight.com/blog/response-time-statistics
+- developer.chrome.com/docs/extensions/reference/api/sidePanel
