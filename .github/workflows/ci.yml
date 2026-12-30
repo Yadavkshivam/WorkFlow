@@ -137,6 +137,34 @@ jobs:
           kill "$(cat next-server.pid)" || true
         fi
 
+  chrome-extension:
+    # The extension in a real Chromium, against a stand-in for the server: needs
+    # no secrets and no database.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: '.nvmrc'
+        cache: 'npm'
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+    - name: Install Chromium
+      run: npx playwright install --with-deps chromium
+    - name: Test the extension
+      run: npm run test:extension
+    - name: Make the zip for the Chrome Web Store
+      # Any public address will do; this proves the package passes its checks.
+      run: npm run extension:zip -- https://nextflow-ci.vercel.app
+    - name: Keep what failed tests looked like
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: extension-test-results
+        path: test-results/extension
+        retention-days: 7
+
   docker-image:
     # Proves the production image still builds; nothing is pushed.
     runs-on: ubuntu-24.04

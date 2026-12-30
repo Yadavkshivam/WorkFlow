@@ -17,13 +17,15 @@ After you change a file, press the reload button on the extension's card.
 
 The `key` in `manifest.json` gives this folder the same id on every computer: `agkopnnhoaedfdaidlpgicjhdoljagcd`. It is a public key; its private half was thrown away, because nothing needs it. The zip leaves `key` out, since the Chrome Web Store gives the extension an id of its own.
 
-### From a zip (to share)
+### From a zip (to share, or for the Chrome Web Store)
 
 ```bash
-npm run extension:zip
+npm run extension:zip -- https://nextflow.your-company.com   # or set APP_URL
 ```
 
-This creates `dist/nextflow-apps-extension-<version>.zip`. Whoever receives it unzips it and loads the folder with **Load unpacked** as above. To publish it in the Chrome Web Store instead, upload the zip in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) (one-time $5 developer fee, then Google reviews it).
+This creates `dist/nextflow-extension-<version>.zip` for that one address: nobody has to type it, and Chrome doesn't ask for access to it again. The zip holds only what the extension uses, and is not made when something is wrong (a wrong address, a missing file, a key, code from the web). For a test on your own computer: `npm run extension:zip -- http://localhost:3000 --allow-http`.
+
+Whoever receives it unzips it and loads the folder with **Load unpacked** as above. How to publish it: [docs/CHROME_WEB_STORE.md](../docs/CHROME_WEB_STORE.md).
 
 ## Connect it
 
@@ -58,7 +60,7 @@ Plain ES modules, no build step and no dependencies.
 
 | File | Purpose |
 | --- | --- |
-| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting`, `contextMenus` and `identity` (the Connect window). Access to your NextFlow address is asked for only when you connect (optional host permissions). |
+| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting`, `contextMenus` and `identity` (the Connect window). Access to your NextFlow address is asked for only when you connect (optional host permissions); the zip has it from the start. Other websites are asked for one by one, and only with https. |
 | `background.js` | Opens the side panel when the icon is clicked, keeps the right-click menu up to date, and hands the clicked text to the panel. |
 | `menu.js` | What the right-click menu shows. |
 | `page.js` | Reads the selected text or a picture from a page, and inserts an answer. |
@@ -69,7 +71,7 @@ Plain ES modules, no build step and no dependencies.
 | `runs.js` | Keeps track of runs, so none is lost or started twice. |
 | `store.js` | The address, the key and the list of tools, in `chrome.storage.local` on this computer. |
 | `connection.js` | Connecting and disconnecting. |
-| `config.js` | The address of NextFlow, when the extension is made for one. |
+| `config.js` | The address of NextFlow. Empty here; `npm run extension:zip` fills it in. |
 | `api.js` | Calls `GET /api/public/apps`, `POST /api/public/apps/<app>/runs` and `GET /api/public/apps/runs/<run>`, and the addresses under `/api/public/extension` and `/api/public/builder`, with `Authorization: Bearer <key>`. |
 | `options.html` / `options.js` | The settings page: connect, disconnect, API key. |
 

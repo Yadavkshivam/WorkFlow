@@ -56,6 +56,7 @@ export default async function ConnectChromePage({ searchParams }: { searchParams
       {canConnect ? (
         <>
           <p className="mt-5 text-sm text-zinc-300">The extension in this browser can then run every tool of this workspace, and create and change tools, as you. Disconnect any time in the extension or in NextFlow under Settings.</p>
+          <p className="mt-3 text-xs text-zinc-400">The text, pictures and files you put in a tool are sent to NextFlow and, for AI steps, to its AI provider. <a href="/privacy#chrome" target="_blank" className="underline hover:text-white">What the extension reads, sends and keeps</a></p>
           <ConnectForm fields={{ ...fields, workspace_id: workspace.id }} cancelUrl={answerUrl(request, { error: 'access_denied' })} />
         </>
       ) : (

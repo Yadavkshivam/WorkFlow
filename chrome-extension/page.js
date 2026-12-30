@@ -147,6 +147,10 @@ const originOf = (url) => {
   }
 };
 
+// Chrome's question for one website. False when the person says no, and for
+// websites without a secure connection, which the extension never asks for.
+const allowSite = (origin) => chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
+
 // The text the right-click menu was opened on, exactly as it is on the page.
 // `info` and `tab` come from Chrome. Without access to the page there is only
 // Chrome's own version of the text, which has no line breaks. `problem` says why:
@@ -163,7 +167,7 @@ export async function readClickedText(info, tab) {
 // Asks for access to the website the text comes from, then reads it again.
 // Call it from a click: Chrome shows a question.
 export async function readAgainWithAccess({ text, target }) {
-  if (!(await chrome.permissions.request({ origins: [`${target.origin}/*`] }))) return null;
+  if (!(await allowSite(target.origin))) return null;
   const again = await read(target, text);
   return again.problem ? null : again;
 }
@@ -282,7 +286,7 @@ async function dataToFile(data, url) {
 // Asks for access to the website of the picture, then gets it. Call it from a click.
 export async function readPictureWithAccess({ url }) {
   const origin = originOf(url);
-  if (!(await chrome.permissions.request({ origins: [`${origin}/*`] }))) throw new Error(`Without access to ${new URL(origin).host} the picture can't be read. ${OTHER_WAY}`);
+  if (!(await allowSite(origin))) throw new Error(`Without access to ${new URL(origin).host} the picture can't be read. ${OTHER_WAY}`);
   return fetchPicture(url);
 }
 
@@ -339,7 +343,7 @@ export async function insertIntoPage(text, target) {
     if (/^No (document|frame)/.test(error.message)) throw new Error(PROBLEMS.changed);
     if (!needsAccess(error) || !target.origin) throw error;
     // The box is in a frame of another website.
-    if (!(await chrome.permissions.request({ origins: [`${target.origin}/*`] }))) {
+    if (!(await allowSite(target.origin))) {
       throw new Error(`Without access to ${new URL(target.origin).host} the text can't be inserted. Use Copy instead.`);
     }
     return outcome(await insertAt(tab.id, place, input));

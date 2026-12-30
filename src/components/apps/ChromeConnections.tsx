@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { loadChromes, removeChrome } from '@/actions/chrome';
 import type { ChromeSummary } from '@/modules/apps/chrome';
+import { CHROME_STORE_URL } from '@/lib/site';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -35,7 +36,11 @@ export function ChromeConnections({ canAdmin }: { canAdmin: boolean }) {
       <div className="text-zinc-400">
         <p>Use your tools on any web page: right-click text or a picture, and put the answer back where you need it.</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
-          <li>Add the NextFlow extension to Chrome.</li>
+          {CHROME_STORE_URL ? (
+            <li><a href={CHROME_STORE_URL} target="_blank" rel="noreferrer" className="text-purple-300 underline underline-offset-2">Add the NextFlow extension to Chrome</a>.</li>
+          ) : (
+            <li>Add the NextFlow extension to Chrome. <a href="/docs#chrome" className="text-purple-300 underline underline-offset-2">How to add it from a file</a></li>
+          )}
           <li>Click its icon and press <strong className="font-semibold text-zinc-200">Connect</strong>. This website opens and shows what will be connected.</li>
           <li>Press <strong className="font-semibold text-zinc-200">Connect</strong> there. Every published tool is now in Chrome, also the ones published later.</li>
         </ol>

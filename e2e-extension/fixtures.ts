@@ -50,7 +50,7 @@ export class Extension {
       // The full browser: the smaller headless shell has no extensions.
       ...(executablePath ? { executablePath } : { channel: 'chromium' }),
       headless: true,
-      args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--no-proxy-server'],
+      args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--no-proxy-server', '--enable-unsafe-extension-debugging'], // the last one: older versions need it for clickIcon
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     // Right after it is installed, for a few milliseconds, nothing listens for clicks yet.

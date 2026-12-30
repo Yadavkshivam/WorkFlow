@@ -4,6 +4,8 @@ Target setup: **Vercel** (web app) + **Neon** (Postgres) + **Clerk** (sign-in) +
 
 Run `npm run check:env` at any point. It lists what's still missing, without printing secret values.
 
+**In this order:** database and settings (1–7), migrations (1.3), web app (8), background tasks (5.3), schedules (9), then the Chrome extension (12). Updating an existing installation: see [Updating](#updating).
+
 ## 1. Database (Neon)
 
 1. Create a project and copy the **pooled** connection string as `DATABASE_URL` (the app uses it). Keep the **direct** connection string (without `-pooler` in the host) for migrations: Prisma Migrate takes a session lock that a transaction pooler doesn't hold reliably.
@@ -29,9 +31,9 @@ Run `npm run check:env` at any point. It lists what's still missing, without pri
 2. Team workspaces (optional):
    - Turn on Organizations and add the roles `org:owner` and (optionally) `org:viewer`. Give `org:owner` to the person who runs each team: only an Owner can export or delete a team workspace, and Clerk's default `org:admin` maps to Admin.
    - Set `NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED=true`.
-   - Add a webhook to `https://<domain>/api/webhooks/clerk` for `organization.*` and `organizationMembership.*` events.
-   - Set its signing secret as `CLERK_WEBHOOK_SIGNING_SECRET`.
-3. Chrome extension (optional): set `CHROME_EXTENSION_IDS` to the extension's id (Chrome Web Store dashboard), so people can connect it with one click. Several ids are separated by commas. Without it they can only paste an API key. For teams the webhook above has to work too, because it is how NextFlow learns that someone left; add the event `user.deleted` to it, so a deleted account loses access as well.
+   - Add a webhook to `https://<domain>/api/webhooks/clerk` for these events: `organization.created`, `organization.updated`, `organization.deleted`, `organizationMembership.created`, `organizationMembership.updated`, `organizationMembership.deleted` and `user.deleted`.
+   - Set its signing secret as `CLERK_WEBHOOK_SIGNING_SECRET`. Without it, people in teams can't connect their Chrome: it is how NextFlow learns that someone left.
+3. Chrome extension: see section 12.
 
 ## 3. File storage (Cloudflare R2)
 
@@ -42,9 +44,9 @@ Run `npm run check:env` at any point. It lists what's still missing, without pri
    [{ "AllowedOrigins": ["https://<domain>"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
    ```
 
-## 4. AI (Anthropic)
+## 4. AI (Groq or Anthropic)
 
-Set `ANTHROPIC_API_KEY`. Make sure `AI_PROVIDER`, `INVOICE_AI_PROVIDER` and `LEAD_AI_PROVIDER` are **not** `mock`. The default model is `claude-opus-5-5`; override it with `INVOICE_AI_MODEL` / `LEAD_AI_MODEL`. Server-side refusal fallback is turned on in the request.
+Set `GROQ_API_KEY` (free plan: small limits, reads photos but no PDFs) or `ANTHROPIC_API_KEY` (paid, reads PDFs too); details in section 7. Then run `npm run check:ai`: it sends one real text and one real photo, and has to answer -20 for +40 and -60. Make sure `AI_PROVIDER`, `WORKFLOW_AI_PROVIDER`, `INVOICE_AI_PROVIDER` and `LEAD_AI_PROVIDER` are **not** `mock`. The default Anthropic model is `claude-opus-5-5`; override it with `INVOICE_AI_MODEL` / `LEAD_AI_MODEL`. Server-side refusal fallback is turned on in the request.
 
 ## 5. Background jobs (Trigger.dev, recommended)
 
@@ -76,7 +78,7 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 - Security:
   - `APP_ENCRYPTION_KEY`: generate with `openssl rand -base64 32`, set once and never change it. Changing it makes existing webhook secrets unreadable; rotate those instead.
   - `CRON_SECRET`: a long random string.
-- `APP_URL=https://<domain>`
+- `APP_URL=https://<domain>`, also while building: it is written into the public pages for search engines, and into the Chrome extension.
 - Email (optional): `RESEND_API_KEY` and a verified `EMAIL_FROM` address.
 - Rate limits (required): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Production refuses to run the in-memory limiter, because each server instance would count separately. On exactly one server (a single Docker container) you may set `RATE_LIMIT_ALLOW_MEMORY=true` instead.
 - Error tracking (recommended): create a Next.js project in Sentry and set `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser). Optional: `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.1`). Personal data collection is switched off in `src/lib/sentry-privacy.ts`.
@@ -106,27 +108,32 @@ The `Dockerfile` builds a production image (non-root user, health check on `/api
 Put the container behind a reverse proxy or load balancer that appends the caller's address to `X-Forwarded-For`. Per-IP rate limits use the entry that your proxies added: set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app (default `1`). Don't expose the container directly, or callers can choose their own address.
 
 ```bash
-docker build -t nextflow --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_... .
+docker build -t nextflow --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_... --build-arg APP_URL=https://<domain> .
 docker run --rm -e DATABASE_URL=... nextflow npx prisma migrate deploy
 docker run -d -p 3000:3000 --env-file .env.production nextflow
 ```
 
+When you start the server yourself, don't use `next start --hostname 127.0.0.1`: Next.js then answers no request at all. Leave the option out, or use `localhost` or `0.0.0.0`.
+
 For local development in containers, `docker compose up --build` starts Postgres, applies migrations and runs the app with hot reload on http://localhost:3000.
 
-## 9. Reminder runner
+## 9. Schedules
 
-`/api/cron/reminders` must be called every few minutes. Pick one option:
+`/api/cron/reminders` (lead reminders, and failing runs whose process died) and `/api/cron/apps` (tools that run every hour, day or week) must be called every few minutes. Pick one option:
 
-- **GitHub Actions (any Vercel plan):** `.github/workflows/reminders.yml` runs every 10 minutes. Set the repository variable `APP_URL` and the secret `CRON_SECRET`.
+- **GitHub Actions (any Vercel plan):** `.github/workflows/reminders.yml` and `app-schedules.yml` run every 10 minutes. Set the repository variable `APP_URL` and the secret `CRON_SECRET`.
 - **Vercel Cron (Pro plan):** add this to `vercel.json`. Vercel sends the `CRON_SECRET` automatically.
 
   ```json
-  "crons": [{ "path": "/api/cron/reminders", "schedule": "*/5 * * * *" }]
+  "crons": [
+    { "path": "/api/cron/reminders", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/apps", "schedule": "*/10 * * * *" }
+  ]
   ```
 
 ## 10. CI
 
-`.github/workflows/ci.yml` runs a production dependency audit (fails on high or critical advisories), type-check, lint, tests with a coverage floor (against a throwaway Postgres service), the build, and a Docker image build. To require these checks before merging, see `docs/BRANCH_PROTECTION.md`. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
+`.github/workflows/ci.yml` runs a production dependency audit (fails on high or critical advisories), type-check, lint, tests with a coverage floor (against a throwaway Postgres service), the build, a Docker image build, and the Chrome extension in a real browser (a separate job that needs no secrets). To require these checks before merging, see `docs/BRANCH_PROTECTION.md`. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
 
 ## 11. Smoke test after deploy
 
@@ -137,7 +144,26 @@ For local development in containers, `docker compose up --build` starts Postgres
 5. Create a hosted form source, submit it from a private window, and check the lead is scored. Draft and approve a follow-up.
 6. Schedule a reminder 10 minutes out. After the runner fires, it shows as sent (and is emailed if Resend is set up).
 7. Stripe test or live: upgrade to Starter. Settings shows Starter within seconds. Open Manage billing.
-8. Restore drill: create a Neon branch from a point in time and connect to it once. That proves backups work.
+8. Press **Create**, describe a tool that adds up a photo, try it with a photo of `+40` and `-60` (the answer is -20), publish and run it.
+9. Chrome: connect the extension, right-click selected text and run a tool, insert the answer, then disconnect.
+10. `https://<domain>/robots.txt` and `/sitemap.xml` show your domain, and a link to the homepage shows its picture in a chat app.
+11. Restore drill: create a Neon branch from a point in time and connect to it once. That proves backups work.
+
+## 12. Chrome extension
+
+1. **Before it is in the store** you can use it from a file. Run `npm run extension:zip` with `APP_URL` set (or `npm run extension:zip -- https://<domain>`), unzip `dist/nextflow-extension-<version>.zip` and load the folder on `chrome://extensions` (Developer mode, Load unpacked). Chrome shows an id of 32 letters there.
+2. Set `CHROME_EXTENSION_IDS` to that id and deploy again, so people can connect with one click. Without it they can only paste an API key. For teams the Clerk webhook of section 2 has to work.
+3. **Publish it** with `docs/CHROME_WEB_STORE.md`: texts, permission reasons, pictures and every step. It needs your own Chrome Web Store developer account.
+4. **After Google approves it:** put the id from the store in `CHROME_EXTENSION_IDS` (several ids are separated by commas; take test ids out), set `NEXT_PUBLIC_CHROME_STORE_URL` to its store page, and build and deploy again. The homepage, docs and settings then link to the store.
+
+## Updating
+
+1. Back up the database (Neon: create a branch).
+2. Run `npm run check:env` with the production settings; new since the last release: `CHROME_EXTENSION_IDS`, `NEXT_PUBLIC_CHROME_STORE_URL` (both optional), and `user.deleted` in the Clerk webhook.
+3. **Migrations first**: `DATABASE_URL="<direct neon url>" npx prisma migrate deploy`. They only add tables, columns and indexes, so the version that is still running keeps working. New code on the old schema does not.
+4. Deploy the web app.
+5. Redeploy the Trigger.dev tasks, if you use them: they run the same workflow steps, and an old task doesn't know the Calculate step.
+6. When files in `chrome-extension/` changed: raise `version` in `manifest.json`, make a new zip and upload it.
 
 ## Rollback
 

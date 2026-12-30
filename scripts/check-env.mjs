@@ -26,12 +26,21 @@ need('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'Clerk production instance');
 need('CLERK_SECRET_KEY', 'Clerk production instance');
 if (has('CLERK_SECRET_KEY') && env.CLERK_SECRET_KEY.startsWith('sk_test_')) warnings.push('CLERK_SECRET_KEY is a development key (sk_test_); use the production instance for launch');
 need('APP_URL', 'public https URL used in links, emails and Stripe redirects');
-if (has('APP_URL') && !env.APP_URL.startsWith('https://')) problems.push('APP_URL must start with https://');
+if (has('APP_URL')) {
+  try {
+    const { protocol, hostname, pathname } = new URL(env.APP_URL);
+    if (protocol !== 'https:') problems.push('APP_URL must start with https://');
+    if (/(^|\.)example\.(com|org|net)$/.test(hostname)) problems.push('APP_URL is still the example address');
+    if (pathname !== '/') warnings.push('APP_URL should be only the address of the website, without a path');
+  } catch {
+    problems.push('APP_URL is not a full address, such as https://nextflow.your-company.com');
+  }
+}
 
 // Security
 need('APP_ENCRYPTION_KEY', 'encrypts webhook secrets (openssl rand -base64 32)');
 if (has('APP_ENCRYPTION_KEY') && Buffer.from(env.APP_ENCRYPTION_KEY, 'base64').length !== 32) problems.push('APP_ENCRYPTION_KEY must be 32 bytes, base64-encoded');
-need('CRON_SECRET', 'protects /api/cron/reminders');
+need('CRON_SECRET', 'protects /api/cron/reminders and /api/cron/apps');
 want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled');
 
 // Chrome extension
@@ -42,6 +51,12 @@ for (const id of (env.CHROME_EXTENSION_IDS ?? '').split(',').map((item) => item.
 }
 if (has('CHROME_EXTENSION_IDS') && env.NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED === 'true' && !has('CLERK_WEBHOOK_SIGNING_SECRET')) {
   problems.push('CLERK_WEBHOOK_SIGNING_SECRET is missing — people in teams cannot connect Chrome without it');
+}
+
+if (has('NEXT_PUBLIC_CHROME_STORE_URL')) {
+  if (!/^https:\/\/(chromewebstore|chrome)\.google\.com\//.test(env.NEXT_PUBLIC_CHROME_STORE_URL)) problems.push('NEXT_PUBLIC_CHROME_STORE_URL must be the extension\'s page on https://chromewebstore.google.com/');
+  else if (!has('CHROME_EXTENSION_IDS')) problems.push('CHROME_EXTENSION_IDS is missing — people who install the extension from the store could not connect it');
+  else if (!env.CHROME_EXTENSION_IDS.split(',').some((id) => env.NEXT_PUBLIC_CHROME_STORE_URL.includes(id.trim()))) warnings.push('NEXT_PUBLIC_CHROME_STORE_URL shows an extension whose id is not in CHROME_EXTENSION_IDS');
 }
 
 // AI

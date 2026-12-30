@@ -83,6 +83,9 @@ Uploaded files go to `.data/storage` locally. Jobs run right after the response;
 | `npm test` | Unit tests; database tests run only when `TEST_DATABASE_URL` is set |
 | `npm run db:migrate` | Apply Prisma migrations (`prisma migrate deploy`) |
 | `npm run check:env` | Report missing or invalid production settings (never prints secrets) |
+| `npm run check:ai` | Try the AI key with one real text and one real photo |
+| `npm run test:extension` | Test the Chrome extension in a real Chromium |
+| `npm run extension:zip` | Make the extension's zip for the Chrome Web Store, for the address in `APP_URL` |
 
 ### Tests
 

@@ -31,7 +31,7 @@ export function normalizeBaseUrl(value) {
     throw new Error('Enter the full address, e.g. https://nextflow.example.com');
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Use an http or https address.');
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
   if (url.protocol === 'http:' && !local) throw new Error('Use https (plain http is only allowed for localhost).');
   return url.origin;
 }

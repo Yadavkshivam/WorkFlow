@@ -3,7 +3,9 @@
  *
  * Settings outside src/ that broke before and that no other test runs.
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const read = (file: string) => readFileSync(path.resolve(__dirname, '../../..', file), 'utf8');
@@ -22,5 +24,36 @@ describe('secret scan', () => {
 describe('servers for tests', () => {
   it.each(['.github/workflows/ci.yml', 'playwright.config.ts', 'package.json', 'Dockerfile', 'docker-compose.yml'])('%s never starts Next.js as 127.0.0.1, where it hangs', (file) => {
     expect(read(file)).not.toMatch(/next (start|dev)[^\n]*127\.0\.0\.1|HOSTNAME=127/);
+  });
+});
+
+describe('continuous integration', () => {
+  it('tests the extension in a browser it installs itself', () => {
+    const job = read('.github/workflows/ci.yml').split('  chrome-extension:')[1].split('  docker-image:')[0];
+    expect(job.indexOf('npx playwright install --with-deps chromium')).toBeGreaterThan(0);
+    expect(job.indexOf('npm run test:extension')).toBeGreaterThan(job.indexOf('npx playwright install'));
+    // Nothing in the tests may depend on one computer.
+    for (const file of ['e2e-extension/playwright.config.ts', 'e2e-extension/fixtures.ts', 'e2e-extension/fake-nextflow.ts']) expect(read(file)).not.toMatch(/\/opt\/|\/home\/|\/Users\//);
+  });
+});
+
+describe('npm run check:env', () => {
+  const good = {
+    DATABASE_URL: 'postgresql://u:p@db.neon.tech/x', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_live_x', CLERK_SECRET_KEY: 'live', APP_URL: 'https://tools.acme-shop.in', APP_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'), CRON_SECRET: 'x', GROQ_API_KEY: 'x',
+    R2_ACCOUNT_ID: 'x', R2_ACCESS_KEY_ID: 'x', R2_SECRET_ACCESS_KEY: 'x', R2_BUCKET: 'x', UPSTASH_REDIS_REST_URL: 'x', UPSTASH_REDIS_REST_TOKEN: 'x', CHROME_EXTENSION_IDS: 'a'.repeat(32),
+  };
+  // In an empty folder, so no .env file of this computer is read.
+  const check = (change: Record<string, string>) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [path.resolve(__dirname, '../../../scripts/check-env.mjs')], { cwd: tmpdir(), env: { PATH: process.env.PATH, ...good, ...change } as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
+    return { status, text: stdout + stderr };
+  };
+  it('accepts complete settings and names what is wrong', () => {
+    expect(check({})).toEqual(expect.objectContaining({ status: 0 }));
+    expect(check({ APP_URL: 'https://app.example.com' }).text).toContain('FAIL  APP_URL is still the example');
+    expect(check({ APP_URL: 'tools.acme-shop.in' }).text).toContain('FAIL  APP_URL is not a full address');
+    expect(check({ NEXT_PUBLIC_CHROME_STORE_URL: 'https://evil.example/x' }).status).toBe(1);
+    expect(check({ NEXT_PUBLIC_CHROME_STORE_URL: `https://chromewebstore.google.com/detail/nextflow/${'a'.repeat(32)}` })).toEqual(expect.objectContaining({ status: 0 }));
+    expect(check({ NEXT_PUBLIC_CHROME_STORE_URL: `https://chromewebstore.google.com/detail/nextflow/${'b'.repeat(32)}` }).text).toContain('warn  NEXT_PUBLIC_CHROME_STORE_URL shows');
+    expect(check({ NEXT_PUBLIC_CHROME_STORE_URL: 'https://chromewebstore.google.com/detail/x', CHROME_EXTENSION_IDS: '' }).text).toContain('FAIL  CHROME_EXTENSION_IDS is missing');
   });
 });
