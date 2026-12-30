@@ -1,0 +1,73 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ProblemBuilder } from '@/components/builder/ProblemBuilder';
+import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
+
+jest.mock('@/actions/builder', () => ({ describeProblem: jest.fn(), publishFromBuilder: jest.fn(), undoChange: jest.fn() }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
+
+const view = (extra: object = {}) => ({
+  workflowId: 'wf1', name: 'Profit checker', problems: [], published: null, graph: { nodes: [], edges: [] },
+  steps: [{ id: 'read', label: 'Read the numbers', does: 'AI reads the file or photo' }],
+  fields: [{ id: 'note', name: 'note', label: 'Your note', type: 'text', required: true }],
+  ...extra,
+});
+const reply = (body: unknown, ok = true) => ({ ok, json: async () => body });
+
+describe('ProblemBuilder', () => {
+  beforeEach(() => jest.resetAllMocks());
+
+  it('goes from a description to a try, a change and an undo', async () => {
+    const user = userEvent.setup();
+    jest.mocked(describeProblem).mockResolvedValueOnce({ ok: true, data: { summary: 'Adds up your note.', view: view() } } as never);
+    render(<ProblemBuilder slug="me" canUseChrome />);
+    expect(screen.getByRole('button', { name: 'Build it for me' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Describe your problem'), 'Plus means earned, minus means spent');
+    await user.click(screen.getByRole('button', { name: 'Build it for me' }));
+    expect(await screen.findByText('Adds up your note.')).toBeInTheDocument();
+    expect(window.location.search).toBe('?workflow=wf1');
+
+    // The first status check is lost; the run is still shown.
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce(reply({ runId: 'run1' }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(reply({ run: { id: 'run1', status: 'success', result: { total: -20 }, error: null } })) as never;
+    await user.type(screen.getByLabelText(/Your note/), '+40 -60');
+    await user.click(screen.getByRole('button', { name: 'Try it' }));
+    expect(await screen.findByText('-20', undefined, { timeout: 5000 })).toBeInTheDocument();
+
+    jest.mocked(describeProblem).mockResolvedValueOnce({ ok: true, data: { summary: 'Now in Hindi too.', view: view() } } as never);
+    await user.type(screen.getByLabelText('What should change?'), 'Also in Hindi');
+    await user.click(screen.getByRole('button', { name: 'Change it' }));
+    expect(await screen.findByText('Now in Hindi too.')).toBeInTheDocument();
+    expect(describeProblem).toHaveBeenLastCalledWith(expect.objectContaining({ workflowId: 'wf1', lastRunId: 'run1', history: ['Plus means earned, minus means spent'] }));
+    expect(screen.getByLabelText(/Your note/)).toHaveValue('+40 -60');
+
+    jest.mocked(undoChange).mockResolvedValueOnce({ ok: true, data: view() } as never);
+    await user.click(screen.getByRole('button', { name: /Undo/ }));
+    expect(await screen.findByText('Adds up your note.')).toBeInTheDocument();
+  }, 15000);
+
+  it('keeps the words when building fails', async () => {
+    const user = userEvent.setup();
+    jest.mocked(describeProblem).mockResolvedValueOnce({ ok: false, error: 'The AI provider is busy.' } as never);
+    render(<ProblemBuilder slug="me" canUseChrome />);
+    await user.click(screen.getByRole('button', { name: /Teacher/ }));
+    const words = (screen.getByLabelText('Describe your problem') as HTMLTextAreaElement).value;
+    await user.click(screen.getByRole('button', { name: 'Build it for me' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The AI provider is busy.');
+    expect(screen.getByLabelText('Describe your problem')).toHaveValue(words);
+  });
+
+  it('asks again before replacing a form people already use', async () => {
+    const user = userEvent.setup();
+    jest.mocked(publishFromBuilder)
+      .mockResolvedValueOnce({ ok: false, breaking: ['"Your note" was removed'] } as never)
+      .mockResolvedValueOnce({ ok: true, data: view({ published: { slug: 'profit', inChrome: true } }) } as never);
+    render(<ProblemBuilder slug="me" canUseChrome initial={view() as never} />);
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    await user.click(await screen.findByRole('button', { name: 'Publish anyway' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Open Profit checker' })).toHaveAttribute('href', '/w/me/apps/profit'));
+    expect(publishFromBuilder).toHaveBeenLastCalledWith('wf1', expect.objectContaining({ acknowledgeBreaking: true, inChrome: true }));
+  });
+});

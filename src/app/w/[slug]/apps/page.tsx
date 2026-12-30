@@ -18,15 +18,15 @@ export default async function AppsPage() {
       <h1 className="text-3xl font-bold tracking-tight">Apps</h1>
       <p className="mt-2 max-w-2xl text-sm text-zinc-400">
         Workflows published as tools for the whole workspace. People fill in a form and get the result; they never need the canvas.
-        To add one, open a workflow and press <span className="font-medium text-zinc-200">Publish</span>.
+        To add one, describe your problem under <span className="font-medium text-zinc-200">Create</span>, or publish a workflow.
       </p>
 
       {apps.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-dashed border-zinc-700 py-20 text-center">
           <LayoutGrid className="mx-auto mb-3 h-8 w-8 text-zinc-600" />
           <p className="text-sm text-zinc-400">No apps published yet.</p>
-          <Link href={`${base}/workflows`} className="mt-4 inline-block text-sm font-medium text-purple-400 hover:text-purple-300">
-            Go to workflows →
+          <Link href={`${base}/create`} className="mt-4 inline-block text-sm font-medium text-purple-400 hover:text-purple-300">
+            Create your first one →
           </Link>
         </div>
       ) : (

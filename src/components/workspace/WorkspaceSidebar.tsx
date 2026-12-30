@@ -13,11 +13,13 @@ import {
   ListChecks,
   Settings,
   ShoppingCart,
+  Sparkles,
   Users,
   Workflow,
 } from "lucide-react";
 
 const NAV = [
+  { href: "/create", label: "Create", icon: Sparkles, editorOnly: true },
   { href: "", label: "Overview", icon: LayoutDashboard },
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/purchase-orders", label: "Purchase orders", icon: ShoppingCart },
@@ -70,7 +72,7 @@ export function WorkspaceSidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-4 pb-4 space-y-1">
-        {NAV.filter((item) => !("adminOnly" in item && item.adminOnly) || role === "OWNER" || role === "ADMIN").map(({ href, label, icon: Icon }) => {
+        {NAV.filter((item) => (!("adminOnly" in item) || role === "OWNER" || role === "ADMIN") && (!("editorOnly" in item) || role !== "VIEWER")).map(({ href, label, icon: Icon }) => {
           const target = `${base}${href}`;
           const active = href === "" ? pathname === base : pathname.startsWith(target);
           return (
@@ -99,7 +101,7 @@ export function WorkspaceSidebar({
             Apps
           </Link>
           {apps.length === 0 ? (
-            <p className="px-3 py-1 text-xs text-zinc-600">Publish a workflow to add it here.</p>
+            <p className="px-3 py-1 text-xs text-zinc-600">Create one and publish it to see it here.</p>
           ) : (
             apps.map((app) => {
               const target = `${base}/apps/${app.slug}`;

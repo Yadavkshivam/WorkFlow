@@ -307,6 +307,11 @@ $('copyResult').addEventListener('click', async () => {
 const openSettings = () => chrome.runtime.openOptionsPage();
 $('openSettings').addEventListener('click', openSettings);
 $('setupButton').addEventListener('click', openSettings);
+// The key can only run apps, so creating one happens in NextFlow, signed in.
+$('createApp').addEventListener('click', async () => {
+  const { baseUrl } = await getSettings();
+  chrome.tabs.create({ url: `${baseUrl}/create` });
+});
 $('openTab').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') }));
 
 loadApps();

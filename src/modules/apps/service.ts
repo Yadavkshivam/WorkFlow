@@ -357,13 +357,14 @@ export type AppRunDetail = {
 export async function getAppRun(
   workspaceId: string,
   runId: string,
-  options: { exposedVia?: 'apiEnabled' | 'mcpEnabled' } = {}
+  options: { exposedVia?: 'apiEnabled' | 'mcpEnabled'; practice?: boolean } = {}
 ): Promise<AppRunDetail | null> {
   const run = await db.workflowRun.findFirst({
     where: {
       id: runId,
       workspaceId,
-      appVersionId: { not: null },
+      // Practice runs belong to a workflow that may not be published yet.
+      ...(options.practice ? { appVersionId: null, source: 'test' } : { appVersionId: { not: null } }),
       ...(options.exposedVia ? { appVersion: { app: { [options.exposedVia]: true } } } : {}),
     },
     select: {

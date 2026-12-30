@@ -1,0 +1,196 @@
+/**
+ * @jest-environment node
+ *
+ * The guided "Create" screen end to end: describe a problem, practise, change
+ * it, undo, publish, against a real Postgres with the mock AI provider.
+ *   TEST_DATABASE_URL=postgresql://postgres:devpass@localhost:55432/nextflow_test?sslmode=disable npx jest --runInBand builder.integration
+ */
+type MockSession = { userId: string | null; orgId: string | null; orgRole: string | null; orgSlug: string | null };
+let mockSession: MockSession = { userId: null, orgId: null, orgRole: null, orgSlug: null };
+
+jest.mock('server-only', () => ({}));
+jest.mock('next/cache', () => ({ revalidatePath: jest.fn(), unstable_noStore: jest.fn() }));
+jest.mock('@trigger.dev/sdk/v3', () => ({ tasks: { trigger: jest.fn() } }));
+jest.mock('@clerk/nextjs/server', () => ({
+  auth: jest.fn(async () => mockSession),
+  clerkClient: jest.fn(async () => ({ organizations: { getOrganization: async () => ({ name: 'Acme Ltd' }) } })),
+}));
+
+jest.mock('@/integrations/ai/workflow-assistant', () => {
+  const actual = jest.requireActual('@/integrations/ai/workflow-assistant');
+  return { ...actual, getWorkflowAssistant: jest.fn(actual.getWorkflowAssistant) };
+});
+
+import { db } from '@/lib/db';
+import { getActiveWorkspace } from '@/lib/auth/workspace';
+import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
+import { loadAppRecords } from '@/actions/apps';
+import * as assistant from '@/integrations/ai/workflow-assistant';
+import { POST as startPractice } from '@/app/api/builder/[workflowId]/runs/route';
+import { GET as practiceStatus } from '@/app/api/builder/runs/[runId]/route';
+import { GET as appRunStatus } from '@/app/api/apps/runs/[runId]/route';
+import { getBuilderView } from '@/modules/apps/builder';
+import { listApiApps, listSidebarApps } from '@/modules/apps/service';
+import type { WorkflowSpec } from '@/modules/apps/assistant-spec';
+
+const TEST_URL = process.env.TEST_DATABASE_URL ?? '';
+const describeDb = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(TEST_URL) ? describe : describe.skip;
+
+const asAlice = () => (mockSession = { userId: 'user_alice', orgId: null, orgRole: null, orgSlug: null });
+const asBob = () => (mockSession = { userId: 'user_bob', orgId: null, orgRole: null, orgSlug: null });
+const ORG = { orgId: 'org_builder', orgSlug: 'builder' };
+const asMember = () => (mockSession = { userId: 'user_erin', orgId: ORG.orgId, orgRole: 'org:member', orgSlug: ORG.orgSlug });
+const asViewer = () => (mockSession = { userId: 'user_frank', orgId: ORG.orgId, orgRole: 'org:viewer', orgSlug: ORG.orgSlug });
+
+const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
+const ok = <T,>(result: { ok: boolean; data?: T; error?: string }) => {
+  if (!result.ok) throw new Error(`Action failed: ${result.error}`);
+  return result.data as T;
+};
+const practise = (workflowId: string, inputs: unknown) =>
+  startPractice(new Request('http://localhost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs }) }), params({ workflowId }));
+
+async function finished(runId: string) {
+  for (let i = 0; i < 200; i += 1) {
+    const { run } = await (await practiceStatus(new Request('http://localhost'), params({ runId }))).json();
+    if (run && run.status !== 'running') return run;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('run did not finish');
+}
+
+describeDb('guided Create screen', () => {
+  let workflowId: string;
+  let firstRunId: string;
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = TEST_URL;
+    process.env.AI_PROVIDER = 'mock';
+    delete process.env.TRIGGER_PROJECT_REF;
+    await db.$executeRawUnsafe('TRUNCATE "WorkflowApp", "WorkflowAppVersion", "WorkflowRun", "Workflow", "AuditLog", "Member", "Workspace" CASCADE');
+  });
+  afterAll(async () => {
+    delete process.env.AI_PROVIDER;
+    await db.$disconnect();
+  });
+
+  it('builds and saves a workflow from a description', async () => {
+    asAlice();
+    const { view, summary } = ok(await describeProblem({ request: 'Rewrite my sentence in a professional style' }));
+    workflowId = view.workflowId;
+    expect(summary).toBeTruthy();
+    expect(view.fields).toHaveLength(1);
+    expect(view.steps).toEqual([expect.objectContaining({ does: 'AI reads it and works out the answer' })]);
+    expect(view.problems).toEqual([]);
+    expect(view.published).toBeNull();
+    expect(await db.workflow.count()).toBe(1);
+    expect(await db.auditLog.count({ where: { action: 'workflow.created_from_description', targetId: workflowId } })).toBe(1);
+  });
+
+  it('leaves nothing behind when the AI fails', async () => {
+    asAlice();
+    jest.mocked(assistant.getWorkflowAssistant).mockReturnValueOnce({ name: 'broken', design: async () => { throw new Error('boom'); } });
+    expect(await describeProblem({ request: 'Something that fails' })).toEqual({ ok: false, error: 'Something went wrong. Please try again.' });
+    expect(await db.workflow.count()).toBe(1);
+  });
+
+  it('practises on real input before it is published', async () => {
+    asAlice();
+    const missing = await practise(workflowId, {});
+    expect(missing.status).toBe(422);
+    expect(Object.keys((await missing.json()).fieldErrors)).toEqual(['details']);
+
+    const response = await practise(workflowId, { details: 'i want leave tomorrow' });
+    expect(response.status).toBe(200);
+    firstRunId = (await response.json()).runId;
+    const run = await finished(firstRunId);
+    expect(run.status).toBe('success');
+    expect(run.result).toEqual(expect.objectContaining({ summary: expect.any(String) }));
+    // A practice run is not an app run.
+    expect((await appRunStatus(new Request('http://localhost'), params({ runId: firstRunId }))).status).toBe(404);
+  });
+
+  it('changes it from plain feedback, shows the AI the last try, and can undo', async () => {
+    asAlice();
+    const { workspace } = await getActiveWorkspace();
+    const before = await getBuilderView(workspace.id, workflowId);
+    const mock = assistant.getWorkflowAssistant();
+    const design = jest.fn(mock.design.bind(mock));
+    jest.mocked(assistant.getWorkflowAssistant).mockReturnValueOnce({ name: 'spy', design });
+
+    const { view } = ok(await describeProblem({ workflowId, request: 'Also save each result', history: ['Rewrite my sentence'], lastRunId: firstRunId }));
+    expect(view.steps.map((step) => step.does)).toContain('Saves the result');
+    expect(design.mock.calls[0][0]).toEqual(expect.objectContaining({ guided: true, lastRun: expect.stringContaining('i want leave tomorrow') }));
+
+    // Practice never writes records.
+    const run = await finished((await (await practise(workflowId, { details: 'hello' })).json()).runId);
+    expect(run.status).toBe('success');
+    expect(await db.appRecord.count({ where: { workflowId } })).toBe(0);
+
+    const undone = ok(await undoChange(workflowId, before.graph as Parameters<typeof undoChange>[1]));
+    expect(undone.steps).toEqual(before.steps);
+  });
+
+  it('does not overwrite an edit made elsewhere while the AI was working', async () => {
+    asAlice();
+    const mock = assistant.getWorkflowAssistant();
+    jest.mocked(assistant.getWorkflowAssistant).mockReturnValueOnce({
+      name: 'slow',
+      design: async (input) => {
+        await db.workflow.update({ where: { id: workflowId }, data: { name: 'Renamed on the canvas' } });
+        return mock.design(input);
+      },
+    });
+    const result = await describeProblem({ workflowId, request: 'Also save each result' });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining('changed somewhere else') });
+  });
+
+  it('publishes to the sidebar and, when asked, to Chrome', async () => {
+    asAlice();
+    const { workspace } = await getActiveWorkspace();
+    const quiet = ok(await publishFromBuilder(workflowId, { name: 'Rewriter', description: 'x'.repeat(900), inChrome: false }) as any) as any;
+    expect(quiet.published).toEqual({ slug: 'rewriter', inChrome: false });
+    expect((await listSidebarApps(workspace.id)).map((app) => app.name)).toEqual(['Rewriter']);
+    expect(await listApiApps(workspace.id)).toEqual([]);
+
+    const chrome = ok(await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', inChrome: true }) as any) as any;
+    expect(chrome.published.inChrome).toBe(true);
+    expect((await listApiApps(workspace.id)).map((app) => app.slug)).toEqual(['rewriter']);
+  });
+
+  it('asks before publishing a form that people already use differently', async () => {
+    asAlice();
+    const spec: WorkflowSpec = {
+      name: 'Rewriter', summary: '',
+      inputs: [{ name: 'sentence', label: 'वाक्य', type: 'long_text', required: true, options: [], helpText: '' }],
+      steps: [{ id: 'analyse', type: 'aiStructuredNode', label: 'Rewrite', instruction: 'Rewrite it', outputFields: [{ name: 'answer', type: 'text', description: '' }], template: '', prompt: '', systemPrompt: '', conditionLeft: '', conditionOperator: 'equals', conditionRight: '', httpMethod: 'GET', httpUrl: '', httpHeaders: '', httpBody: '', reviewTitle: '', reviewInstructions: '', collection: '' }],
+      connections: [{ from: 'inputs', fromHandle: 'sentence', to: 'analyse' }, { from: 'analyse', fromHandle: 'Result', to: 'result' }],
+    };
+    jest.mocked(assistant.getWorkflowAssistant).mockReturnValueOnce({ name: 'fixed', design: async () => ({ spec, model: 'fixed' }) });
+    const { view } = ok(await describeProblem({ workflowId, request: 'Ask for a sentence in Hindi' }));
+    expect(view.fields[0].label).toBe('वाक्य');
+    const blocked = await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', inChrome: false });
+    expect(blocked).toEqual({ ok: false, breaking: expect.any(Array) });
+    expect((await publishFromBuilder(workflowId, { name: 'Rewriter', description: '', inChrome: false, acknowledgeBreaking: true })).ok).toBe(true);
+  });
+
+  it('keeps other workspaces and viewers out', async () => {
+    asBob();
+    expect(await describeProblem({ workflowId, request: 'Change it please' })).toEqual({ ok: false, error: 'Workflow not found.' });
+    expect(await undoChange(workflowId, { nodes: [], edges: [] })).toEqual({ ok: false, error: 'Workflow not found.' });
+    expect((await practise(workflowId, { details: 'x' })).status).toBe(404);
+    expect((await practiceStatus(new Request('http://localhost'), params({ runId: firstRunId }))).status).toBe(404);
+
+    asViewer();
+    expect((await describeProblem({ request: 'Build something' })).ok).toBe(false);
+    expect((await practise(workflowId, {})).status).toBe(403);
+  });
+
+  it('lets an Operator publish but not open Chrome access', async () => {
+    asMember();
+    const { view } = ok(await describeProblem({ request: 'Summarise my notes' }));
+    const result = ok(await publishFromBuilder(view.workflowId, { name: 'Notes', description: '', inChrome: true }) as any) as any;
+    expect(result.published).toEqual({ slug: 'notes', inChrome: false });
+    expect(ok(await loadAppRecords((await db.workflowApp.findFirstOrThrow({ where: { workflowId: view.workflowId } })).id))).toEqual([]);
+  });
+});

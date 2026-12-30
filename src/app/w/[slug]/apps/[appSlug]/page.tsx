@@ -30,6 +30,7 @@ export default async function AppPage({ params }: { params: Promise<{ slug: stri
         workflowId: app.workflowId,
       }}
       fields={app.fields}
+      createHref={`/w/${workspace.slug}/create?workflow=${app.workflowId}`}
       initialRuns={runs}
       canRun={hasRole(role, "OPERATOR")}
       canEdit={hasRole(role, "OPERATOR")}

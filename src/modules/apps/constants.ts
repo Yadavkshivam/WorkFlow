@@ -52,3 +52,17 @@ export const STEP_NAMES: Record<string, string> = {
   createLeadNode: 'Create lead',
   responseNode: 'Result',
 };
+
+// The same steps in everyday words, for the guided Create screen.
+export const STEP_EXPLANATIONS: Record<string, string> = {
+  groqNode: 'AI writes an answer',
+  cropImageNode: 'Cuts out part of the picture',
+  templateNode: 'Puts the text together',
+  aiStructuredNode: 'AI reads it and works out the answer',
+  extractNode: 'AI reads the file or photo',
+  conditionNode: 'Decides what happens next',
+  httpNode: 'Calls another service',
+  humanReviewNode: 'Waits for a person to approve',
+  saveRecordNode: 'Saves the result',
+  createLeadNode: 'Adds a lead',
+};

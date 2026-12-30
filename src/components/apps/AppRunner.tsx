@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Circle, Clock, Loader2, Pause, Pencil, Play, Plus, RotateCcw, XCircle } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Loader2, Pause, Pencil, Play, Plus, RotateCcw, Sparkles, XCircle } from 'lucide-react';
 import type { PublishedField } from '@/modules/apps/fields';
 import { humanize } from '@/modules/apps/fields';
 import type { AppRunDetail, AppRunSummary } from '@/modules/apps/service';
@@ -204,6 +204,7 @@ export function AppRunner({
   canRun,
   canEdit,
   canAdmin = false,
+  createHref,
 }: {
   app: AppInfo;
   fields: PublishedField[];
@@ -211,6 +212,7 @@ export function AppRunner({
   canRun: boolean;
   canEdit: boolean;
   canAdmin?: boolean;
+  createHref?: string;
 }) {
   const [tab, setTab] = useState<'use' | 'records' | 'tests' | 'connect'>('use');
   const [values, setValues] = useState<FormValues>(() => initialFormValues(fields));
@@ -372,6 +374,15 @@ export function AppRunner({
         </div>
         <div className="flex items-center gap-3 text-xs text-zinc-500">
           <span>Version {app.version}</span>
+          {canEdit && createHref && (
+            <Link
+              href={createHref}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-300 transition-colors hover:border-purple-500 hover:text-white"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Improve it
+            </Link>
+          )}
           {canEdit && (
             <Link
               href={`/workflow/${app.workflowId}`}

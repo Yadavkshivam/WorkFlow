@@ -41,6 +41,7 @@ This creates `dist/nextflow-apps-extension-<version>.zip`. Whoever receives it u
 
 - Click the icon, pick an app, fill in the form and press **Run**. The popup waits for the result (up to five minutes).
 - **Use text selected on the page** fills a text field with whatever you selected on the current page.
+- **Solve a new problem** opens NextFlow, where you describe a problem in your own words and publish the tool it builds. It then shows up here.
 - Files: image fields take PNG, JPEG, WebP or GIF; file fields also take a PDF or a text file. Each file can be up to 4 MB.
 - Chrome may close the popup while a file picker is open. Use the ↗ button to open the extension in a tab, where it stays open.
 - When an app pauses for human review, the popup says so; the result appears in NextFlow after someone approves it.
