@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>NextFlow</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="panel">
+    <header>
+      <button id="back" class="icon" type="button" title="Back" aria-label="Back" hidden>&larr;</button>
+      <h1 id="title" tabindex="-1">NextFlow</h1>
+      <button id="openSettings" class="icon" type="button" title="Settings" aria-label="Settings">&#x2699;</button>
+    </header>
+
+    <nav id="nav" aria-label="NextFlow">
+      <button id="showTools" type="button">Tools</button>
+      <button id="showResults" type="button">Results</button>
+    </nav>
+
+    <main>
+      <p id="message" role="alert" hidden></p>
+      <p id="notice" role="status" hidden></p>
+
+      <section id="toolsView" hidden>
+        <div id="setup" hidden>
+          <p id="setupText"></p>
+          <button id="setupButton" class="primary" type="button">Connect</button>
+        </div>
+        <div id="tools" hidden>
+          <input id="search" type="search" placeholder="Search tools" aria-label="Search tools" />
+          <ul id="appList" class="cards"></ul>
+          <p id="emptyList" class="muted" hidden></p>
+          <button id="createApp" class="secondary" type="button">Solve a new problem</button>
+        </div>
+      </section>
+
+      <section id="resultsView" hidden>
+        <p id="noRuns" class="muted">Nothing here yet. The last 20 results are kept in this browser.</p>
+        <ul id="runList" class="cards"></ul>
+        <button id="clearRuns" class="secondary" type="button">Clear finished results</button>
+      </section>
+
+      <section id="formView" hidden>
+        <p id="appDescription" class="muted"></p>
+        <form id="appForm" novalidate>
+          <div id="formSlot"></div>
+          <button type="submit" class="primary">Run</button>
+          <button id="clearForm" type="button" class="link">Clear the form</button>
+        </form>
+      </section>
+
+      <section id="runView" hidden>
+        <p id="runStatus" class="status" role="status"></p>
+        <p id="runTime" class="muted"></p>
+        <div id="result"></div>
+        <div class="row">
+          <button id="copyResult" class="secondary" type="button" hidden>Copy</button>
+          <button id="runAgain" class="secondary" type="button">Run again</button>
+          <button id="deleteRun" class="secondary" type="button">Delete</button>
+        </div>
+        <p id="aiNote" class="muted" hidden>AI can make mistakes. Check numbers and facts before you rely on them.</p>
+      </section>
+    </main>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

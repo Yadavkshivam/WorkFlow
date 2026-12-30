@@ -11,6 +11,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:e2e": "playwright test",
+    "test:extension": "playwright test --config e2e-extension/playwright.config.ts",
     "check:env": "node scripts/check-env.mjs",
     "check:ai": "node --env-file=.env --conditions=react-server --import tsx scripts/check-ai.ts",
     "seed:demo": "node --conditions=react-server --import tsx scripts/seed-demo.ts",

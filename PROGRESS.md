@@ -6,13 +6,15 @@ no tool is built for one use only.
 
 Status values: Not started / Built / QA passed. Evidence is listed in `docs/qa/`.
 
-## Phase 1. Side panel that never loses a run — Not started
+## Phase 1. Side panel that never loses a run — Built
 - 1.1 Clicking the toolbar icon opens the side panel. It stays open while the user moves between tabs and pages.
 - 1.2 Closing and reopening the panel, or restarting the browser, shows a run that is still going and then its result.
 - 1.3 The last 20 results are listed with tool, time and status, and can be reopened and cleared.
 - 1.4 One press of Run can never start two runs: double click, lost connection, retry and reopening all lead to one run on the server (Idempotency-Key).
 - 1.5 A lost connection while waiting keeps waiting and recovers. Clear messages for: no network, wrong address, key revoked, tool unpublished, limit reached, run failed, waiting for approval.
 - 1.6 The panel works from 320 px wide, by keyboard, and in light and dark mode.
+
+Covered by (`npm run test:extension`, `e2e-extension/panel.spec.ts`, real Chromium): 1.1 a real click on the icon opens the real side panel, which stays the same over navigation and other tabs. 1.2 close and reopen mid-run, before the start is confirmed, takeover by a second panel, and a browser restart mid-run. 1.3 21 runs, reopen, delete, clear. 1.4 double click, two clicks in one instant, start answer lost, panel closed mid-start, two panels, too old to repeat. 1.5 one test per message, server gone and back, offline and online. 1.6 axe on every screen at 320 px in light and dark, and a keyboard-only run.
 
 ## Phase 2. Right-click on selected text — Not started
 - 2.1 Selecting text and right-clicking shows "NextFlow" with the user's tools that take text. Choosing one opens the panel with that tool and the exact selected text, including line breaks, filled in.

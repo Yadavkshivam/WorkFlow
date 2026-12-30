@@ -1,0 +1,157 @@
+// The form of a tool, built from its fields.
+import { $, el } from './dom.js';
+
+// Same limits the NextFlow form uses, checked here so people get a quick answer.
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_TEXT_FILE_CHARS = 200_000;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const TEXT_LIMITS = { text: 2_000, long_text: 50_000 };
+
+export const takesText = (field) => ['text', 'long_text', 'list'].includes(field.type);
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+}
+
+// Image fields take PNG, JPEG, WebP or GIF; file fields also take a PDF or a text file (sent as text).
+async function readUpload(field, file) {
+  if (file.size > MAX_FILE_BYTES) throw new Error('The file must be 4 MB or smaller.');
+  if (IMAGE_TYPES.includes(file.type)) return fileToDataUrl(file);
+  if (field.type === 'image') throw new Error('Upload a PNG, JPEG, WebP or GIF image.');
+  if (file.type === 'application/pdf') return fileToDataUrl(file);
+  const text = await file.text();
+  if (text.length > MAX_TEXT_FILE_CHARS) throw new Error(`The file is too long (max ${MAX_TEXT_FILE_CHARS.toLocaleString()} characters of text).`);
+  return text;
+}
+
+// A one-line text field is a textarea too, so text with line breaks keeps them.
+// Enter still sends the form, as in any one-line box.
+function sendOnEnter(event) {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!event.repeat) event.target.form.requestSubmit();
+}
+
+function fieldControl(field, id) {
+  const common = { id, name: field.name, placeholder: field.placeholder, 'aria-required': field.required ? 'true' : undefined };
+  switch (field.type) {
+    case 'long_text':
+      return el('textarea', { ...common, rows: 5, maxLength: TEXT_LIMITS.long_text });
+    case 'list':
+      return el('textarea', { ...common, rows: 3, placeholder: field.placeholder || 'One item per line' });
+    case 'number':
+      return el('input', { ...common, type: 'number', step: 'any' });
+    case 'date':
+      return el('input', { ...common, type: 'date' });
+    case 'checkbox':
+      return el('input', { id, name: field.name, type: 'checkbox' });
+    case 'dropdown':
+      return el('select', common, [
+        el('option', { value: '', text: field.required ? 'Choose…' : '(none)' }),
+        ...(field.options ?? []).map((option) => el('option', { value: option, text: option })),
+      ]);
+    case 'image':
+      return el('input', { ...common, type: 'file', accept: IMAGE_TYPES.join(',') });
+    case 'file':
+      return el('input', { ...common, type: 'file', accept: `application/pdf,${IMAGE_TYPES.join(',')},text/*,.txt,.md,.csv,.json` });
+    default:
+      return el('textarea', { ...common, class: 'one-line', rows: 1, maxLength: TEXT_LIMITS.text, onkeydown: sendOnEnter });
+  }
+}
+
+const wrapperOf = (form, name) => form.querySelector(`[data-name="${CSS.escape(name)}"]`);
+export const controlOf = (form, name) => wrapperOf(form, name)?.querySelector('input, textarea, select');
+
+// `onUseSelection(field)` runs when the person asks for the text selected on the page.
+export function buildForm(app, onUseSelection) {
+  const form = el('div', { class: 'fields' });
+  app.fields.forEach((field, index) => {
+    const id = `field-${index}`;
+    const control = fieldControl(field, id);
+    const name = field.label || field.name;
+    const wrapper = el('div', { class: 'field', 'data-name': field.name });
+    if (field.type === 'checkbox') wrapper.append(el('label', { class: 'check' }, [control, ` ${name}`]));
+    else wrapper.append(el('label', { for: id }, [name, field.required ? el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' }) : null]), control);
+    if (takesText(field)) {
+      wrapper.append(
+        el('button', { type: 'button', class: 'link', text: 'Use text selected on the page', 'aria-label': `Use text selected on the page for ${name}`, onclick: () => onUseSelection(field) })
+      );
+    }
+    if (field.helpText) wrapper.append(el('small', { id: `${id}-help`, class: 'muted', text: field.helpText }));
+    wrapper.append(el('small', { id: `${id}-error`, class: 'error', hidden: true }));
+    control.setAttribute('aria-describedby', `${field.helpText ? `${id}-help ` : ''}${id}-error`);
+    form.append(wrapper);
+  });
+  if (app.fields.length === 0) form.append(el('p', { class: 'muted', text: 'This tool needs no input. Press Run.' }));
+  return form;
+}
+
+export function setFieldError(form, name, message) {
+  const wrapper = wrapperOf(form, name);
+  if (!wrapper) return;
+  const slot = wrapper.querySelector('small.error');
+  slot.textContent = message || '';
+  slot.hidden = !message;
+  if (message) controlOf(form, name).setAttribute('aria-invalid', 'true');
+  else controlOf(form, name).removeAttribute('aria-invalid');
+}
+
+export function showFieldErrors(form, errors) {
+  for (const [name, message] of Object.entries(errors)) setFieldError(form, name, message);
+  form.querySelector('[aria-invalid]')?.focus();
+}
+
+async function readValue(field, control) {
+  if (field.type === 'checkbox') return control.checked;
+  if (field.type === 'image' || field.type === 'file') return control.files[0] ? readUpload(field, control.files[0]) : '';
+  if (field.type === 'list') return control.value.split('\n').map((item) => item.trim()).filter(Boolean);
+  // A number box with something else in it reports an empty value.
+  if (control.validity.badInput) throw new Error(field.type === 'number' ? 'Enter a number.' : 'Enter a real date.');
+  return control.value;
+}
+
+// The values to send, or null when something needs attention (shown at the field).
+export async function collectValues(app, form) {
+  const values = {};
+  const errors = {};
+  for (const field of app.fields) {
+    setFieldError(form, field.name, '');
+    try {
+      const value = await readValue(field, controlOf(form, field.name));
+      const empty = typeof value === 'string' ? !value.trim() : Array.isArray(value) && value.length === 0;
+      if (field.required && empty) errors[field.name] = 'This field is required.';
+      else values[field.name] = value;
+    } catch (error) {
+      errors[field.name] = error.message;
+    }
+  }
+  showFieldErrors(form, errors);
+  return Object.keys(errors).length > 0 ? null : values;
+}
+
+// Puts text in a field. Returns false when it was longer than the field allows and had to be cut.
+export function fillText(form, field, text) {
+  const limit = TEXT_LIMITS[field.type] ?? Infinity;
+  controlOf(form, field.name).value = text.slice(0, limit);
+  setFieldError(form, field.name, '');
+  return text.length <= limit;
+}
+
+// After a tool was published again: what was filled in moves to the new form.
+export function moveValues(oldApp, oldForm, newApp, newForm) {
+  for (const field of newApp.fields) {
+    if (oldApp.fields.find((old) => old.name === field.name)?.type !== field.type) continue;
+    const from = controlOf(oldForm, field.name);
+    const to = controlOf(newForm, field.name);
+    if (field.type === 'checkbox') to.checked = from.checked;
+    else if (from.type === 'file') to.files = from.files;
+    else to.value = from.value;
+    // A dropdown choice that no longer exists leaves nothing chosen.
+    if (field.type === 'dropdown' && to.selectedIndex < 0) to.value = '';
+  }
+}

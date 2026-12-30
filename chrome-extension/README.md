@@ -1,6 +1,6 @@
 # NextFlow Apps for Chrome
 
-A Chrome extension that runs your published NextFlow workflow apps from any page. Pick an app, fill in its form (or use text you selected on the page), and see the result in the popup.
+A Chrome extension that runs your published NextFlow workflow apps from any page. It opens in Chrome's side panel and stays there while you move between tabs. Pick a tool, fill in its form (or use text you selected on the page), and see the result.
 
 It uses the public app API with a workspace API key, so it works with any NextFlow server you can reach: your local dev server, staging or production.
 
@@ -39,20 +39,38 @@ This creates `dist/nextflow-apps-extension-<version>.zip`. Whoever receives it u
 
 ## Use it
 
-- Click the icon, pick an app, fill in the form and press **Run**. The popup waits for the result (up to five minutes).
-- **Use text selected on the page** fills a text field with whatever you selected on the current page.
+- Click the icon to open the side panel, pick a tool, fill in the form and press **Run**.
+- You can close the panel, lose the connection or restart Chrome while a tool is running. Open the panel again and it carries on where it was. One press of **Run** is always one run.
+- **Results** keeps the last 20 results in this browser. Open one again, delete it, or clear them all.
+- **Use text selected on the page** fills a text field with whatever you selected on the current page. If Chrome doesn't allow it yet, click the NextFlow icon on that page first.
 - **Solve a new problem** opens NextFlow, where you describe a problem in your own words and publish the tool it builds. It then shows up here.
 - Files: image fields take PNG, JPEG, WebP or GIF; file fields also take a PDF or a text file. Each file can be up to 4 MB.
-- Chrome may close the popup while a file picker is open. Use the ↗ button to open the extension in a tab, where it stays open.
-- When an app pauses for human review, the popup says so; the result appears in NextFlow after someone approves it.
+- When a tool pauses for approval, the panel says so, and shows the result after someone approves it in NextFlow.
 
 ## How it works
 
+Plain ES modules, no build step and no dependencies.
+
 | File | Purpose |
 | --- | --- |
-| `manifest.json` | Manifest V3. Asks for `storage`, `activeTab` and `scripting`, and for access to your NextFlow address only when you save it (optional host permissions). |
+| `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab` and `scripting`. Access to your NextFlow address is asked for only when you save it (optional host permissions). |
+| `background.js` | Opens the side panel when the icon is clicked. |
+| `panel.html` / `panel.js` | The side panel: tools, form, runs and results. |
+| `form.js`, `result.js`, `dom.js` | Building a form from a tool's fields, showing a result, creating elements. |
+| `runs.js` | Keeps track of runs, so none is lost or started twice. |
+| `store.js`, `connection.js` | The address, the key and the list of tools, in `chrome.storage.local` on this computer. |
 | `api.js` | Calls `GET /api/public/apps`, `POST /api/public/apps/<app>/runs` and `GET /api/public/apps/runs/<run>` with `Authorization: Bearer <key>`. |
-| `popup.html` / `popup.js` | App list, the form built from each app's fields, and the result. |
-| `options.html` / `options.js` | Server address and API key, stored in `chrome.storage.local` on this computer. |
+| `options.html` / `options.js` | The settings page. |
 
-Results are shown as text only (never as HTML), so a result cannot run code in the extension.
+**Runs.** Each run is written down with its Idempotency-Key before it is sent. If the answer to the start is lost, the same request is sent again with the same key and NextFlow answers with the first run. What was sent (it can hold photos) is kept only until NextFlow confirms the start. After 23 hours an unconfirmed start is not repeated, because the server forgets keys after 24.
+
+**Results** are shown as text only (never as HTML), so a result cannot run code in the extension. They belong to one connection: changing the address or the key clears them.
+
+## Test it
+
+```bash
+npx playwright install chromium   # once
+npm run test:extension
+```
+
+This loads the extension in a real Chromium against a small local stand-in for the API (`e2e-extension/fake-nextflow.ts`). No database or account is needed. Set `CHROMIUM_PATH` to use a Chromium that is already installed.

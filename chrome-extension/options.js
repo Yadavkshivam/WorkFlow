@@ -1,4 +1,6 @@
-import { getSettings, listApps, normalizeBaseUrl, saveSettings } from './api.js';
+import { listApps, normalizeBaseUrl } from './api.js';
+import { saveSettings } from './connection.js';
+import { getSettings } from './store.js';
 
 const form = document.getElementById('settings');
 const baseUrlInput = document.getElementById('baseUrl');
@@ -39,7 +41,9 @@ form.addEventListener('submit', async (event) => {
   show('Testing…');
   try {
     const apps = await listApps({ baseUrl, apiKey });
+    const before = await getSettings();
     await saveSettings(baseUrl, apiKey);
+    if (before.baseUrl && before.baseUrl !== baseUrl) await forgetAddress(before.baseUrl);
     baseUrlInput.value = baseUrl;
     show(
       apps.length
@@ -52,10 +56,15 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
+// Access to an address that is no longer used is given back.
+async function forgetAddress(address) {
+  await chrome.permissions.remove({ origins: [`${address}/*`] }).catch(() => {});
+}
+
 document.getElementById('clear').addEventListener('click', async () => {
   const { baseUrl } = await getSettings();
-  await chrome.storage.local.remove(['apiKey']);
-  if (baseUrl) await chrome.permissions.remove({ origins: [`${baseUrl}/*`] }).catch(() => {});
+  await saveSettings(baseUrl, '');
+  if (baseUrl) await forgetAddress(baseUrl);
   apiKeyInput.value = '';
-  show('Key removed from this browser.', 'ok');
+  show('Key and results removed from this browser.', 'ok');
 });
