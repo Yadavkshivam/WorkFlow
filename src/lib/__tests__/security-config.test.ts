@@ -47,6 +47,18 @@ describe('the page that connects a Chrome extension', () => {
   });
 });
 
+describe('search engines', () => {
+  it('are told to leave everything but the public pages out', async () => {
+    const { default: config } = await import('../../../next.config');
+    const rule = (await config.headers!()).find(({ headers }) => headers.some(({ key }) => key === 'X-Robots-Tag'))!;
+    const areas = rule.source.match(/:area\((.*)\)/)![1].split('|');
+    // Every top-level folder is either public or listed.
+    const { readdirSync } = await import('node:fs');
+    const folders = readdirSync('src/app', { withFileTypes: true }).filter((item) => item.isDirectory() && !item.name.startsWith('(')).map((item) => item.name);
+    expect([...areas].sort()).toEqual([...folders.filter((name) => name !== 'llms.txt'), 'sign-in', 'sign-up'].sort());
+  });
+});
+
 describe('rate limiter configuration', () => {
   const upstash = { UPSTASH_REDIS_REST_URL: 'https://x.upstash.io', UPSTASH_REDIS_REST_TOKEN: 't' };
 

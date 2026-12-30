@@ -38,7 +38,7 @@
 
 **One-liner:** NextFlow checks your supplier invoices and follows up your leads — AI does the typing, you approve every step.
 
-**Product Hunt tagline (60 chars):** Invoice checks and lead follow-up, approved by you
+**Product Hunt tagline (60 chars):** Describe a task you repeat, get your own AI tool in Chrome
 
 **Short description:** Upload invoices and NextFlow reads them, flags totals that don't add up, duplicates and prices above the purchase order, then exports approved records to CSV. Inbound leads from your site or CRM are scored against your ideal customer and get a personal follow-up draft you approve and send from your own inbox, with reminders so nothing goes cold.
 

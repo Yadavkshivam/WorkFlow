@@ -17,21 +17,21 @@ export const PLANS: Record<PlanId, Plan> = {
     name: 'Free',
     priceMonthlyUsd: 0,
     limits: { invoices: 25, leads: 50, aiCalls: 200, seats: 2 },
-    blurb: 'Try both modules with a small team.',
+    blurb: 'Try everything with a small team.',
   },
   starter: {
     id: 'starter',
     name: 'Starter',
     priceMonthlyUsd: 29,
     limits: { invoices: 300, leads: 500, aiCalls: 2000, seats: 5 },
-    blurb: 'For small businesses processing invoices every week.',
+    blurb: 'For small businesses that use their tools every day.',
   },
   growth: {
     id: 'growth',
     name: 'Growth',
     priceMonthlyUsd: 79,
     limits: { invoices: 1500, leads: 2500, aiCalls: 10000, seats: 15 },
-    blurb: 'For finance teams, agencies and bookkeeping firms.',
+    blurb: 'For larger teams, agencies and bookkeeping firms.',
   },
 };
 

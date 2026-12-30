@@ -48,3 +48,6 @@
 | 44 | A form or output field called "image", "prompt" or "output" keeps its own handle | These were old handle names, and the value was lost on the way: a photo field named "image" arrived empty |
 | 45 | Publishing gives the workflow the tool's name the first time, and later as long as both have the same name. The Create screen, which shows only one name, always does | Nobody has to look for "Photo Profit Loss" when the tool is called "Shop profit". A name somebody chose on purpose on the canvas is kept |
 | 46 | A running step that has saved nothing for 2 hours is no longer kept alive | Without an end, a step that hangs would show "running" for ever |
+| 47 | Pages name their own address (canonical, link preview) only when `APP_URL` is known while building | A wrong address, such as localhost, would take the page out of search results |
+| 48 | Signed-in areas get a noindex header instead of a line in `robots.txt` | A page closed in robots.txt can still be listed by its address; the header is only seen when the page may be asked for |
+| 49 | The examples on the homepage are written as things people could build, with one made-up tool | There are no customers or numbers to quote |

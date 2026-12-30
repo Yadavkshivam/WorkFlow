@@ -1,17 +1,17 @@
 # NextFlow
 
-**Invoice checks and lead follow-up for small finance and sales teams. AI does the typing; a person approves every step.**
+**Describe the task you keep repeating and get your own tool for it, on the website and inside Chrome.**
 
-NextFlow is a multi-workspace web app with two modules that share one foundation (sign-in, workspaces, roles, approvals, audit log, billing):
+People say in plain words what they have and what they want back. NextFlow builds a form and the steps behind it; they try it on something real, correct it in words and publish it. AI only reads and writes: numbers are worked out exactly in code (the **Calculate** step), and any tool can wait for a person's approval. Published tools run on the website, in the [Chrome extension](chrome-extension/README.md) (right-click text or a picture, insert the answer into the page), through an API, on a schedule and over MCP. Every tool is a workflow that can be opened on the visual **canvas** (React Flow).
+
+Two ready-made modules share the same foundation (sign-in, workspaces, roles, approvals, audit log, billing):
 
 | Module | What it does |
 | --- | --- |
 | **Invoices & Purchase** | Upload invoice PDFs or photos. AI extracts the fields, code checks them (totals, duplicates, purchase-order mismatches), a reviewer fixes what's flagged, then approves and exports to CSV. |
 | **Lead Follow-up** | Capture leads from a hosted form, a signed webhook or by hand. AI scores each lead against your ideal customer and drafts a personal follow-up that you approve and send from your own mailbox. Reminders keep leads from going cold. |
 
-It also still includes the original visual **workflow canvas** (React Flow) for LLM automations, now scoped to workspaces.
-
-> Nothing is paid, posted or emailed to a lead without a person deciding. The app never sends email to leads.
+> The modules never pay, post or email a lead without a person deciding. The app never sends email to leads.
 
 ## Features
 

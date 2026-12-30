@@ -1,6 +1,6 @@
 {
   "name": "nextflow",
-  "description": "Invoice checks and lead follow-up for small finance and sales teams, with human approval at every step.",
+  "description": "Describe a task you repeat and get your own AI tool for it, on the website and inside Chrome. With invoice checks and lead follow-up included.",
   "version": "0.1.0",
   "private": true,
   "scripts": {

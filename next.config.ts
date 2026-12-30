@@ -49,6 +49,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Only the public pages belong in search results.
+      { source: "/:area(w|workflow|dashboard|create|connect|f|api|sign-in|sign-up)/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // The app can't be framed by other sites (clickjacking)...
       { source: "/((?!f/).*)", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }, ...cspHeaders("'self'")] },
       // ...except the public lead form, which customers embed on their sites.
