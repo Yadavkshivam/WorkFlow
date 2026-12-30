@@ -223,6 +223,9 @@ model Workflow {
   edges       Json     @default("[]")
   // { nodes, edges } before the last change by the AI. Gone after any other change.
   undo        Json?
+  // { id, summary } of the request from the Chrome extension that was saved
+  // last. When it comes again (its answer got lost), it is not done twice.
+  lastChange  Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

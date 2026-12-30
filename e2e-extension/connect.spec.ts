@@ -135,6 +135,25 @@ test.describe('disconnecting', () => {
     expect(Object.keys(left).filter((key) => key.startsWith('result:'))).toEqual([]);
   });
 
+  test('gives back the access to websites that was allowed on the way', async ({ extension, nextflow }) => {
+    await extension.connectPerson(nextflow.url);
+    const settings = await extension.openSettings();
+    // Chrome's own question can't be answered in a test, so this says what was allowed.
+    await settings.evaluate(`(() => {
+      globalThis.givenBack = [];
+      chrome.permissions.getAll = async () => ({ origins: ['http://127.0.0.1/*', 'https://pictures.example/*', 'https://shop.example/*', 'https://frames.example/*'] });
+      chrome.permissions.remove = async ({ origins }) => {
+        if (origins.includes('https://shop.example/*')) throw new Error('refused');
+        givenBack.push(...origins);
+        return true;
+      };
+    })()`);
+    await settings.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(settings.getByRole('status')).toContainText('Disconnected.');
+    // Not the address the extension is made for, and not stopped by one that fails.
+    expect(await settings.evaluate('givenBack')).toEqual(['https://pictures.example/*', 'https://frames.example/*']);
+  });
+
   test('clears this browser also when NextFlow can not be reached, and says so', async ({ extension, nextflow }) => {
     await extension.connectPerson(nextflow.url);
     const settings = await extension.openSettings();

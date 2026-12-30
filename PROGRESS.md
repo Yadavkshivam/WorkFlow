@@ -88,5 +88,7 @@ The result must be deployable with no known open bugs, so these are fixed too:
 - 0.5 Two invoices approved at the same moment can together exceed a purchase order. **Fixed**: the checks run inside the approval with the order locked. `approvals-export.integration.test.ts` approves four at once, three times; on the old code more went through than fit.
 - 0.6 A single step that takes more than 15 minutes is marked as failed while it is running. **Fixed**: a running step says every minute that it is alive; when the process dies or a step hangs for 2 hours, the run is failed as before. `reliability.integration.test.ts`.
 - 0.7 The workflow keeps its first name after the tool is published under another name. **Fixed**: see decision 45. `builder.integration.test.ts`.
-- 0.8 `minimatch` advisory (moderate) in production dependencies.
+- 0.8 `minimatch` advisory (moderate) in production dependencies. **Fixed** within the allowed versions; `npm audit --omit=dev` finds nothing.
 - 0.9 The homepage and page titles describe only invoices and leads, not building your own tools.
+- 0.10 When the server died after saving an AI change to a draft, repeating the request from the extension applied it again. **Fixed**: the request is kept with the draft (`Workflow.lastChange`, new migration). `chrome-builder.integration.test.ts`.
+- 0.11 Access to websites that was allowed for a picture or a frame stayed after Disconnect. **Fixed**: Disconnect gives it back. `connect.spec.ts`.

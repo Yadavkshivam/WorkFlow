@@ -8,6 +8,7 @@ import { recordAudit } from '@/lib/audit';
 import { db } from '@/lib/db';
 import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
 import { asJson } from '@/lib/json';
+import { asRecord } from '@/lib/execution/node-data';
 import { logger } from '@/lib/logger';
 import { buildExecutionPlan, canonicalNodeType } from '@/lib/execution/engine';
 import { dispatchOrMarkFailed } from '@/lib/execution/runner';
@@ -80,7 +81,7 @@ function describeSteps(nodes: Node[], edges: Edge[]): BuilderStep[] {
 async function loadWorkflow(workspaceId: string, workflowId: string) {
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId },
-    select: { id: true, name: true, nodes: true, edges: true, undo: true, updatedAt: true, app: { select: { slug: true, name: true, isActive: true, apiEnabled: true } } },
+    select: { id: true, name: true, nodes: true, edges: true, undo: true, lastChange: true, updatedAt: true, app: { select: { slug: true, name: true, isActive: true, apiEnabled: true } } },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
   return workflow;
@@ -109,23 +110,30 @@ async function lastRunFor(workspaceId: string, workflowId: string, runId: string
   return JSON.stringify({ inputs: run.inputs, result: run.result, error: run.error }).slice(0, 6_000);
 }
 
+/** The summary saved with this very request, or null when it was not saved yet. */
+function savedBefore(lastChange: unknown, requestId?: string) {
+  const { id, summary } = asRecord(lastChange);
+  return requestId && id === requestId ? String(summary ?? '') : null;
+}
+
+const remember = (id: string | undefined, summary: string) => (id ? { lastChange: { id, summary } } : {});
+
 /**
- * Builds a new workflow, or changes the one given, and saves it. `newId` is the
- * id for a new one: when it exists already, this is a repeat of the request
- * that made it.
+ * Builds a new workflow, or changes the one given, and saves it. `requestId`
+ * stays the same when a request is repeated: it is the id of a new workflow,
+ * and is kept with a change, so neither is made twice.
  */
-export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<typeof buildSchema>, newId?: string) {
+export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<typeof buildSchema>, requestId?: string) {
   const workspaceId = ctx.workspace.id;
 
   if (!input.workflowId) {
-    if (newId && (await db.workflow.count({ where: { id: newId, workspaceId } })) > 0) {
-      return { summary: '', view: await getBuilderView(workspaceId, newId) };
-    }
+    const made = requestId ? await db.workflow.findFirst({ where: { id: requestId, workspaceId }, select: { id: true, lastChange: true } }) : null;
+    if (made) return { summary: savedBefore(made.lastChange, requestId) ?? '', view: await getBuilderView(workspaceId, made.id) };
     // Created only once the design worked, so a failed attempt leaves nothing behind.
     const design = await designWorkflow(ctx, { name: '', request: input.request, mode: 'create', ...startingGraph(), guided: true });
     const workflow = await db.$transaction(async (tx) => {
       const created = await tx.workflow.create({
-        data: { id: newId, workspaceId, userId: ctx.userId, name: design.name, nodes: asJson(design.nodes), edges: asJson(design.edges) },
+        data: { id: requestId, workspaceId, userId: ctx.userId, name: design.name, nodes: asJson(design.nodes), edges: asJson(design.edges), ...remember(requestId, design.summary) },
         select: { id: true },
       });
       await recordAudit({ workspaceId, actorId: ctx.userId, action: 'workflow.created_from_description', targetType: 'workflow', targetId: created.id }, tx);
@@ -135,6 +143,8 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
   }
 
   const workflow = await loadWorkflow(workspaceId, input.workflowId);
+  const before = savedBefore(workflow.lastChange, requestId);
+  if (before !== null) return { summary: before, view: await getBuilderView(workspaceId, workflow.id) };
   const design = await designWorkflow(ctx, {
     name: workflow.name,
     request: input.request,
@@ -148,7 +158,7 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
   // Someone may have edited it on the canvas while the AI was working.
   const { count } = await db.workflow.updateMany({
     where: { id: workflow.id, workspaceId, updatedAt: workflow.updatedAt },
-    data: { nodes: asJson(design.nodes), edges: asJson(design.edges), undo: asJson({ nodes: workflow.nodes, edges: workflow.edges }) },
+    data: { nodes: asJson(design.nodes), edges: asJson(design.edges), undo: asJson({ nodes: workflow.nodes, edges: workflow.edges }), ...remember(requestId, design.summary) },
   });
   if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
   return { summary: design.summary, view: await getBuilderView(workspaceId, workflow.id) };
@@ -157,11 +167,12 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
 const CHANGED_ELSEWHERE = 'This workflow was changed somewhere else in the meantime. Reload the page and try again.';
 
 /** Takes back the last change by the AI, from the version kept with the workflow. */
-export async function undoLastChange(ctx: WorkspaceContext, workflowId: string) {
-  const { undo, updatedAt } = await loadWorkflow(ctx.workspace.id, workflowId);
+export async function undoLastChange(ctx: WorkspaceContext, workflowId: string, requestId?: string) {
+  const { undo, lastChange, updatedAt } = await loadWorkflow(ctx.workspace.id, workflowId);
+  if (savedBefore(lastChange, requestId) !== null) return getBuilderView(ctx.workspace.id, workflowId);
   if (!undo) throw new ConflictError('There is nothing to undo any more.');
   const { nodes, edges } = undo as { nodes: Prisma.InputJsonValue; edges: Prisma.InputJsonValue };
-  const { count } = await db.workflow.updateMany({ where: { id: workflowId, workspaceId: ctx.workspace.id, updatedAt }, data: { nodes, edges, undo: Prisma.DbNull } });
+  const { count } = await db.workflow.updateMany({ where: { id: workflowId, workspaceId: ctx.workspace.id, updatedAt }, data: { nodes, edges, undo: Prisma.DbNull, ...remember(requestId, '') } });
   if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
   return getBuilderView(ctx.workspace.id, workflowId);
 }

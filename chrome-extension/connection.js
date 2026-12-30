@@ -25,6 +25,14 @@ export async function allowAddress(baseUrl) {
 // Access to an address that is no longer used is given back.
 const forgetAddress = (baseUrl) => chrome.permissions.remove({ origins: [`${baseUrl}/*`] }).catch(() => {});
 
+// Also to every website people allowed for its pictures and frames.
+async function forgetSites() {
+  const always = chrome.runtime.getManifest().host_permissions ?? []; // these can't be given back
+  const { origins = [] } = await chrome.permissions.getAll();
+  // One by one: a single refusal must not keep the others.
+  for (const origin of origins) if (!always.includes(origin)) await chrome.permissions.remove({ origins: [origin] }).catch(() => {});
+}
+
 /** Connects with the person's own account, on the website. Call it from a click. */
 export async function connect(baseUrl) {
   await allowAddress(baseUrl);
@@ -97,6 +105,6 @@ export async function disconnect() {
     );
   }
   await saveSettings(settings.baseUrl, '');
-  if (settings.baseUrl) await forgetAddress(settings.baseUrl);
+  await forgetSites();
   return told;
 }

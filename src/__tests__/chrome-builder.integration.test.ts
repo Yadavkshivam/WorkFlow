@@ -245,12 +245,41 @@ describeDb('creating tools from the Chrome extension', () => {
       // The server died after saving the draft, before it wrote down its answer.
       await db.idempotencyKey.updateMany({ where: { key: 'press-1' }, data: { responseStatus: null, createdAt: new Date(Date.now() - IN_PROGRESS_LEASE_MS - 1000) } });
       const again = await answer(await describeIt(key, { request: 'Summarise my notes' }, 'press-1'));
-      expect(again.view).toEqual(made.view);
+      expect(again).toEqual(made);
       expect(design).toHaveBeenCalledTimes(1);
       expect(await db.workflow.count({ where: { userId: 'user_twice' } })).toBe(1);
       // Another person's request with the same key is another request.
       const other = await chromeOf('user_other');
       expect((await answer(await describeIt(other, { request: 'Summarise my notes' }, 'press-1'))).view.workflowId).not.toBe(made.view.workflowId);
+    });
+
+    it('changes and undoes a draft once, also when the server died after saving it', async () => {
+      const key = await chromeOf('user_twice');
+      const crashed = (name: string) => db.idempotencyKey.updateMany({ where: { key: name }, data: { responseStatus: null, createdAt: new Date(Date.now() - IN_PROGRESS_LEASE_MS - 1000) } });
+      const { view: made } = await answer(await describeIt(key, { request: 'Summarise my notes' }));
+      const saved = () => db.workflow.findUniqueOrThrow({ where: { id: made.workflowId }, select: { nodes: true, edges: true, undo: true } });
+      const original = await saved();
+
+      const design = watchAi();
+      const change = { workflowId: made.workflowId, request: 'Also save each result' };
+      const changed = await answer(await describeIt(key, change, 'change-1'));
+      const after = await saved();
+      await crashed('change-1');
+      expect(await answer(await describeIt(key, change, 'change-1'))).toEqual(changed);
+      expect(design).toHaveBeenCalledTimes(1);
+      expect(await saved()).toEqual(after);
+      expect(after.undo).toEqual({ nodes: original.nodes, edges: original.edges });
+
+      // The same words again are a new wish.
+      await answer(await describeIt(key, change, 'change-2'));
+      expect(design).toHaveBeenCalledTimes(2);
+
+      const undone = await answer(await undo(key, made.workflowId, 'undo-1'));
+      const back = await saved();
+      expect(back).toEqual({ ...after, undo: null });
+      await crashed('undo-1');
+      expect(await answer(await undo(key, made.workflowId, 'undo-1'))).toEqual(undone);
+      expect(await saved()).toEqual(back);
     });
 
     it('starts one practice run', async () => {
