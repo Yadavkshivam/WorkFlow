@@ -33,6 +33,20 @@ describe('Content-Security-Policy', () => {
   });
 });
 
+describe('the page that connects a Chrome extension', () => {
+  it('cannot be framed, tells no other site its address, and may end at the extension', async () => {
+    const { default: config } = await import('../../../next.config');
+    // Of rules that match the same address, the last one wins.
+    const rules = (await config.headers!()).filter(({ source }) => ['/:path*', '/((?!f/).*)', '/connect/:path*'].includes(source));
+    expect(rules).toHaveLength(3);
+    const headers = Object.fromEntries(rules.flatMap((rule) => rule.headers).map(({ key, value }) => [key, value]));
+    expect(headers['X-Frame-Options']).toBe('DENY');
+    expect(headers['Referrer-Policy']).toBe('same-origin');
+    expect(headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+    expect(headers['Content-Security-Policy']).toMatch(/form-action 'self' https:\/\/\*\.chromiumapp\.org /);
+  });
+});
+
 describe('rate limiter configuration', () => {
   const upstash = { UPSTASH_REDIS_REST_URL: 'https://x.upstash.io', UPSTASH_REDIS_REST_TOKEN: 't' };
 
