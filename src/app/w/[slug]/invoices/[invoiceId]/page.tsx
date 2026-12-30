@@ -177,7 +177,7 @@ export default async function InvoiceReviewPage({ params }: { params: Promise<{ 
                         </span>
                       ) : null}
                     </span>
-                    <DuplicateDecision flagId={flag.id} resolution={flag.resolution} canEdit={hasRole(role, "OPERATOR")} />
+                    <DuplicateDecision flagId={flag.id} resolution={flag.resolution} canEdit={hasRole(role, "OPERATOR")} canClear={hasRole(role, "ADMIN")} />
                   </li>
                 ))}
               </ul>

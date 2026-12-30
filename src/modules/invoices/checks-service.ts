@@ -15,8 +15,10 @@ const DUPLICATE_REASON_LABEL = {
   SAME_AMOUNT_DATE: 'same vendor and total within 7 days',
 } as const;
 
-export async function loadCheckInvoice(invoiceId: string, workspaceId: string): Promise<CheckInvoice | null> {
-  const invoice = await db.invoice.findFirst({
+type Client = typeof db | Prisma.TransactionClient;
+
+export async function loadCheckInvoice(invoiceId: string, workspaceId: string, client: Client = db): Promise<CheckInvoice | null> {
+  const invoice = await client.invoice.findFirst({
     where: { id: invoiceId, workspaceId },
     include: { lines: { orderBy: { position: 'asc' } } },
   });
@@ -24,21 +26,31 @@ export async function loadCheckInvoice(invoiceId: string, workspaceId: string): 
   return { ...invoice, lines: invoice.lines };
 }
 
-export async function loadPurchaseOrdersFor(invoice: CheckInvoice, workspaceId: string) {
+// `lock` (inside a transaction) makes others who lock the same purchase orders
+// wait, so what is already billed can't change before this invoice is approved.
+export async function loadPurchaseOrdersFor(invoice: CheckInvoice, workspaceId: string, client: Client = db, lock = false) {
   const poKey = documentNumberKey(invoice.poNumber);
   const or: Prisma.PurchaseOrderWhereInput[] = [];
   if (poKey) or.push({ poNumberKey: poKey });
   if (invoice.vendorKey) or.push({ vendorKey: invoice.vendorKey });
   if (or.length === 0) return [];
 
-  const purchaseOrders = await db.purchaseOrder.findMany({
+  if (lock) {
+    // NO KEY: a check of another invoice may still point at these orders, which
+    // avoids a deadlock. In id order, so two approvals can't wait for each other.
+    await client.$queryRaw`
+      SELECT "id" FROM "PurchaseOrder"
+      WHERE "workspaceId" = ${workspaceId} AND ("poNumberKey" = ${poKey} OR "vendorKey" = ${invoice.vendorKey})
+      ORDER BY "id" FOR NO KEY UPDATE`;
+  }
+  const purchaseOrders = await client.purchaseOrder.findMany({
     where: { workspaceId, OR: or },
     include: { lines: { orderBy: { position: 'asc' } } },
   });
   if (purchaseOrders.length === 0) return purchaseOrders;
 
   // What other invoices already billed to these POs (approved or exported).
-  const billedInvoices = await db.invoice.findMany({
+  const billedInvoices = await client.invoice.findMany({
     where: { workspaceId, purchaseOrderId: { in: purchaseOrders.map((po) => po.id) }, status: { in: ['APPROVED', 'EXPORTED'] }, id: { not: invoice.id } },
     select: { purchaseOrderId: true, subtotal: true, total: true },
   });
@@ -55,38 +67,41 @@ export async function loadPurchaseOrdersFor(invoice: CheckInvoice, workspaceId: 
  * stores the result on Invoice.exceptions. Safe to call repeatedly.
  */
 export async function runInvoiceChecks(invoiceId: string, workspaceId: string) {
-  const invoice = await loadCheckInvoice(invoiceId, workspaceId);
+  return db.$transaction((tx) => runInvoiceChecksIn(tx, invoiceId, workspaceId));
+}
+
+/** The same as part of an approval: the purchase orders stay locked until it is saved. */
+export async function runInvoiceChecksIn(tx: Prisma.TransactionClient, invoiceId: string, workspaceId: string, { lock = false } = {}) {
+  const invoice = await loadCheckInvoice(invoiceId, workspaceId, tx);
   if (!invoice) return null;
 
   const exceptions: InvoiceException[] = validateInvoice(invoice);
 
   // Duplicates: only invoices from the same vendor can match.
   const others = invoice.vendorKey
-    ? await db.invoice.findMany({
+    ? await tx.invoice.findMany({
         where: { workspaceId, vendorKey: invoice.vendorKey, id: { not: invoice.id } },
         select: { id: true, vendorKey: true, invoiceNumberKey: true, total: true, invoiceDate: true },
       })
     : [];
   const matches = findDuplicateCandidates(invoice, others);
 
-  const existingFlags = await db.duplicateFlag.findMany({ where: { invoiceId, workspaceId } });
+  const existingFlags = await tx.duplicateFlag.findMany({ where: { invoiceId, workspaceId } });
   const isMatched = (flag: { candidateId: string; reason: string }) =>
     matches.some((match) => match.candidateId === flag.candidateId && match.reason === flag.reason);
 
-  await db.$transaction([
-    // Drop open flags that no longer apply; resolved ones keep the reviewer's decision.
-    db.duplicateFlag.deleteMany({
-      where: { id: { in: existingFlags.filter((flag) => flag.resolution === 'OPEN' && !isMatched(flag)).map((flag) => flag.id) } },
-    }),
-    db.duplicateFlag.createMany({
-      data: matches
-        .filter((match) => !existingFlags.some((flag) => flag.candidateId === match.candidateId && flag.reason === match.reason))
-        .map((match) => ({ workspaceId, invoiceId, candidateId: match.candidateId, reason: match.reason })),
-      skipDuplicates: true,
-    }),
-  ]);
+  // Drop open flags that no longer apply; resolved ones keep the reviewer's decision.
+  await tx.duplicateFlag.deleteMany({
+    where: { id: { in: existingFlags.filter((flag) => flag.resolution === 'OPEN' && !isMatched(flag)).map((flag) => flag.id) } },
+  });
+  await tx.duplicateFlag.createMany({
+    data: matches
+      .filter((match) => !existingFlags.some((flag) => flag.candidateId === match.candidateId && flag.reason === match.reason))
+      .map((match) => ({ workspaceId, invoiceId, candidateId: match.candidateId, reason: match.reason })),
+    skipDuplicates: true,
+  });
 
-  const flags = await db.duplicateFlag.findMany({
+  const flags = await tx.duplicateFlag.findMany({
     where: { invoiceId, workspaceId, resolution: { in: ['OPEN', 'CONFIRMED'] } },
     include: { candidate: { select: { invoiceNumber: true } } },
   });
@@ -102,10 +117,10 @@ export async function runInvoiceChecks(invoiceId: string, workspaceId: string) {
     });
   }
 
-  const poMatch = matchPurchaseOrder(invoice, await loadPurchaseOrdersFor(invoice, workspaceId));
+  const poMatch = matchPurchaseOrder(invoice, await loadPurchaseOrdersFor(invoice, workspaceId, tx, lock));
   exceptions.push(...poMatch.exceptions);
 
-  await db.invoice.updateMany({
+  await tx.invoice.updateMany({
     where: { id: invoiceId, workspaceId },
     data: { exceptions: exceptions as unknown as Prisma.InputJsonValue, purchaseOrderId: poMatch.purchaseOrderId },
   });

@@ -25,6 +25,7 @@ import { settleBackgroundJobs } from '@/test-utils/settle';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { approveInvoiceAction, createInvoiceExportAction, rejectInvoiceAction, reopenInvoiceAction } from '@/actions/invoices';
 import { runInvoiceChecks } from '@/modules/invoices/checks-service';
+import { documentNumberKey } from '@/modules/invoices/normalize';
 import { GET as downloadExport } from '@/app/api/invoices/exports/[exportId]/route';
 import { POST as createExportRoute } from '@/app/api/invoices/exports/route';
 
@@ -208,5 +209,37 @@ describeDb('invoice approval and export', () => {
     expect(await rejectInvoiceAction(invoice.id, { version: invoice.version, reason: 'not mine' })).toEqual({ ok: false, error: 'Invoice not found.' });
     expect(await createInvoiceExportAction({ format: 'SUMMARY', idempotencyKey: 'outsider-1' })).toEqual({ ok: false, error: 'There are no approved invoices to export.' });
     expect((await db.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).status).toBe('NEEDS_REVIEW');
+  });
+
+  it('never lets invoices approved at the same moment go over their purchase order together', async () => {
+    asMember();
+    const { workspace, userId } = await getActiveWorkspace();
+    for (let round = 0; round < 3; round += 1) {
+      const poNumber = `PO-RACE-${round}`;
+      const order = await db.purchaseOrder.create({
+        data: {
+          workspaceId: workspace.id, createdById: userId, poNumber, poNumberKey: documentNumberKey(poNumber)!, vendorName: 'Racer', vendorKey: 'racer', currency: 'INR', total: D('2500.00'),
+          lines: { create: [{ workspaceId: workspace.id, position: 0, description: 'Widgets', quantity: D('25'), unitPrice: D('100'), amount: D('2500.00') }] },
+        },
+      });
+      // Four invoices of 1000 each: every one fits alone, only two fit together.
+      const invoices = [];
+      for (let i = 0; i < 4; i += 1) {
+        const { id } = await makeInvoice();
+        await db.invoice.update({ where: { id }, data: { poNumber, vendorName: 'Racer', vendorKey: 'racer', invoiceDate: new Date(Date.UTC(2026, i, 1 + round)) } });
+        await db.duplicateFlag.deleteMany({ where: { invoiceId: id } });
+        await runInvoiceChecks(id, workspace.id);
+        await db.duplicateFlag.updateMany({ where: { invoiceId: id }, data: { resolution: 'NOT_DUPLICATE' } });
+        invoices.push(await db.invoice.findUniqueOrThrow({ where: { id } }));
+      }
+      const results = await Promise.all(invoices.map((invoice) => approveInvoiceAction(invoice.id, { version: invoice.version })));
+      expect(results.filter((result) => result.ok)).toHaveLength(2);
+      const after = await db.invoice.findMany({ where: { purchaseOrderId: order.id } });
+      expect(after.filter((invoice) => invoice.status === 'APPROVED')).toHaveLength(2);
+      // The ones that were refused show why.
+      const refused = after.filter((invoice) => invoice.status === 'NEEDS_REVIEW');
+      expect(refused).toHaveLength(2);
+      for (const invoice of refused) expect(JSON.stringify(invoice.exceptions)).toContain('already approved against PO');
+    }
   });
 });

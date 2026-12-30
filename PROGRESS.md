@@ -84,9 +84,9 @@ The result must be deployable with no known open bugs, so these are fixed too:
 - 0.1 Secret scan fails on the placeholder keys in `.github/workflows/ci.yml`. **Fixed**: `.gitleaks.toml` allows four exact values (two placeholders in CI, one made-up value in a test, the public key in `manifest.json`). Checked with gitleaks 8.30.1 (CI has 8.24.3, which could not be downloaded here): 4 findings before, none after, on the commits of the pull request and on the whole history; a made-up Stripe key is still found.
 - 0.2 `next start --hostname 127.0.0.1` hangs; used by CI and the Playwright config. **Fixed**: they use `localhost`. Next.js writes 127.0.0.1 in a request as localhost, so the middleware's answer looked like another website and the server called itself in a circle. Seen here with the real build: no answer in 6 s before, 200 at once after. `project-config.test.ts` keeps it out; a warning is in the deployment guide.
 - 0.3 The run API returns a `statusUrl` with the server's bind address instead of `APP_URL`. **Fixed**: `src/lib/app-url.ts` (APP_URL, else the forwarded host), also used for the lead form links. `app-url.test.ts`, `apps.integration.test.ts`.
-- 0.4 Operators see a "Not a duplicate" button that only Admins can use.
-- 0.5 Two invoices approved at the same moment can together exceed a purchase order.
-- 0.6 A single step that takes more than 15 minutes is marked as failed while it is running.
+- 0.4 Operators see a "Not a duplicate" button that only Admins can use. **Fixed**: they see "Confirm duplicate" and who can clear it. `DuplicateDecision.test.tsx`.
+- 0.5 Two invoices approved at the same moment can together exceed a purchase order. **Fixed**: the checks run inside the approval with the order locked. `approvals-export.integration.test.ts` approves four at once, three times; on the old code more went through than fit.
+- 0.6 A single step that takes more than 15 minutes is marked as failed while it is running. **Fixed**: a running step says every minute that it is alive; when the process dies or a step hangs for 2 hours, the run is failed as before. `reliability.integration.test.ts`.
 - 0.7 The workflow keeps its first name after the tool is published under another name.
 - 0.8 `minimatch` advisory (moderate) in production dependencies.
 - 0.9 The homepage and page titles describe only invoices and leads, not building your own tools.
