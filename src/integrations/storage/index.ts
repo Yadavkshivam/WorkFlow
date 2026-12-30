@@ -4,6 +4,7 @@ import { R2Storage } from './r2';
 import type { ObjectStorage } from './types';
 
 export type { ObjectStorage, UploadTarget } from './types';
+export { ObjectTooLargeError } from './types';
 
 let storage: ObjectStorage | null = null;
 
@@ -31,4 +32,13 @@ export function getStorage(): ObjectStorage {
 
 export function documentStorageKey(workspaceId: string, documentId: string) {
   return `workspaces/${workspaceId}/documents/${documentId}`;
+}
+
+/**
+ * Where a document's bytes live once they have been checked. The upload key
+ * stays writable through its presigned URL for a while, so checked bytes are
+ * copied to a key no URL was ever issued for.
+ */
+export function verifiedDocumentStorageKey(workspaceId: string, documentId: string) {
+  return `workspaces/${workspaceId}/documents/${documentId}-verified`;
 }

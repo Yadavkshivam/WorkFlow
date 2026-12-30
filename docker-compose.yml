@@ -1,0 +1,59 @@
+# Containerised development stack: Postgres + migrations + the app in dev mode
+# (hot reload, mock AI and local file storage allowed). One command:
+#   cp .env.example .env   # add Clerk development keys; AI_PROVIDER=mock
+#   docker compose up --build
+# Open http://localhost:3000
+#
+# The Dockerfile's final stage is the strict production image (it refuses mock AI,
+# local storage and missing secrets); see docs/DEPLOYMENT.md.
+x-dev-env: &dev-env
+  DATABASE_URL: postgresql://postgres:postgres@db:5432/nextflow?sslmode=disable
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: nextflow
+    ports:
+      - "55433:5432" # reachable from the host for psql / Prisma Studio
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d nextflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: deps
+    command: npx prisma migrate deploy
+    environment: *dev-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build:
+      context: .
+      target: deps
+    command: npm run dev -- --hostname 0.0.0.0 --port 3000
+    env_file: .env
+    environment:
+      <<: *dev-env
+      LOCAL_STORAGE_DIR: /app/.data/storage
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules # keep the container's Linux node_modules
+      - /app/.next
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

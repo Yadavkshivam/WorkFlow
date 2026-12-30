@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildCsp } from "./src/lib/csp";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -6,6 +7,26 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
 ];
+
+const contentSecurityPolicy = buildCsp({
+  isDev: process.env.NODE_ENV !== "production",
+  clerkPublishableKey: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+  sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+});
+
+// CSP_REPORT_ONLY=true sends the policy as Content-Security-Policy-Report-Only:
+// the browser logs violations but blocks nothing. A rollback switch if a new
+// third-party host breaks a page in production. frame-ancestors is ignored in
+// report-only mode, so it is then sent as its own enforced header.
+function cspHeaders(frameAncestors: string) {
+  if (process.env.CSP_REPORT_ONLY === "true") {
+    return [
+      { key: "Content-Security-Policy", value: `frame-ancestors ${frameAncestors}` },
+      { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
+    ];
+  }
+  return [{ key: "Content-Security-Policy", value: `${contentSecurityPolicy}; frame-ancestors ${frameAncestors}` }];
+}
 
 const nextConfig: NextConfig = {
   // Tell Next.js/Turbopack NOT to bundle sharp (native binary — must run in Node)
@@ -29,15 +50,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       // The app can't be framed by other sites (clickjacking)...
-      {
-        source: "/((?!f/).*)",
-        headers: [
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
-        ],
-      },
+      { source: "/((?!f/).*)", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }, ...cspHeaders("'self'")] },
       // ...except the public lead form, which customers embed on their sites.
-      { source: "/f/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }] },
+      { source: "/f/:path*", headers: cspHeaders("*") },
     ];
   },
 };

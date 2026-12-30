@@ -111,6 +111,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
             rows={3}
             value={text}
             onChange={(event) => setText(event.target.value)}
+            aria-label={mode === "override" ? "Override note" : "Rejection reason"}
             placeholder={mode === "override" ? "Why approve despite the errors? (recorded in the audit log)" : "Why is this invoice rejected?"}
           />
           <div className="flex gap-2">
@@ -128,7 +129,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
             >
               {mode === "override" ? "Approve with override" : "Reject invoice"}
             </button>
-            <button type="button" className="text-sm text-zinc-400 hover:text-white" onClick={() => setMode("idle")}>Cancel</button>
+            <button type="button" className="text-sm text-zinc-400 hover:text-white disabled:opacity-50" disabled={pending} onClick={() => setMode("idle")}>Cancel</button>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ObjectStorage, UploadTarget } from './types';
+import { ObjectTooLargeError, type ObjectStorage, type UploadTarget } from './types';
 
 // Development-only storage on the local disk. Uploads go through the
 // authenticated PUT /api/invoices/uploads/[documentId] route instead of a
@@ -32,11 +32,13 @@ export class LocalStorage implements ObjectStorage {
     await writeFile(target, bytes);
   }
 
-  async getObject(key: string) {
+  async getObject(key: string, maxBytes?: number) {
     try {
-      return new Uint8Array(await readFile(this.pathFor(key)));
-    } catch (error: any) {
-      if (error?.code === 'ENOENT') return null;
+      const file = this.pathFor(key);
+      if (maxBytes !== undefined && (await stat(file)).size > maxBytes) throw new ObjectTooLargeError();
+      return new Uint8Array(await readFile(file));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return null;
       throw error;
     }
   }

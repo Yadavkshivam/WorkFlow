@@ -21,6 +21,7 @@ const want = (key, why) => {
 // Core
 need('DATABASE_URL', 'Neon Postgres connection string');
 if (has('DATABASE_URL') && /localhost|127\.0\.0\.1/.test(env.DATABASE_URL)) problems.push('DATABASE_URL points to localhost; production refuses it');
+if (env.ALLOW_LOCAL_DATABASE === 'true') problems.push('ALLOW_LOCAL_DATABASE=true is for CI only; remove it');
 need('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'Clerk production instance');
 need('CLERK_SECRET_KEY', 'Clerk production instance');
 if (has('CLERK_SECRET_KEY') && env.CLERK_SECRET_KEY.startsWith('sk_test_')) warnings.push('CLERK_SECRET_KEY is a development key (sk_test_); use the production instance for launch');
@@ -35,7 +36,8 @@ want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team worksp
 
 // AI
 need('ANTHROPIC_API_KEY', 'invoice extraction, lead scoring and drafts');
-for (const key of ['AI_PROVIDER', 'INVOICE_AI_PROVIDER', 'LEAD_AI_PROVIDER']) {
+want('GROQ_API_KEY', 'workflow LLM steps (Groq); those steps fail without it');
+for (const key of ['AI_PROVIDER', 'INVOICE_AI_PROVIDER', 'LEAD_AI_PROVIDER', 'WORKFLOW_AI_PROVIDER']) {
   if (env[key] === 'mock') problems.push(`${key}=mock is for development only; remove it`);
 }
 
@@ -56,8 +58,12 @@ if (has('STRIPE_SECRET_KEY') && env.STRIPE_SECRET_KEY.startsWith('sk_test_')) wa
 // Optional services
 want('RESEND_API_KEY', 'reminder emails (reminders still show in the app)');
 if (has('RESEND_API_KEY')) need('EMAIL_FROM', 'sender address for reminder emails');
-want('UPSTASH_REDIS_REST_URL', 'rate limits shared across server instances');
-if (has('UPSTASH_REDIS_REST_URL')) need('UPSTASH_REDIS_REST_TOKEN', 'Upstash token');
+// Rate limits: required, because in-memory counters are per instance.
+if (env.RATE_LIMIT_ALLOW_MEMORY === 'true') warnings.push('RATE_LIMIT_ALLOW_MEMORY=true: rate limits are per instance; only safe with exactly one server');
+else {
+  need('UPSTASH_REDIS_REST_URL', 'rate limits shared across server instances (or RATE_LIMIT_ALLOW_MEMORY=true on a single server)');
+  need('UPSTASH_REDIS_REST_TOKEN', 'Upstash token');
+}
 
 // Public details shown on legal pages
 want('NEXT_PUBLIC_LEGAL_ENTITY', 'company name on legal pages and footer');

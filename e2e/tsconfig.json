@@ -2,7 +2,8 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "types": [
-      "@playwright/test"
+      "@playwright/test",
+      "node"
     ],
     "moduleResolution": "node",
     "module": "commonjs"

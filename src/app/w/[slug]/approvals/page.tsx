@@ -7,6 +7,8 @@ import { QuickApprove } from "@/components/invoices/QuickApprove";
 import { LocalTime } from "@/components/leads/LeadBits";
 import { errorCount, type InvoiceException } from "@/modules/invoices/checks";
 import { formatDate } from "@/modules/invoices/normalize";
+import { listPendingReviews } from "@/modules/apps/reviews";
+import { WorkflowReviewList } from "@/components/apps/WorkflowReviewList";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,7 @@ export default async function ApprovalsPage() {
   const canDecide = hasRole(role, "OPERATOR");
   const base = `/w/${workspace.slug}`;
 
-  const [invoices, drafts] = await Promise.all([
+  const [invoices, drafts, workflowReviews] = await Promise.all([
     db.invoice.findMany({
       where: { workspaceId: workspace.id, status: "NEEDS_REVIEW" },
       orderBy: { createdAt: "asc" },
@@ -29,6 +31,7 @@ export default async function ApprovalsPage() {
       take: 200,
       include: { lead: { select: { id: true, name: true, company: true } } },
     }),
+    listPendingReviews(workspace.id),
   ]);
 
   const ready = invoices.filter((invoice) => errorCount((invoice.exceptions as unknown as InvoiceException[]) ?? []) === 0);
@@ -38,6 +41,13 @@ export default async function ApprovalsPage() {
     <div className="min-h-screen bg-zinc-950 text-white">
       <PageHeader title="Approvals" description={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} and ${drafts.length} follow-up draft${drafts.length === 1 ? "" : "s"} waiting for a decision.`} />
       <div className="px-8 py-8 max-w-5xl space-y-10">
+        {workflowReviews.length > 0 && (
+          <section>
+            <h2 className="text-lg font-semibold mb-1">Workflow reviews</h2>
+            <p className="text-xs text-zinc-500 mb-3">Runs paused at a Human Review step. They continue as soon as you decide.</p>
+            <WorkflowReviewList reviews={workflowReviews} base={base} canDecide={canDecide} />
+          </section>
+        )}
         <section>
           <h2 className="text-lg font-semibold mb-1">Invoices</h2>
           <p className="text-xs text-zinc-500 mb-3">

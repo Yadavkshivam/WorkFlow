@@ -34,7 +34,10 @@ export function InvoiceUploader({ slug }: { slug: string }) {
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
 
   async function upload(fileList: FileList | File[]) {
-    const files = Array.from(fileList).slice(0, 20);
+    // Dropped files bypass the picker's accept filter, so check types here too
+    // (the server checks type and size again).
+    const accepted = ACCEPT.split(",");
+    const files = Array.from(fileList).filter((file) => accepted.includes(file.type)).slice(0, 20);
     if (files.length === 0) return;
     setBusy(true);
     setOutcomes([]);

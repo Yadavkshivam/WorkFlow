@@ -3,6 +3,7 @@ import { auth, clerkClient } from '@clerk/nextjs/server';
 import { Prisma, type Workspace, type WorkspaceRole } from '@prisma/client';
 import { db } from '@/lib/db';
 import { hasRole, orgWorkspaceSlug, personalWorkspaceSlug, roleFromClerkOrgRole } from './roles';
+import { assertSeatAvailable } from '@/modules/billing/seats';
 
 export class UnauthorizedError extends Error {
   readonly status = 401;
@@ -98,6 +99,9 @@ async function resolveOrgWorkspace(
     where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },
     select: { role: true },
   });
+
+  // A new member must fit within the plan's seats; the org owner always gets in.
+  if (!member && role !== 'OWNER') await assertSeatAvailable(workspace.id);
 
   if (!member || member.role !== role) {
     await db.member.upsert({

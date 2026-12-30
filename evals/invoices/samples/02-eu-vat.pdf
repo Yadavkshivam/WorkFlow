@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 477 >>
+stream
+BT /F1 10 Tf 13 TL 56 760 Td (Brightline Logistik GmbH) Tj T* (Hafenstrasse 12, 20457 Hamburg) Tj T* (USt-IdNr. DE123456789) Tj T* () Tj T* (Rechnung / Invoice No. 2026-0317) Tj T* (Date: 17.03.2026) Tj T* (Payment terms: 30 days \(due 16.04.2026\)) Tj T* () Tj T* (Freight Hamburg - Rotterdam     1  1.250,00 EUR) Tj T* (Fuel surcharge                  1    187,50 EUR) Tj T* () Tj T* (Net amount: 1.437,50 EUR) Tj T* (VAT 19%: 273,13 EUR) Tj T* (Total: 1.710,63 EUR) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000769 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+837
+%%EOF

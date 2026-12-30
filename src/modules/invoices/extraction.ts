@@ -11,7 +11,9 @@ import { runInvoiceChecks } from './checks-service';
 import { assertWithinQuota } from '@/modules/billing/quota';
 import { QuotaExceededError } from '@/lib/errors';
 import type { extractInvoiceTask } from '@/trigger/extractInvoice';
-import { runInBackground } from '@/lib/background';
+import { inlineJobAttempts, runInBackground } from '@/lib/background';
+import { resolveJobFailures } from '@/lib/jobs';
+import { logger } from '@/lib/logger';
 
 /**
  * Reads the stored file, asks the AI for fields, saves them and runs the checks.
@@ -44,7 +46,7 @@ export async function extractInvoice(invoiceId: string, workspaceId: string) {
       throw error;
     }
     const result = await getInvoiceExtractor().extract({ bytes, mimeType: document.mimeType });
-    await incrementUsage(workspaceId, { aiCalls: 1 });
+    await incrementUsage(workspaceId, { aiCalls: 1, tokens: result.tokens });
 
     if (!result.data.is_invoice) {
       throw new ExtractionError('This document does not look like an invoice.');
@@ -83,9 +85,10 @@ export async function extractInvoice(invoiceId: string, workspaceId: string) {
     });
 
     await runInvoiceChecks(invoiceId, workspaceId);
+    await resolveJobFailures(workspaceId, 'invoice', invoiceId);
   } catch (error) {
     const safeMessage = error instanceof ExtractionError ? error.message : 'Extraction failed unexpectedly.';
-    if (!(error instanceof ExtractionError)) console.error('Invoice extraction failed', { invoiceId, error });
+    if (!(error instanceof ExtractionError)) logger.error('Invoice extraction failed', { invoiceId, error });
 
     await db.invoice.updateMany({
       where: { id: invoiceId, workspaceId },
@@ -105,5 +108,8 @@ export async function enqueueInvoiceExtraction(invoiceId: string, workspaceId: s
     return;
   }
 
-  runInBackground(`Inline invoice extraction ${invoiceId}`, () => extractInvoice(invoiceId, workspaceId));
+  runInBackground(`Inline invoice extraction ${invoiceId}`, () => extractInvoice(invoiceId, workspaceId), {
+    attempts: inlineJobAttempts(),
+    deadLetter: { job: 'extract-invoice', workspaceId, targetType: 'invoice', targetId: invoiceId, payload: { invoiceId, workspaceId } },
+  });
 }

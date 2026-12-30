@@ -7,6 +7,7 @@ import { hasRole } from '@/lib/auth/roles';
 import { InputError } from '@/lib/errors';
 import { getUserContact } from '@/lib/members';
 import { PAID_PLANS, planForPriceId, stripePriceId, type PlanId } from './plans';
+import { logger } from '@/lib/logger';
 
 let client: Stripe | null = null;
 
@@ -57,10 +58,18 @@ export async function createCheckoutSession(ctx: WorkspaceContext, planId: strin
     return createPortalSession(ctx);
   }
 
+  // The webhook that records a new subscription can lag behind a second click
+  // or a second tab; ask Stripe so the customer isn't subscribed twice.
+  const customer = await ensureCustomer(ctx);
+  const existing = await getStripe().subscriptions.list({ customer, status: 'all', limit: 10 });
+  if (existing.data.some((sub) => !ENDED.has(sub.status) && sub.status !== 'incomplete')) {
+    return createPortalSession({ ...ctx, workspace: { ...ctx.workspace, stripeCustomerId: customer } });
+  }
+
   const base = appUrl();
   const session = await getStripe().checkout.sessions.create({
     mode: 'subscription',
-    customer: await ensureCustomer(ctx),
+    customer,
     client_reference_id: ctx.workspace.id,
     line_items: [{ price, quantity: 1 }],
     allow_promotion_codes: true,
@@ -81,6 +90,23 @@ export async function createPortalSession(ctx: WorkspaceContext) {
     return_url: `${appUrl()}/w/${ctx.workspace.slug}/settings`,
   });
   return session.url;
+}
+
+/**
+ * Ends a workspace's subscription at once, for workspace deletion: a deleted
+ * workspace must stop being charged, and its owner can no longer reach the
+ * billing portal to cancel. An already-ended subscription is fine.
+ */
+export async function cancelWorkspaceSubscription(workspace: { id: string; stripeSubscriptionId: string | null }) {
+  if (!workspace.stripeSubscriptionId) return;
+  try {
+    await getStripe().subscriptions.cancel(workspace.stripeSubscriptionId);
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === 'resource_missing') return;
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && /canceled/i.test(error.message)) return;
+    throw error;
+  }
+  logger.info('Stripe subscription cancelled for deleted workspace', { workspaceId: workspace.id });
 }
 
 // ── Webhooks ──────────────────────────────────────────────────────────────
@@ -105,10 +131,38 @@ async function findWorkspaceForSubscription(subscription: Stripe.Subscription) {
   return customerId ? db.workspace.findUnique({ where: { stripeCustomerId: customerId } }) : null;
 }
 
-async function applySubscription(subscription: Stripe.Subscription, deleted: boolean) {
-  const workspace = await findWorkspaceForSubscription(subscription);
+/**
+ * The subscription as Stripe has it now. Stripe retries deliveries for days and
+ * doesn't keep them in order, so an event's payload can be older than the
+ * state we already applied; reading it again makes every delivery converge.
+ * Returns null when Stripe no longer has the subscription.
+ */
+async function liveSubscription(subscriptionId: string) {
+  try {
+    return await getStripe().subscriptions.retrieve(subscriptionId);
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === 'resource_missing') return null;
+    throw error;
+  }
+}
+
+const ENDED = new Set<Stripe.Subscription.Status>(['canceled', 'incomplete_expired']);
+
+async function applySubscription(eventSubscription: Stripe.Subscription) {
+  const workspace = await findWorkspaceForSubscription(eventSubscription);
   if (!workspace) {
-    console.warn('Stripe subscription for unknown workspace', { subscriptionId: subscription.id });
+    logger.warn('Stripe subscription for unknown workspace', { subscriptionId: eventSubscription.id });
+    return;
+  }
+
+  const live = await liveSubscription(eventSubscription.id);
+  const subscription = live ?? eventSubscription;
+  const deleted = !live || ENDED.has(live.status);
+
+  // The end of an older subscription must not cancel the one the workspace
+  // pays for now (for example after cancelling and subscribing again).
+  if (deleted && workspace.stripeSubscriptionId && workspace.stripeSubscriptionId !== subscription.id) {
+    logger.info('Ignoring end of a replaced Stripe subscription', { workspaceId: workspace.id, subscriptionId: subscription.id });
     return;
   }
 
@@ -145,10 +199,9 @@ async function applySubscription(subscription: Stripe.Subscription, deleted: boo
 }
 
 /**
- * Applies a verified Stripe event. Idempotent: replaying an event writes the
- * same state. Plan changes come from subscription events (which carry the
- * workspace id in metadata), so their order relative to checkout events
- * doesn't matter.
+ * Applies a verified Stripe event. Idempotent and order-independent:
+ * subscription events re-read the subscription from Stripe, so a late or
+ * replayed delivery writes the current state, not the state it carried.
  */
 export async function handleStripeEvent(event: Stripe.Event) {
   switch (event.type) {
@@ -167,10 +220,8 @@ export async function handleStripeEvent(event: Stripe.Event) {
     }
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
-      await applySubscription(event.data.object, false);
-      return;
     case 'customer.subscription.deleted':
-      await applySubscription(event.data.object, true);
+      await applySubscription(event.data.object);
       return;
     default:
       return;

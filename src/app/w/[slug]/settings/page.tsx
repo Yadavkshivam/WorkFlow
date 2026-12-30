@@ -7,6 +7,8 @@ import { getUsageSummary } from "@/modules/billing/quota";
 import { PLANS, QUOTA_LABELS, type QuotaKind } from "@/modules/billing/plans";
 import { billingConfigured } from "@/modules/billing/stripe";
 import { hasRole } from "@/lib/auth/roles";
+import { DataControls } from "@/components/workspace/DataControls";
+import { DELETION_RETENTION_DAYS } from "@/modules/workspace/lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +104,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <section>
             <h2 className="text-lg font-semibold mb-3">Invite and manage teammates</h2>
             <OrganizationProfile routing="hash" />
+          </section>
+        ) : null}
+
+        {role === "OWNER" ? (
+          <section>
+            <h2 className="text-lg font-semibold mb-3">Your data</h2>
+            <DataControls slug={workspace.slug} personal={!isOrgWorkspace} retentionDays={DELETION_RETENTION_DAYS} />
           </section>
         ) : null}
       </div>

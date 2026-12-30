@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 622 >>
+stream
+BT /F1 10 Tf 13 TL 56 760 Td (Cedar Street Catering) Tj T* (88 Cedar St, Austin TX) Tj T* () Tj T* (Invoice 3307   Date 2026-01-20   Terms Net 15) Tj T* (PO#: 4410-B) Tj T* () Tj T* (Breakfast boxes          40 x 12.50   500.00) Tj T* (Coffee service           40 x  3.00   120.00) Tj T* (Lunch platters            8 x 85.00   680.00) Tj T* (Vegetarian platters       4 x 80.00   320.00) Tj T* (Dessert tray              2 x 45.00    90.00) Tj T* (Staffing \(hours\)          6 x 30.00   180.00) Tj T* () Tj T* (Subtotal 1,890.00) Tj T* (Tax 8.25% 155.93) Tj T* (Amount due USD 2,045.93) Tj T* (Due by 2026-02-04) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000914 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+982
+%%EOF

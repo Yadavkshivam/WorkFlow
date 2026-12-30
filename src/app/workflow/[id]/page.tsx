@@ -94,6 +94,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
       <div className="flex-1 relative">
         <CanvasWrapper
           workflowId={workflow.id}
+          workflowName={workflow.name}
           initialNodes={displayNodes as typeof normalizedGraph.nodes}
           initialEdges={normalizedGraph.edges}
         />
@@ -142,7 +143,7 @@ export default async function WorkflowPage({
         >
           <ArrowLeft className="w-5 h-5" />
         </Link>
-        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+        <span className="max-w-[15rem] truncate font-semibold text-zinc-900 dark:text-zinc-100" title={workflowMeta.name}>
           {workflowMeta.name}
         </span>
       </div>

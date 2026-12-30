@@ -1,5 +1,16 @@
 import { logger } from "@/lib/logger";
 
+const GROQ_TIMEOUT_MS = 60_000;
+
+// Provider errors carry an HTTP status on .status (or .error.status in the SDK).
+type ProviderError = { message: string; status?: number };
+function toProviderError(error: unknown): ProviderError {
+  const record = (error && typeof error === "object" ? error : {}) as { message?: unknown; status?: unknown; error?: { status?: unknown } };
+  const status = typeof record.status === "number" ? record.status : typeof record.error?.status === "number" ? record.error.status : undefined;
+  return { message: typeof record.message === "string" ? record.message : String(error ?? ""), status };
+}
+
+
 // Groq retires models regularly; override with GROQ_VISION_MODEL / GROQ_TEXT_MODEL.
 const VISION_MODEL_PREFERENCES = [
   process.env.GROQ_VISION_MODEL,
@@ -32,18 +43,19 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
 
   logger.info(`Using Groq API... (hasImages: ${hasImages})`);
 
-  let lastError: any = null;
+  let lastError: ProviderError | null = null;
   const attemptSummaries: string[] = [];
 
   for (const modelName of modelsToTry) {
     try {
-      const messages: any[] = [];
-      
-      let content: any = prompt;
+      type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+      const messages: { role: "user"; content: string | ContentPart[] }[] = [];
+
+      let content: string | ContentPart[] = prompt;
       if (hasImages) {
         content = [
           { type: "text", text: prompt },
-          ...validImages.map((image) => ({
+          ...validImages.map((image): ContentPart => ({
             type: "image_url",
             image_url: { url: image }
           }))
@@ -67,14 +79,14 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
           temperature: 0.7,
           max_tokens: 1024,
         }),
+        // A stalled connection must not hold the run until the platform kills it.
+        signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const errorMessage = errorData.error?.message || response.statusText;
-        const err = new Error(errorMessage) as any;
-        err.status = response.status;
-        throw err;
+        throw Object.assign(new Error(errorMessage), { status: response.status });
       }
 
       const data = await response.json();
@@ -86,14 +98,18 @@ export async function executeGroq(prompt: string, imageBase64?: string | string[
 
       logger.info(`Successfully used model: ${modelName}`);
       return text;
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toProviderError(caught);
       lastError = error;
       const status = error.status;
       const message = error.message || "";
       const summary = `${modelName}${status ? ` (${status})` : ''}: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`;
       attemptSummaries.push(summary);
 
-      if (status === 404) {
+      if (caught instanceof Error && (caught.name === 'TimeoutError' || caught.name === 'AbortError')) {
+        logger.warn(`Model ${modelName} timed out after ${GROQ_TIMEOUT_MS / 1000}s`);
+        break; // Groq itself is slow; other models would likely time out too.
+      } else if (status === 404) {
         logger.warn(`Model ${modelName} not available: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);
       } else if (status === 429) {
         logger.warn(`Model ${modelName} quota exceeded: ${(typeof message === "string" ? message : String(message)).split("\n")[0]}`);

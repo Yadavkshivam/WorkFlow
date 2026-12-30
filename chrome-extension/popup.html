@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NextFlow Apps</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="popup">
+    <header>
+      <button id="back" class="icon" title="Back to apps" hidden>&larr;</button>
+      <h1 id="title">NextFlow Apps</h1>
+      <button id="openTab" class="icon" title="Open in a tab (keeps the window open while you pick files)">&#x2197;</button>
+      <button id="openSettings" class="icon" title="Settings">&#x2699;</button>
+    </header>
+
+    <section id="setupView" hidden>
+      <p>Connect the extension to your NextFlow workspace with an API key.</p>
+      <button id="setupButton" class="primary">Open settings</button>
+    </section>
+
+    <section id="listView" hidden>
+      <input id="search" type="search" placeholder="Search apps" />
+      <ul id="appList" class="apps"></ul>
+      <p id="emptyList" class="muted" hidden>No apps have API access yet. In NextFlow, open an app's Connect tab and turn on API access.</p>
+    </section>
+
+    <section id="formView" hidden>
+      <p id="appDescription" class="muted"></p>
+      <form id="appForm" novalidate>
+        <div id="fields"></div>
+        <button type="submit" id="runButton" class="primary">Run</button>
+      </form>
+    </section>
+
+    <section id="resultView" hidden>
+      <p id="runStatus" class="status"></p>
+      <div id="result"></div>
+      <div class="row">
+        <button id="copyResult" class="secondary" hidden>Copy result</button>
+        <button id="runAgain" class="secondary">Run again</button>
+      </div>
+    </section>
+
+    <p id="message" role="alert" hidden></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

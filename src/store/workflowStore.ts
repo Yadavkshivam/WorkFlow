@@ -30,6 +30,8 @@ type WorkflowState = {
   initializeWorkflow: (nodes: Node[], edges: Edge[]) => void;
   setNodes: (nodes: Node[]) => void;
   setEdges: (edges: Edge[]) => void;
+  // Replaces the whole graph as one undoable step (used by the AI assistant).
+  replaceGraph: (nodes: Node[], edges: Edge[]) => void;
   addNode: (node: Node) => void;
   updateNodeData: (id: string, newData: any) => void;
   deleteSelection: () => void;
@@ -240,6 +242,10 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
   initializeWorkflow: (nodes, edges) => set({ nodes, edges, past: [], future: [] }),
   setNodes: (nodes) => set({ nodes }),
   setEdges: (edges) => set({ edges }),
+  replaceGraph: (nodes, edges) => {
+    const state = get();
+    set({ ...pushHistory(state), nodes, edges });
+  },
   addNode: (node) => {
     const state = get();
     set({

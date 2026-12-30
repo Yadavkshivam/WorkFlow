@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { ForbiddenError, UnauthorizedError } from '@/lib/auth/workspace';
 import { ConflictError, InputError, NotFoundError, QuotaExceededError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
 // Maps thrown errors to JSON responses without leaking internal messages.
 export function errorResponse(error: unknown, logLabel: string) {
@@ -21,6 +22,6 @@ export function errorResponse(error: unknown, logLabel: string) {
     return NextResponse.json({ error: 'Invalid request', details: error.flatten() }, { status: 422 });
   }
 
-  console.error(logLabel, error);
+  logger.error(logLabel, error);
   return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
 }

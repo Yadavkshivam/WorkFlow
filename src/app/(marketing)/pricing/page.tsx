@@ -17,7 +17,7 @@ export default function PricingPage() {
             <p className="mt-1 text-sm text-zinc-400">{plan.blurb}</p>
             <p className="mt-5 text-3xl font-bold text-white">
               ${plan.priceMonthlyUsd}
-              <span className="text-sm font-normal text-zinc-500"> / month</span>
+              <span className="text-sm font-normal text-zinc-400"> / month</span>
             </p>
             <ul className="mt-5 space-y-1.5 text-sm text-zinc-300">
               <li>{plan.limits.invoices.toLocaleString("en-US")} invoices a month</li>

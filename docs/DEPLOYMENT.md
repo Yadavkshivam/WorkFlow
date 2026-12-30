@@ -6,26 +6,28 @@ Run `npm run check:env` at any point. It lists what's still missing, without pri
 
 ## 1. Database (Neon)
 
-1. Create a project and copy the **pooled** connection string as `DATABASE_URL`.
+1. Create a project and copy the **pooled** connection string as `DATABASE_URL` (the app uses it). Keep the **direct** connection string (without `-pooler` in the host) for migrations: Prisma Migrate takes a session lock that a transaction pooler doesn't hold reliably.
 2. **If your Neon database already has data from the old `db push` setup**, back it up first (Neon → Branches → create a branch). Then baseline it once:
 
    ```bash
-   DATABASE_URL="<neon url>" npx prisma migrate resolve --applied 0_init
+   DATABASE_URL="<direct neon url>" npx prisma migrate resolve --applied 0_init
    ```
 
 3. Apply all migrations (safe to repeat):
 
    ```bash
-   DATABASE_URL="<neon url>" npm run db:migrate
+   DATABASE_URL="<direct neon url>" npm run db:migrate
    ```
 
    Every migration after `0_init` is additive or converts data in place; none deletes rows.
+
+   Run this before every deploy that adds a migration: the build doesn't migrate, and new code against an old schema returns errors. The manual **Prisma Migrate Deploy** GitHub workflow does the same; give it the repository secrets `DATABASE_URL` and `DIRECT_DATABASE_URL`, and add required reviewers to its `production` environment.
 
 ## 2. Sign-in (Clerk)
 
 1. Create a **production instance** for your domain and copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. `sk_test_` keys are development keys.
 2. Team workspaces (optional):
-   - Turn on Organizations. Optionally add the roles `org:viewer` and `org:owner`.
+   - Turn on Organizations and add the roles `org:owner` and (optionally) `org:viewer`. Give `org:owner` to the person who runs each team: only an Owner can export or delete a team workspace, and Clerk's default `org:admin` maps to Admin.
    - Set `NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED=true`.
    - Add a webhook to `https://<domain>/api/webhooks/clerk` for `organization.*` and `organizationMembership.*` events.
    - Set its signing secret as `CLERK_WEBHOOK_SIGNING_SECRET`.
@@ -49,10 +51,10 @@ Without Trigger.dev, invoice extraction, lead scoring and workflow runs happen r
 
 1. Create a project; set `TRIGGER_PROJECT_REF` and the production `TRIGGER_SECRET_KEY`.
 2. Give the Trigger.dev project the same `DATABASE_URL`, `ANTHROPIC_API_KEY`, `R2_*` and `GROQ_API_KEY` values (Trigger.dev → Environment variables).
-3. Deploy the tasks (`execute-workflow`, `groq`, `crop-image`, `extract-invoice`, `qualify-lead`):
+3. Deploy the tasks (`execute-workflow`, `extract-invoice`, `qualify-lead`). `trigger.config.ts` reads the project ref from `TRIGGER_PROJECT_REF` (it starts with `proj_`), and the CLI version must match the SDK in `package.json`:
 
    ```bash
-   npx trigger.dev@3.3.12 deploy
+   TRIGGER_PROJECT_REF=proj_... npx trigger.dev@4.9.3 deploy
    ```
 
 Redeploy the tasks whenever `src/trigger/` or the modules they call change.
@@ -75,7 +77,13 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
   - `CRON_SECRET`: a long random string.
 - `APP_URL=https://<domain>`
 - Email (optional): `RESEND_API_KEY` and a verified `EMAIL_FROM` address.
-- Rate limits across instances (recommended): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+- Rate limits (required): `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Production refuses to run the in-memory limiter, because each server instance would count separately. On exactly one server (a single Docker container) you may set `RATE_LIMIT_ALLOW_MEMORY=true` instead.
+- Error tracking (recommended): create a Next.js project in Sentry and set `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser). Optional: `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.1`). Personal data collection is switched off in `src/lib/sentry-privacy.ts`.
+- Workflow AI steps: `GROQ_API_KEY` for LLM steps (optional `GROQ_TEXT_MODEL`, `GROQ_VISION_MODEL`). `WORKFLOW_AI_PROVIDER` picks the provider for structured-output steps; never set it to `mock` in production.
+- CSP rollback switch: `CSP_REPORT_ONLY=true` only logs policy violations instead of blocking (see `next.config.ts`).
+- Logs: production server logs are one JSON object per line; set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change verbosity.
+- AI cost (optional): `AI_PRICES_JSON`, your prices in US dollars per million tokens per model, e.g. `{"claude-opus-5-5":{"input":...,"output":...}}`. Without it the Usage page shows tokens but no cost. See `docs/OBSERVABILITY.md`.
+- CI only (optional): `E2E_CLERK_USER_EMAIL` repository secret for the signed-in browser journeys; `ANTHROPIC_API_KEY` secret for the manual AI extraction eval workflow.
 - Legal pages: `NEXT_PUBLIC_LEGAL_ENTITY`, `NEXT_PUBLIC_LEGAL_ADDRESS`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_JURISDICTION`. After a lawyer reviews `/privacy`, `/terms` and `/dpa`, set `NEXT_PUBLIC_LEGAL_REVIEWED=true` to remove the template banner.
 
 ## 8. Web app (Vercel)
@@ -90,6 +98,20 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 
 4. Deploy, then add your domain and update `APP_URL`, Clerk, Stripe, R2 CORS and webhooks to use it.
 
+### Alternative: any container host (Docker)
+
+The `Dockerfile` builds a production image (non-root user, health check on `/api/health`). `NEXT_PUBLIC_*` values are compiled into the browser bundle, so pass them as build arguments; pass every server secret at runtime.
+
+Put the container behind a reverse proxy or load balancer that appends the caller's address to `X-Forwarded-For`. Per-IP rate limits use the entry that your proxies added: set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app (default `1`). Don't expose the container directly, or callers can choose their own address.
+
+```bash
+docker build -t nextflow --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_... .
+docker run --rm -e DATABASE_URL=... nextflow npx prisma migrate deploy
+docker run -d -p 3000:3000 --env-file .env.production nextflow
+```
+
+For local development in containers, `docker compose up --build` starts Postgres, applies migrations and runs the app with hot reload on http://localhost:3000.
+
 ## 9. Reminder runner
 
 `/api/cron/reminders` must be called every few minutes. Pick one option:
@@ -103,7 +125,7 @@ Without Stripe, everyone stays on the Free plan and the upgrade buttons explain 
 
 ## 10. CI
 
-`.github/workflows/ci.yml` runs type-check, lint, tests (against a throwaway Postgres service) and the build. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
+`.github/workflows/ci.yml` runs a production dependency audit (fails on high or critical advisories), type-check, lint, tests with a coverage floor (against a throwaway Postgres service), the build, and a Docker image build. To require these checks before merging, see `docs/BRANCH_PROTECTION.md`. The end-to-end smoke test (browser sign-in redirect) runs only when the first three secrets below are set and is skipped otherwise. Repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL` (used only to start the app for the end-to-end smoke test) and `TRIGGER_SECRET_KEY`.
 
 ## 11. Smoke test after deploy
 

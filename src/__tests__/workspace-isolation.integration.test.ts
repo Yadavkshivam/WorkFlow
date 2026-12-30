@@ -155,6 +155,8 @@ describeDb('workspace isolation', () => {
     expect(daveOrg.workspace.slug).toBe('acme');
     expect(daveOrg.workspace.name).toBe('Acme Ltd');
     expect(daveOrg.role).toBe('ADMIN');
+    // Three people join this team: give it a plan with enough seats.
+    await db.workspace.update({ where: { id: daveOrg.workspace.id }, data: { plan: 'growth', planStatus: 'active' } });
     const sharedId = await createWorkflow('Team flow');
 
     actAs('user_erin', { ...ACME, orgRole: 'org:member' });

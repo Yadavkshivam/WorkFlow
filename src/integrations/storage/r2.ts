@@ -1,5 +1,5 @@
 import { AwsClient } from 'aws4fetch';
-import { SIGNED_URL_TTL_SECONDS, type ObjectStorage, type UploadTarget } from './types';
+import { ObjectTooLargeError, SIGNED_URL_TTL_SECONDS, type ObjectStorage, type UploadTarget } from './types';
 
 type R2Config = {
   accountId: string;
@@ -51,11 +51,31 @@ export class R2Storage implements ObjectStorage {
     if (!res.ok) throw new Error(`R2 put failed: ${res.status}`);
   }
 
-  async getObject(key: string) {
+  async getObject(key: string, maxBytes?: number) {
     const res = await this.client.fetch(this.objectUrl(key));
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`R2 get failed: ${res.status}`);
-    return new Uint8Array(await res.arrayBuffer());
+    if (maxBytes === undefined || !res.body) return new Uint8Array(await res.arrayBuffer());
+
+    // Presigned uploads can't cap their size, so never buffer more than allowed.
+    if (Number(res.headers.get('content-length')) > maxBytes) {
+      await res.body.cancel().catch(() => {});
+      throw new ObjectTooLargeError();
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new ObjectTooLargeError();
+      }
+      chunks.push(value);
+    }
+    return new Uint8Array(Buffer.concat(chunks));
   }
 
   async deleteObject(key: string) {

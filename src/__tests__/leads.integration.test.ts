@@ -13,7 +13,11 @@ jest.mock('next/cache', () => ({ revalidatePath: jest.fn(), unstable_noStore: je
 jest.mock('@trigger.dev/sdk/v3', () => ({ tasks: { trigger: jest.fn() } }));
 jest.mock('@clerk/nextjs/server', () => ({
   auth: jest.fn(async () => mockSession),
-  clerkClient: jest.fn(async () => ({ organizations: { getOrganization: async () => ({ name: 'Acme Ltd' }) } })),
+  clerkClient: jest.fn(async () => ({
+    organizations: { getOrganization: async () => ({ name: 'Acme Ltd' }) },
+    // No email address: reminders are recorded without sending mail.
+    users: { getUser: async () => ({ firstName: 'Test', lastName: 'User', username: null, primaryEmailAddress: null }) },
+  })),
 }));
 
 import { db } from '@/lib/db';

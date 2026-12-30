@@ -6,6 +6,7 @@ import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { recordAudit } from '@/lib/audit';
 import { getUserContact } from '@/lib/members';
 import { emailConfigured, sendEmail } from '@/integrations/email';
+import { logger } from '@/lib/logger';
 
 const scheduleSchema = z.object({ sendAt: z.string().datetime({ offset: true }) });
 
@@ -57,7 +58,7 @@ export async function cancelScheduledSend(ctx: WorkspaceContext, draftId: string
  */
 export async function processScheduledSends(now = new Date(), limit = 50) {
   const due = await db.followUpDraft.findMany({
-    where: { sendStatus: 'SCHEDULED', scheduledSendAt: { lte: now }, status: 'APPROVED' },
+    where: { sendStatus: 'SCHEDULED', scheduledSendAt: { lte: now }, status: 'APPROVED', workspace: { deletedAt: null } },
     orderBy: { scheduledSendAt: 'asc' },
     take: limit,
     include: {
@@ -70,8 +71,6 @@ export async function processScheduledSends(now = new Date(), limit = 50) {
   let failed = 0;
 
   for (const draft of due) {
-    if (draft.workspace.deletedAt) continue;
-
     const claim = await db.followUpDraft.updateMany({
       where: { id: draft.id, sendStatus: 'SCHEDULED' },
       data: { sendStatus: 'SENDING' },
@@ -101,7 +100,7 @@ export async function processScheduledSends(now = new Date(), limit = 50) {
       sent += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Send failed';
-      console.error('Scheduled follow-up failed', { draftId: draft.id, error });
+      logger.error('Scheduled follow-up failed', { draftId: draft.id, error });
       await db.followUpDraft.updateMany({ where: { id: draft.id, sendStatus: 'SENDING' }, data: { sendStatus: 'FAILED', sendError: message.slice(0, 300) } });
       failed += 1;
     }

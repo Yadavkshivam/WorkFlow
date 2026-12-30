@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated test coverage report.
+    "coverage/**",
     // One-off CommonJS codemod; its fix is already applied in src/.
     "patch_groq.js",
   ]),
@@ -19,6 +21,16 @@ const eslintConfig = defineConfig([
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unused-vars": "off"
+    }
+  },
+  // Server code (business rules, API, jobs) is fully typed: no `any`, and no
+  // unused variables. UI components and tests are not enforced yet.
+  {
+    files: ["src/lib/**/*.ts", "src/modules/**/*.ts", "src/actions/**/*.ts", "src/app/api/**/*.ts", "src/integrations/**/*.ts", "src/trigger/**/*.ts"],
+    ignores: ["**/__tests__/**", "**/*.test.ts"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" }]
     }
   }
 ]);

@@ -35,14 +35,20 @@ export async function isWorkspaceMember(workspaceId: string, userId: string) {
   return (await db.member.count({ where: { workspaceId, clerkUserId: userId } })) > 0;
 }
 
+/** Name and email from Clerk. Throws when Clerk can't be reached. */
+export async function fetchUserContact(userId: string) {
+  const client = await clerkClient();
+  const user = await client.users.getUser(userId);
+  return {
+    name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'Team',
+    email: user.primaryEmailAddress?.emailAddress ?? null,
+  };
+}
+
+/** Like fetchUserContact, but falls back to a placeholder when Clerk fails. */
 export async function getUserContact(userId: string) {
   try {
-    const client = await clerkClient();
-    const user = await client.users.getUser(userId);
-    return {
-      name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'Team',
-      email: user.primaryEmailAddress?.emailAddress ?? null,
-    };
+    return await fetchUserContact(userId);
   } catch {
     return { name: 'Team', email: null };
   }

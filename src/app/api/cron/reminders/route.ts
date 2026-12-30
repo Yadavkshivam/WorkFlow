@@ -2,11 +2,16 @@ import { NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/crypto';
 import { processDueReminders } from '@/modules/leads/reminders';
 import { processScheduledSends } from '@/modules/leads/scheduled-send';
+import { purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
+import { purgeDeletedWorkspaces } from '@/modules/workspace/lifecycle';
+import { expireAbandonedUploads } from '@/modules/invoices/service';
+import { failStaleRuns } from '@/lib/execution/runner';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-// Fires due follow-up reminders. Call every few minutes from a scheduler
+// Fires due follow-up reminders and runs housekeeping (expired keys and
+// uploads, stuck workflow runs, workspaces past their retention period). Call every few minutes from a scheduler
 // (Vercel Cron sends "Authorization: Bearer $CRON_SECRET" automatically).
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -19,5 +24,9 @@ export async function GET(req: Request) {
 
   const reminders = await processDueReminders();
   const followUps = await processScheduledSends();
-  return NextResponse.json({ ...reminders, followUps });
+  const expiredIdempotencyKeys = await purgeExpiredIdempotencyKeys();
+  const expiredUploads = await expireAbandonedUploads();
+  const stuckRunsFailed = await failStaleRuns();
+  const erasedWorkspaces = await purgeDeletedWorkspaces();
+  return NextResponse.json({ ...reminders, followUps, expiredIdempotencyKeys, expiredUploads, stuckRunsFailed, erasedWorkspaces });
 }

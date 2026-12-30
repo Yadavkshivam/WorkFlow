@@ -3,17 +3,23 @@ name: Prisma Migrate Deploy (manual)
 on:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   db-push:
     runs-on: ubuntu-latest
+    # Add required reviewers to the "production" environment (Settings →
+    # Environments) so a migration needs a second person's approval.
+    environment: production
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version-file: '.nvmrc'
       - name: Install
-        run: npm ci
+        run: npm ci --legacy-peer-deps
       - name: Generate Prisma Client
         run: npx prisma generate
       # First run against a database created with `db push`: baseline it once with
@@ -21,5 +27,8 @@ jobs:
       # (see docs/DAY1_WORKSPACES.md), otherwise this step fails without changes.
       - name: Apply Prisma migrations
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Migrations take a session-level lock that a transaction pooler
+          # (Neon's "-pooler" host) doesn't hold reliably: use the direct
+          # connection string when the DIRECT_DATABASE_URL secret is set.
+          DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL || secrets.DATABASE_URL }}
         run: npx prisma migrate deploy

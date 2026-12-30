@@ -4,8 +4,10 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { invoiceExtractionSchema, type InvoiceExtraction } from '@/modules/invoices/extraction-schema';
 import type { AllowedMimeType } from '@/modules/invoices/files';
 import { sha256Hex } from '@/modules/invoices/files';
+import { NO_TOKENS, tokensFrom, type AiTokenUsage } from '@/lib/ai-usage';
+import { traced } from '@/lib/tracing';
 
-export type ExtractionResult = { data: InvoiceExtraction; model: string };
+export type ExtractionResult = { data: InvoiceExtraction; model: string; tokens: AiTokenUsage };
 
 export interface InvoiceExtractor {
   readonly name: string;
@@ -48,7 +50,7 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
 
     let response;
     try {
-      response = await this.client.beta.messages.parse({
+      response = await traced('ai.invoice_extract', 'ai.request', { model: this.model, mimeType }, () => this.client.beta.messages.parse({
         model: this.model,
         max_tokens: 16000,
         // On a policy decline the API re-runs the request on Anthropic's recommended fallback model.
@@ -62,7 +64,7 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
           },
         ],
         output_config: { format: betaZodOutputFormat(invoiceExtractionSchema) },
-      });
+      }));
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
         throw new ExtractionError('The AI provider rejected the API key. Check ANTHROPIC_API_KEY.');
@@ -86,7 +88,7 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
       throw new ExtractionError('The AI response did not match the invoice format.', true);
     }
 
-    return { data: response.parsed_output, model: response.model };
+    return { data: response.parsed_output, model: response.model, tokens: tokensFrom(response.usage) };
   }
 }
 
@@ -106,6 +108,7 @@ class MockInvoiceExtractor implements InvoiceExtractor {
 
     return {
       model: 'mock',
+      tokens: NO_TOKENS,
       data: {
         is_invoice: true,
         vendor_name: field('Mock Supplies Pvt Ltd'),

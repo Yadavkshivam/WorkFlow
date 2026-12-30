@@ -4,9 +4,11 @@ import { db } from '@/lib/db';
 import { incrementUsage } from '@/lib/usage';
 import { getLeadAI, LeadAIError } from '@/integrations/ai/lead-ai';
 import type { qualifyLeadTask } from '@/trigger/qualifyLead';
-import { runInBackground } from '@/lib/background';
+import { inlineJobAttempts, runInBackground } from '@/lib/background';
+import { resolveJobFailures } from '@/lib/jobs';
 import { assertWithinQuota } from '@/modules/billing/quota';
 import { QuotaExceededError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
 /**
  * Scores a lead against the workspace's ideal-customer profile. The AI only
@@ -38,7 +40,7 @@ export async function qualifyLead(leadId: string, workspaceId: string) {
       },
       idealCustomer: lead.workspace.icpText,
     });
-    await incrementUsage(workspaceId, { aiCalls: 1 });
+    await incrementUsage(workspaceId, { aiCalls: 1, tokens: result.tokens });
 
     const score = Math.max(0, Math.min(100, Math.round(result.score)));
     await db.$transaction([
@@ -56,9 +58,10 @@ export async function qualifyLead(leadId: string, workspaceId: string) {
         data: { workspaceId, leadId, type: 'qualified', data: { score, label: result.label, model: result.model } },
       }),
     ]);
+    await resolveJobFailures(workspaceId, 'lead', leadId);
   } catch (error) {
     const safe = error instanceof LeadAIError ? error.message : 'Qualification failed unexpectedly.';
-    if (!(error instanceof LeadAIError)) console.error('Lead qualification failed', { leadId, error });
+    if (!(error instanceof LeadAIError)) logger.error('Lead qualification failed', { leadId, error });
     await db.lead.updateMany({
       where: { id: leadId, workspaceId },
       data: { qualificationStatus: 'FAILED', qualificationError: safe },
@@ -78,5 +81,8 @@ export async function enqueueLeadQualification(leadId: string, workspaceId: stri
     return;
   }
 
-  runInBackground(`Inline lead qualification ${leadId}`, () => qualifyLead(leadId, workspaceId));
+  runInBackground(`Inline lead qualification ${leadId}`, () => qualifyLead(leadId, workspaceId), {
+    attempts: inlineJobAttempts(),
+    deadLetter: { job: 'qualify-lead', workspaceId, targetType: 'lead', targetId: leadId, payload: { leadId, workspaceId } },
+  });
 }

@@ -118,7 +118,7 @@ export async function generateFollowUpDraft(ctx: WorkspaceContext, leadId: strin
     if (error instanceof LeadAIError) throw new InputError(error.message);
     throw error;
   }
-  await incrementUsage(ctx.workspace.id, { aiCalls: 1 });
+  await incrementUsage(ctx.workspace.id, { aiCalls: 1, tokens: draft.tokens });
 
   return db.$transaction(async (tx) => {
     const created = await tx.followUpDraft.create({
@@ -186,6 +186,13 @@ export async function markDraftSent(ctx: WorkspaceContext, draftId: string) {
   const draft = await db.followUpDraft.findFirst({ where: { id: draftId, workspaceId: ctx.workspace.id, status: 'APPROVED' } });
   if (!draft) throw new ConflictError('Only an approved draft can be marked as sent.');
   const lead = await getLead(ctx, draft.leadId);
+
+  // A draft scheduled to send must not go out again after it was sent by hand.
+  const { count } = await db.followUpDraft.updateMany({
+    where: { id: draft.id, sendStatus: { in: ['NONE', 'SCHEDULED', 'FAILED'] } },
+    data: { sendStatus: 'SENT', sentAt: new Date(), scheduledSendAt: null, sendError: null },
+  });
+  if (count === 0) throw new ConflictError('This draft is being sent or was already sent.');
 
   await db.$transaction([
     db.lead.update({
