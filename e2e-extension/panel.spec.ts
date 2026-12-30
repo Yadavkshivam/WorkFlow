@@ -7,6 +7,7 @@ async function fillRewriter(panel: Page, text = 'my text') {
   await panel.getByRole('button', { name: /^Rewriter/ }).click();
   await panel.getByRole('textbox', { name: 'Paragraph', exact: true }).fill(text);
 }
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const run = (panel: Page) => panel.getByRole('button', { name: 'Run', exact: true });
 const status = (panel: Page) => panel.locator('#runStatus');
 
@@ -84,13 +85,13 @@ test.describe('the panel', () => {
     await panel.getByLabel('Date', { exact: true }).fill('2026-12-31');
     await panel.getByLabel('Check', { exact: true }).check();
     await panel.getByLabel('Pick', { exact: true }).selectOption('B');
-    await panel.getByLabel('Photo', { exact: true }).setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+    await panel.getByLabel('Photo', { exact: true }).setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: PNG });
     await panel.getByLabel('Doc', { exact: true }).setInputFiles({ name: 'd.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
     await run(panel).click();
     await expect(status(panel)).toHaveText('Done');
     expect(nextflow.runs[0].inputs).toEqual({
       text: 'a', long: 'b\nc', list: ['one', 'two'], number: '-1.5', date: '2026-12-31', check: true, pick: 'B',
-      photo: `data:image/png;base64,${Buffer.from('png').toString('base64')}`, doc: 'notes',
+      photo: expect.stringMatching(/^data:image\/png;base64,iVBOR/), doc: 'notes',
     });
     // The photo is not kept once NextFlow has it.
     await expect.poll(() => panel.evaluate(async () => (await (await caches.open('unconfirmed-starts')).keys()).length)).toBe(0);

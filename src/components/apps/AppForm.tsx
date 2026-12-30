@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { preparePicture } from '../../../chrome-extension/picture.js';
 import { LIMITS, type PublishedField } from '@/modules/apps/fields';
 
 export type FormValues = Record<string, unknown>;
@@ -93,16 +94,29 @@ function FieldInput({
             onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return onChange('');
+              const input = event.target;
+              // Phone photos are often over the limit, so pictures are made smaller here.
+              let upload = file;
+              if (isImage || file.type.startsWith('image/')) {
+                try {
+                  upload = await preparePicture(file);
+                } catch (error) {
+                  input.value = '';
+                  onChange('');
+                  return onError((error as Error).message);
+                }
+                if (input.files?.[0] !== file) return; // another one was chosen meanwhile
+              }
               // Images and PDFs are sent as data URLs; text files as their text.
-              const binary = isImage || file.type === 'application/pdf' || file.type.startsWith('image/');
-              if (binary && file.size > LIMITS.imageBytes) {
-                event.target.value = '';
+              const binary = upload !== file || file.type === 'application/pdf';
+              if (binary && upload.size > LIMITS.imageBytes) {
+                input.value = '';
                 return onError('The file must be 4 MB or smaller.');
               }
               try {
-                const content = await readFile(file, binary ? 'dataUrl' : 'text');
+                const content = await readFile(upload, binary ? 'dataUrl' : 'text');
                 if (!isImage && content.length > LIMITS.file) {
-                  event.target.value = '';
+                  input.value = '';
                   return onError(`The file is too long (max ${LIMITS.file.toLocaleString()} characters).`);
                 }
                 onChange(content);

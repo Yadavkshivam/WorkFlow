@@ -44,11 +44,13 @@ Native run (31 December 2026; the shipped extension in headed Chrome 159, produc
 
 Covered by `src/__tests__/chrome.integration.test.ts` (real Postgres) and `e2e-extension/connect.spec.ts` (Chrome's real sign-in window against the stand-in server). 4.1 connect from the panel and the settings, address typed once or never, going on after the panel is closed. 4.2 code used by three requests at once, wrong secret, expiry, only the latest code, foreign ids and nine wrong requests, forged state, hash only, rate limit; no framing and same-origin Referer in `next.config.ts`. 4.3 runs as the person, lost and regained role, leaving the team (also in the middle of connecting), deleted account and workspace, other workspace, more than 10 browsers. 4.4 Disconnect online and offline, own list and Admin list, apart from API keys. 4.5 the earlier tests with a pasted key are unchanged and pass.
 
-## Phase 5. Photos — Not started
+## Phase 5. Photos — Built
 - 5.1 Right-clicking a picture shows the tools that take a picture and opens the panel with it attached and previewed.
 - 5.2 Pasting a screenshot and dropping a picture into the panel fill the picture field.
 - 5.3 Big photos are made smaller in the browser, turned upright, and stay under the server limit.
 - 5.4 Pictures the page may not share lead to one permission request for that site, or a clear message. Unsupported types are refused with a clear message.
+
+Covered by `e2e-extension/picture.spec.ts` and `menu.spec.ts`. 5.1 pictures of the same and another website, in frames, `data:` and `blob:` addresses (also thrown away by the page), choosing the tool later, never replacing a picture the person added without asking. 5.2 a real Ctrl+V, dropping on a field, elsewhere and as an address only, several files. 5.3 a 12-megapixel photo lying on its side with GPS data, a 27 MB noise picture, transparent PNG, WebP, GIF, AVIF, wrong names; the website's forms use the same code (`AppForm.test.tsx`). 5.4 the shipped extension asks for the one website only when needed; refused permission, missing picture, SVG, HEIC, broken files; a refused file is never left out silently.
 
 ## Phase 6. Create and improve inside the panel — Not started
 - 6.1 In the panel a user can describe a problem, see what the tool does, try it, change it in words, undo, name it and publish, and then use it at once in the list and right-click menu.

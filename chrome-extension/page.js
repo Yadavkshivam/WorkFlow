@@ -1,4 +1,4 @@
-// Reads the selected text from a web page, and puts an answer back. Only ever
+// Reads the selected text or a picture from a web page, and puts an answer back. Only ever
 // after a click: on the icon, in the right-click menu or in the panel. Nothing
 // runs on pages by itself.
 
@@ -206,6 +206,96 @@ export async function readSelectedText() {
 
 // Access comes with a click on the icon, except on pages Chrome protects.
 const needsAccess = (error) => /must request permission|Cannot access contents/.test(error.message);
+
+// ── Pictures ───────────────────────────────────────────────────────────────
+
+// Runs inside the page, where a picture can be read that needs the person's
+// sign-in or was made by the page itself. Returns a data: URL, or null when the
+// website the picture comes from does not let the page read it.
+async function pictureInPage(src) {
+  const toData = (blob) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  // The copy the page shows, or else a fresh one: a kept copy may lack the permission to read it.
+  for (const cache of ['force-cache', 'no-store']) {
+    try {
+      const response = await fetch(src, { cache, signal: AbortSignal.timeout(10_000) });
+      const blob = await response.blob();
+      if (response.ok && blob.size > 0 && !blob.type.startsWith('text/html')) return await toData(blob);
+    } catch {
+      // Tried another way below.
+    }
+  }
+  // Pages can throw an address away once the picture is shown. The picture on the page is still there.
+  const image = [...document.images].find((item) => item.currentSrc === src || item.src === src);
+  if (!image?.naturalWidth) return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null; // from another website
+  }
+}
+
+function pictureName(url) {
+  const name = url.startsWith('http') ? new URL(url).pathname.split('/').pop() : '';
+  return /^[\w.%-]{1,100}$/.test(name) ? name : 'picture';
+}
+
+/** The picture can only be read when the person allows access to the website at `origin`. */
+export class NeedsAccess extends Error {
+  constructor(origin) {
+    super(`${new URL(origin).host} does not share this picture with other pages.`);
+    this.origin = origin;
+  }
+}
+const OTHER_WAY = 'Take a screenshot of it and paste that here.';
+
+// `picture`: { url, tabId, frameId }, where tabId and frameId say which page shows it.
+export async function readPicture({ url, tabId, frameId = 0 }) {
+  if (tabId >= 0 && !url.startsWith('data:')) {
+    // Fails for a page or a frame the extension has no access to.
+    const [found] = await chrome.scripting
+      .executeScript({ target: { tabId, frameIds: [frameId] }, func: pictureInPage, args: [url], injectImmediately: true })
+      .catch(() => []);
+    if (found?.result) return dataToFile(found.result, url);
+  }
+  if (url.startsWith('data:')) return dataToFile(url, url);
+  const origin = originOf(url);
+  if (!origin) throw new Error(`This picture can't be read. ${OTHER_WAY}`);
+  if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) throw new NeedsAccess(origin);
+  return fetchPicture(url);
+}
+
+async function dataToFile(data, url) {
+  const blob = await (await fetch(data)).blob();
+  return new File([blob], pictureName(url), { type: blob.type });
+}
+
+// Asks for access to the website of the picture, then gets it. Call it from a click.
+export async function readPictureWithAccess({ url }) {
+  const origin = originOf(url);
+  if (!(await chrome.permissions.request({ origins: [`${origin}/*`] }))) throw new Error(`Without access to ${new URL(origin).host} the picture can't be read. ${OTHER_WAY}`);
+  return fetchPicture(url);
+}
+
+async function fetchPicture(url) {
+  try {
+    const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(30_000) });
+    const blob = await response.blob();
+    if (response.ok && blob.size > 0 && !blob.type.startsWith('text/html')) return new File([blob], pictureName(url), { type: blob.type });
+  } catch {
+    // Told below.
+  }
+  throw new Error(`${new URL(url).host} did not hand over this picture. ${OTHER_WAY}`);
+}
 
 // ── Putting an answer back ─────────────────────────────────────────────────
 

@@ -106,17 +106,19 @@ export class Extension {
   /**
    * Chooses an item of the right-click menu. The menu itself is drawn by the
    * operating system, so Chrome's message about the click is sent instead,
-   * with what Chrome would send: the selected text without its line breaks.
+   * with what Chrome would send: the selected text without its line breaks,
+   * or the address of the picture (a selector).
    */
-  async chooseMenuItem(page: Page, menuItemId: string, { frameUrl, editable = false }: { frameUrl?: string; editable?: boolean } = {}) {
+  async chooseMenuItem(page: Page, menuItemId: string, { frameUrl, editable = false, picture }: { frameUrl?: string; editable?: boolean; picture?: string } = {}) {
     await page.bringToFront();
     const frame = frameUrl ? page.frames().find((item) => item.url() === frameUrl)! : page.mainFrame();
     const selected = await frame.evaluate(() => {
       const box = document.activeElement as HTMLTextAreaElement | null;
       return (box?.selectionStart != null ? box.value.slice(box.selectionStart, box.selectionEnd!) : '') || String(getSelection());
     });
+    const srcUrl = picture && (await frame.locator(picture).evaluate((image: HTMLImageElement) => image.currentSrc));
     // Chrome numbers frames in its own way; the debugger knows which number is which page.
-    const info = { menuItemId, editable, pageUrl: page.url(), selectionText: selected.replace(/\s+/g, ' ').trim(), ...(frameUrl ? { frameUrl } : {}) };
+    const info = { menuItemId, editable, pageUrl: page.url(), selectionText: selected.replace(/\s+/g, ' ').trim(), ...(frameUrl ? { frameUrl } : {}), ...(srcUrl ? { srcUrl, mediaType: 'image' } : {}) };
     await this.worker.evaluate(async (click) => {
       const { chrome } = globalThis as any;
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

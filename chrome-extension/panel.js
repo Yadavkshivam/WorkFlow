@@ -2,8 +2,8 @@ import { normalizeBaseUrl } from './api.js';
 import { DEFAULT_BASE_URL } from './config.js';
 import { connect } from './connection.js';
 import { $, el } from './dom.js';
-import { buildForm, collectValues, contentsOf, fillText, hasTyped, markUsed, moveValues, showFieldErrors, textField } from './form.js';
-import { insertIntoPage, readAgainWithAccess, readSelectedText } from './page.js';
+import { buildForm, collectValues, contentsOf, fieldForFile, fillText, hasTyped, isPicture, markUsed, moveValues, pictureField, putFile, showFieldErrors, textField } from './form.js';
+import { NeedsAccess, insertIntoPage, readAgainWithAccess, readPicture, readPictureWithAccess, readSelectedText } from './page.js';
 import { renderResult, textOf } from './result.js';
 import { clearFinishedRuns, createRun, deleteRun, followRuns, isUnfinished, loadResult, loadRuns } from './runs.js';
 import { getApps, getSettings, isConnected, refreshApps } from './store.js';
@@ -28,7 +28,9 @@ let refused = false; // NextFlow no longer accepts the key
 // back loses nothing that was typed.
 // `target` is the box on a page that the text came from, `sent` the last run and what was in the form then.
 const forms = new Map(); // slug -> { app, element, target, sent }
-let picked = null; // text from a page that has no tool yet
+// Text or a picture that has no tool yet: { text, target, problem }, { picture } (on a page) or { file }.
+let picked = null;
+const fieldForPick = (item, pick) => (pick.picture || pick.file ? pictureField(item) : textField(item));
 
 function showView(name) {
   view = name;
@@ -72,8 +74,10 @@ function renderTools() {
   if (!connected) return;
   const query = $('search').value.trim().toLowerCase();
   $('picked').hidden = !picked;
-  $('pickedText').textContent = picked?.text.slice(0, 300) ?? '';
-  const usable = (apps ?? []).filter((item) => !picked || textField(item));
+  $('pickedWhat').textContent = picked?.text ? 'Choose a tool for the selected text:' : 'Choose a tool for the picture.';
+  $('pickedText').textContent = picked?.text?.slice(0, 300) ?? '';
+  $('pickedText').hidden = !picked?.text;
+  const usable = (apps ?? []).filter((item) => !picked || fieldForPick(item, picked));
   const shown = usable.filter((item) => `${item.name} ${item.description ?? ''}`.toLowerCase().includes(query));
   $('appList').replaceChildren(
     ...shown.map((item) =>
@@ -91,7 +95,7 @@ function renderTools() {
     : apps.length > 0
       ? usable.length > 0
         ? 'No tool matches your search.'
-        : 'None of your tools takes text.'
+        : `None of your tools takes ${picked.text ? 'text' : 'a picture'}.`
       : "Nothing here yet. Describe a problem to create your first tool, or turn on API access in a tool's Connect tab.";
 }
 
@@ -197,9 +201,89 @@ async function readAgain(field, before) {
   else showNotice('The text could not be read again. You can correct it here.');
 }
 
-// ── Text picked in the right-click menu ────────────────────────────────────
+// ── Pictures ───────────────────────────────────────────────────────────────
 
-// Takes the text that background.js left for this window. Only one page gets
+// Puts a picture in a field of the open form. `pick.file` is a File, `pick.picture` says where it is on a page.
+function placePicture(field, pick, note = '') {
+  const form = forms.get(app.slug);
+  const put = (file, known) => void putFile(form.element, field, file, { known });
+  if (hasTyped(form.element, field)) {
+    showNotice(`${note} “${field.label || field.name}” already has a file you added.`.trim(), [
+      ['Replace it with this picture', () => (fill(), $('title').focus())],
+      ['Keep the one I added', () => {}],
+    ]);
+    return;
+  }
+  fill();
+
+  function fill() {
+    showNotice(note);
+    form.target = null;
+    if (pick.file) return put(pick.file, false);
+    const coming = readPicture(pick.picture);
+    put(coming, true);
+    coming.catch((error) => {
+      if (!(error instanceof NeedsAccess)) return;
+      showNotice(`You can let NextFlow get the picture from ${new URL(error.origin).host}.`, [
+        ['Allow and add the picture', () => put(readPictureWithAccess(pick.picture), true)],
+      ]);
+    });
+  }
+}
+
+// A picture (or a file) that was pasted or dropped.
+function takeFile(files, near) {
+  const [file] = files;
+  if (view === 'toolsView') {
+    if (!isPicture(file) || !isConnected(settings) || refused) return;
+    picked = { text: '', target: null, file };
+    return renderTools();
+  }
+  if (view !== 'formView') return;
+  const field = fieldForFile(app, forms.get(app.slug).element, file, near);
+  if (!field) return showMessage(isPicture(file) ? 'This tool takes no picture.' : 'This tool does not take this kind of file.');
+  showMessage('');
+  showNotice(files.length > 1 ? 'Only the first one was added.' : '');
+  void putFile(forms.get(app.slug).element, field, file);
+}
+
+const isTextBox = (element) => element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && element.type !== 'file');
+
+document.addEventListener('paste', (event) => {
+  const { files, types } = event.clipboardData;
+  // Copied from a document, text comes with a picture of itself.
+  if (files.length === 0 || (isTextBox(event.target) && types.includes('text/plain'))) return;
+  event.preventDefault();
+  takeFile([...files], event.target);
+});
+
+const carriesFile = ({ dataTransfer, target }) => dataTransfer.types.includes('Files') || (dataTransfer.types.includes('text/uri-list') && !isTextBox(target));
+document.addEventListener('dragover', (event) => {
+  if (!carriesFile(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  document.body.classList.add('dragging');
+});
+document.addEventListener('dragleave', (event) => {
+  if (!event.relatedTarget) document.body.classList.remove('dragging'); // left the panel
+});
+document.addEventListener('drop', (event) => {
+  document.body.classList.remove('dragging');
+  if (!carriesFile(event)) return;
+  event.preventDefault(); // Chrome would leave the panel and show the file
+  const files = [...event.dataTransfer.files];
+  if (files.length > 0) return takeFile(files, event.target);
+  // Dragged from a page: only its address may come along.
+  const url = new DOMParser().parseFromString(event.dataTransfer.getData('text/html'), 'text/html').querySelector('img')?.src;
+  if (!url) return;
+  picked = { text: '', target: null, picture: { url } };
+  if (view === 'formView' && pictureField(app)) applyPick(app);
+  else showTools();
+});
+
+// ── Picked in the right-click menu ────────────────────────────────────
+
+// Takes what background.js left for this window. Only one page gets
 // it, once, also when the panel is open in a tab as well.
 async function takePick() {
   await ready;
@@ -211,7 +295,7 @@ async function takePick() {
   });
   if (!pick || Date.now() - pick.at > PICK_EXPIRES_MS) return;
   // Just "Open NextFlow": what the panel shows is fine.
-  if (!pick.text.trim() && !pick.slug) return;
+  if (!pick.text.trim() && !pick.picture && !pick.slug) return;
   picked = pick;
   const find = () => apps?.find((item) => item.slug === pick.slug);
   if (!find()) {
@@ -222,7 +306,7 @@ async function takePick() {
   }
   if (find()) applyPick(find());
   else if (apps) {
-    if (!pick.text.trim()) picked = null;
+    if (!pick.text.trim() && !pick.picture) picked = null;
     showTools();
     showMessage('That tool is no longer published. Choose another one.');
   }
@@ -236,7 +320,8 @@ function applyPick(item) {
   const left = view === 'formView' && app.slug !== item.slug && hasTyped(forms.get(app.slug).element) ? app.name : '';
   const note = left ? `What you typed in ${left} is kept.` : '';
   openApp(item);
-  const field = textField(item);
+  const field = fieldForPick(item, pick);
+  if (pick.picture || pick.file) return field ? placePicture(field, pick, note) : showMessage('This tool takes no picture.');
   if (pick.text.trim() && field) return placeText(field, pick, note);
   forms.get(item.slug).target = pick.target;
   showNotice(note);

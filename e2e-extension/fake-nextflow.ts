@@ -44,6 +44,8 @@ export class FakeNextFlow {
   requests: string[] = [];
   /** Ordinary web pages by path. 127.0.0.1 and localhost are two websites to Chrome. */
   pages: Record<string, string> = {};
+  /** Pictures by path. Like on most websites, other websites may show them but not read them. */
+  pictures: Record<string, { type: string; body: Buffer; headers?: Record<string, string> }> = {};
   /** What a new run looks like. The default is done at once. */
   nextRun: Partial<Run> = { status: 'success', result: { rewritten: 'Better text' } };
   /** Gets every request first: answer it, drop it, or do the work and drop the answer. */
@@ -79,6 +81,12 @@ export class FakeNextFlow {
     if (page !== undefined) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return void res.end(page);
+    }
+    const picture = this.pictures[req.url ?? ''];
+    if (picture) {
+      this.requests.push(`PICTURE ${req.url}`);
+      res.writeHead(200, { 'Content-Type': picture.type, ...picture.headers });
+      return void res.end(picture.body);
     }
     // The shipped extension has no access to this address (nobody can press
     // Allow in a test), so it is let in the way browsers let websites in.

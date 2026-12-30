@@ -28,3 +28,8 @@
 | 24 | The connect window is run by the background, not the panel | Closing the panel while signing in would otherwise lose the answer |
 | 25 | A run gets the id of the claim on its Idempotency-Key, instead of a hash of the key | A repeat after a crash finds the run, while a key reused after 24 hours or after a 5xx still starts a new one |
 | 26 | "Also use it in the Chrome extension" became "Also let other systems run it", off by default | Connected people see every published tool; opening a tool to all API keys is a separate matter. Tools that had it keep it |
+| 27 | Every picture is drawn again in the browser, also a small one | That is what removes the place and other data a camera stores. Animated GIFs become their first frame |
+| 28 | See-through parts of a picture become white | They would turn black in a JPEG, and many AI models see black too |
+| 29 | A file that can't be used has to be replaced or removed before Run works | Otherwise an optional picture would be left out without the person noticing |
+| 30 | The website's forms make pictures smaller with the extension's own file (`chrome-extension/picture.js`) | One tested piece of code; a phone photo over 4 MB now works on the website too |
+| 31 | Pictures of another website are read by the extension after Chrome's own question for that one website | Pages may show them but not read them. A permission for all websites would be needed otherwise |

@@ -28,7 +28,8 @@ test.beforeEach(({ nextflow }) => {
 
 test.describe('what is in the menu', () => {
   const settings = { baseUrl: 'https://x.test', apiKey: 'nfk_1', connectionId: '' };
-  const titles = (apps: unknown, connection = settings) => menuItems(connection, apps as any).map((item: any) => item.title ?? '-');
+  const titles = (apps: unknown, connection = settings, on = 'selection') =>
+    menuItems(connection, apps as any).filter((item: any) => item.contexts.includes(on)).map((item: any) => item.title ?? '-');
 
   test('one item for each tool that takes text, and one to open the panel', () => {
     const photo = tool('Photo only', [field('photo', 'image')]);
@@ -36,6 +37,19 @@ test.describe('what is in the menu', () => {
     expect(titles([])).toEqual(['NextFlow', 'Open NextFlow']);
     expect(titles(null)).toEqual(['NextFlow', 'Open NextFlow']);
     expect(titles([REWRITER], { ...settings, apiKey: '' })).toEqual(['NextFlow', 'Connect NextFlow…']);
+  });
+
+  test('on a picture: the tools that take one', () => {
+    const photo = tool('Photo only', [field('photo', 'image')]);
+    const both = tool('Both', [field('note', 'text'), field('scan', 'file')]);
+    const all = [REWRITER, photo, both];
+    expect(titles(all, settings, 'image')).toEqual(['NextFlow', 'Photo only', 'Both', '-', 'Open NextFlow']);
+    expect(titles(all, settings, 'editable')).toEqual(['NextFlow', 'Rewriter', 'Both', '-', 'Open NextFlow']);
+    expect(titles([REWRITER], settings, 'image')).toEqual(['NextFlow', 'Open NextFlow']);
+    const many = Array.from({ length: 21 }, (_, i) => tool(`Photo ${i}`, [field('photo', 'image')]));
+    expect(titles([REWRITER, ...many], settings, 'image').at(-1)).toBe('All 21 tools…');
+    expect(titles([REWRITER, ...many])).toEqual(['NextFlow', 'Rewriter', '-', 'Open NextFlow']);
+    expect(menuItems(settings, all as any).filter((item: any) => item.title === 'Both')).toHaveLength(1);
   });
 
   test('many tools and unusual names', () => {

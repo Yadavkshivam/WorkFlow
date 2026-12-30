@@ -1,5 +1,6 @@
 // Runs in the background, only while there is something to do.
 import { connectOnWebsite } from './connection.js';
+import { pictureField } from './form.js';
 import { menuItems, toolOf } from './menu.js';
 import { readClickedText } from './page.js';
 import { getApps, getSettings, isConnected, refreshApps } from './store.js';
@@ -61,10 +62,20 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void handOver(info, tab);
 });
 
-// Leaves the text for the panel of this window (takePick in panel.js), which
+// A picture inside selected text shows the tools for both.
+async function isAboutPicture(info, slug) {
+  if (info.mediaType !== 'image' || !info.srcUrl) return false;
+  const app = slug && (await getApps())?.find((item) => item.slug === slug);
+  return !app || Boolean(pictureField(app));
+}
+
+// Leaves the text, or where the picture is, for the panel of this window (takePick in panel.js), which
 // may be open already or still be opening.
 async function handOver(info, tab) {
-  const picked = await readClickedText(info, tab);
+  const slug = toolOf(info.menuItemId);
+  const picked = (await isAboutPicture(info, slug))
+    ? { text: '', target: null, picture: { url: info.srcUrl, tabId: tab?.id, frameId: info.frameId ?? 0 } }
+    : await readClickedText(info, tab);
   const windowId = tab?.windowId >= 0 ? tab.windowId : (await chrome.windows.getLastFocused()).id;
-  await chrome.storage.session.set({ [`pick:${windowId}`]: { ...picked, slug: toolOf(info.menuItemId), at: Date.now() } });
+  await chrome.storage.session.set({ [`pick:${windowId}`]: { ...picked, slug, at: Date.now() } });
 }

@@ -107,3 +107,7 @@ body.options h1 { font-size: 22px; margin: 0 0 6px; }
 #status { margin-top: 12px; }
 details { margin-top: 20px; }
 summary { cursor: pointer; color: var(--link); }
+
+.chosen img { display: block; max-width: 100%; max-height: 220px; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; background: white; }
+.chosen p { margin: 4px 0 0; }
+.dragging .takes-file { outline: 2px dashed var(--link); outline-offset: 4px; border-radius: 8px; }

@@ -47,7 +47,9 @@ The gear icon > **Other ways to connect** takes a workspace API key instead, for
 - **Right-click selected text** and choose **NextFlow**, then a tool: the panel opens with that text filled in, line breaks included. **Open NextFlow** (or **All tools…** when you have more than 20) lets you choose the tool in the panel. If a field already has text you typed, the panel asks before replacing it.
 - **Use text selected on the page** fills a text field with whatever you selected on the current page. If Chrome doesn't allow it yet, click the NextFlow icon on that page first.
 - **Solve a new problem** opens NextFlow, where you describe a problem in your own words and publish the tool it builds. It then shows up here.
-- Files: image fields take PNG, JPEG, WebP or GIF; file fields also take a PDF or a text file. Each file can be up to 4 MB.
+- **Right-click a picture** and choose **NextFlow**, then a tool that takes one. You can also paste a screenshot, or drop a picture on the panel. When the website of a picture doesn't let the page read it, the panel asks once for access to that website.
+- Pictures are made smaller in the browser (at most 1600 pixels on the long side), turned upright and freed of what the camera stored in them, such as the place. SVG and HEIC can't be used; the panel says so.
+- File fields also take a PDF or a text file of up to 4 MB.
 - When a tool pauses for approval, the panel says so, and shows the result after someone approves it in NextFlow.
 
 ## How it works
@@ -59,7 +61,8 @@ Plain ES modules, no build step and no dependencies.
 | `manifest.json` | Manifest V3. Permissions: `storage`, `sidePanel`, `activeTab`, `scripting`, `contextMenus` and `identity` (the Connect window). Access to your NextFlow address is asked for only when you connect (optional host permissions). |
 | `background.js` | Opens the side panel when the icon is clicked, keeps the right-click menu up to date, and hands the clicked text to the panel. |
 | `menu.js` | What the right-click menu shows. |
-| `page.js` | Reads the selected text from a page and inserts an answer. |
+| `page.js` | Reads the selected text or a picture from a page, and inserts an answer. |
+| `picture.js` | Makes a picture smaller and turns it upright. The forms on the website use it too. |
 | `panel.html` / `panel.js` | The side panel: tools, form, runs and results. |
 | `form.js`, `result.js`, `dom.js` | Building a form from a tool's fields, showing a result, creating elements. |
 | `runs.js` | Keeps track of runs, so none is lost or started twice. |
@@ -74,6 +77,8 @@ Plain ES modules, no build step and no dependencies.
 **Runs.** Each run is written down with its Idempotency-Key before it is sent. If the answer to the start is lost, the same request is sent again with the same key and NextFlow answers with the first run. What was sent (it can hold photos) is kept only until NextFlow confirms the start. After 23 hours an unconfirmed start is not repeated, because the server forgets keys after 24.
 
 **Pages** are read only after a click, with `activeTab`: Chrome gives access to the page in front when you click the icon or a menu item, and takes it back when the tab goes to another website. No script runs on pages by itself. Text in a frame of another website arrives without line breaks, with a button to allow reading that website.
+
+**Pictures** are read by a script in the page, which has the person's sign-in there and gets what the page itself made (`data:` and `blob:` addresses). Most websites don't let pages of others read their pictures; then the extension gets the picture itself, for which Chrome asks the person to allow that website (optional host permissions).
 
 **Inserting.** The answer goes to the box the cursor is in on the page in front, or else to the box the text came from. In inputs and textareas it is typed with `execCommand('insertText')`, which keeps the page's undo and is noticed by React; editors such as Slate, Lexical and ProseMirror get it as a plain-text paste, because they keep their own copy of the text. Afterwards the extension checks that the text is really there. It never overwrites text that changed since it was picked.
 

@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppForm, initialFormValues, type FormValues } from '@/components/apps/AppForm';
+import { preparePicture } from '../../../chrome-extension/picture.js';
 import { validateInputs, type InputValues, type PublishedField } from '@/modules/apps/fields';
+
+// Needs a real browser: tested in e2e-extension/picture.spec.ts.
+jest.mock('../../../chrome-extension/picture.js', () => ({ preparePicture: jest.fn() }));
 
 const FIELDS: PublishedField[] = [
   { id: 'f1', name: 'title', label: 'Title', type: 'text', required: true, placeholder: 'Short title', helpText: 'Shown in the list' },
@@ -150,25 +154,42 @@ describe('AppForm', () => {
       expect(screen.getByText('11 characters loaded.')).toBeInTheDocument();
     });
 
-    it('loads an image as a data URL', async () => {
-      const onChange = jest.fn();
-      render(<AppForm fields={[imageField]} values={{ photo: '' }} errors={{}} onChange={onChange} onFieldError={jest.fn()} />);
-
-      await userEvent.upload(screen.getByLabelText('Photo'), new File(['png-bytes'], 'pic.png', { type: 'image/png' }));
-
-      await waitFor(() => expect(onChange).toHaveBeenCalledWith('photo', expect.stringMatching(/^data:image\/png;base64,/)));
-    });
-
-    it('rejects images over 4 MB without reading them', async () => {
+    it.each([imageField, fileField])('makes an image of any size smaller and loads it as a data URL ($type field)', async (field) => {
+      jest.mocked(preparePicture).mockResolvedValueOnce(new File(['small'], 'pic.jpg', { type: 'image/jpeg' }));
       const onChange = jest.fn();
       const onFieldError = jest.fn();
+      render(<AppForm fields={[field]} values={{ [field.name]: '' }} errors={{}} onChange={onChange} onFieldError={onFieldError} />);
+      const big = new File(['png-bytes'], 'pic.png', { type: 'image/png' });
+      Object.defineProperty(big, 'size', { value: 9 * 1024 * 1024 });
+
+      await userEvent.upload(screen.getByLabelText(field.label), big);
+
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith(field.name, `data:image/jpeg;base64,${Buffer.from('small').toString('base64')}`));
+      expect(preparePicture).toHaveBeenLastCalledWith(big);
+      expect(onFieldError).not.toHaveBeenCalled();
+    });
+
+    it('says why an image can’t be used', async () => {
+      jest.mocked(preparePicture).mockRejectedValueOnce(new Error('This is a HEIC photo.'));
+      const onFieldError = jest.fn();
+      const onChange = jest.fn();
       render(<AppForm fields={[imageField]} values={{ photo: '' }} errors={{}} onChange={onChange} onFieldError={onFieldError} />);
-      const big = new File(['x'], 'big.png', { type: 'image/png' });
+      await userEvent.upload(screen.getByLabelText('Photo'), new File(['x'], 'pic.png', { type: 'image/png' }));
+      await waitFor(() => expect(onFieldError).toHaveBeenCalledWith('photo', 'This is a HEIC photo.'));
+      expect(onChange).toHaveBeenLastCalledWith('photo', '');
+      expect(screen.getByLabelText('Photo')).toHaveProperty('files', expect.objectContaining({ length: 0 }));
+    });
+
+    it('rejects PDFs over 4 MB without reading them', async () => {
+      const onChange = jest.fn();
+      const onFieldError = jest.fn();
+      render(<AppForm fields={[fileField]} values={{ doc: '' }} errors={{}} onChange={onChange} onFieldError={onFieldError} />);
+      const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
       Object.defineProperty(big, 'size', { value: 5 * 1024 * 1024 });
 
-      await userEvent.upload(screen.getByLabelText('Photo'), big);
+      await userEvent.upload(screen.getByLabelText('Document'), big);
 
-      expect(onFieldError).toHaveBeenCalledWith('photo', 'The file must be 4 MB or smaller.');
+      expect(onFieldError).toHaveBeenCalledWith('doc', 'The file must be 4 MB or smaller.');
       expect(onChange).not.toHaveBeenCalled();
     });
   });
