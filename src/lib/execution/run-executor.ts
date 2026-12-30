@@ -38,13 +38,18 @@ class RunSupersededError extends Error {
   }
 }
 
+/** How often a run that is waiting for a step says it is still alive. */
+const HEARTBEAT_MS = 60_000;
+/** A step that takes longer than this is not waited for any more: it hangs. */
+const LONGEST_STEP_MS = 2 * 60 * 60_000;
+
 const SKIPPED = { status: 'skipped' as const, waiting: [], error: undefined };
 
 function json(value: unknown) {
   return value as Prisma.InputJsonValue;
 }
 
-export async function executeRun(payload: ExecuteRunPayload) {
+export async function executeRun(payload: ExecuteRunPayload, { heartbeatMs = HEARTBEAT_MS, longestStepMs = LONGEST_STEP_MS } = {}) {
   const runWhere = { id: payload.runId, workspaceId: payload.workspaceId, workflowId: payload.workflowId };
   const run = await db.workflowRun.findFirst({
     where: runWhere,
@@ -91,10 +96,21 @@ export async function executeRun(payload: ExecuteRunPayload) {
       },
     };
   };
+  let lastProgress = Date.now();
   const save = async (status: 'running' | 'success' | 'failed' | 'waiting', details: NodeLog[], state?: RunState) => {
     const { count } = await db.workflowRun.updateMany(runUpdate(status, details, state));
     if (count === 0) throw new RunSupersededError(payload.runId);
+    lastProgress = Date.now();
   };
+
+  // Progress is saved between steps only. While a slow step runs, this keeps
+  // failStaleRuns from taking the run for dead; when the process dies, or the
+  // step hangs, it stops, and the run is failed as before.
+  const heartbeat = setInterval(() => {
+    if (Date.now() - lastProgress > longestStepMs) return clearInterval(heartbeat);
+    void db.workflowRun.updateMany({ where: ownRun, data: { updatedAt: new Date() } }).catch(() => {}); // the next one may work
+  }, heartbeatMs);
+  heartbeat.unref();
 
   try {
     const result = await runGraph(nodes, edges, {
@@ -146,5 +162,7 @@ export async function executeRun(payload: ExecuteRunPayload) {
       if (!(saveError instanceof RunSupersededError)) throw saveError;
     });
     throw error;
+  } finally {
+    clearInterval(heartbeat);
   }
 }

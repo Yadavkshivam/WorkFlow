@@ -75,7 +75,8 @@ export const STALE_RUN_MINUTES = 15;
 /**
  * Fails runs left "running" by a process that was killed (a web function
  * hitting its time limit, a crashed worker), so they can be retried. Every
- * progress save touches updatedAt, and no single step runs this long. A run
+ * progress save touches updatedAt, and so does executeRun every minute while a
+ * step is running. A run
  * still queued on Trigger.dev can be failed too; executeRun then skips it.
  */
 export async function failStaleRuns(now = new Date()) {

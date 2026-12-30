@@ -1,8 +1,8 @@
 /**
  * @jest-environment node
  *
- * Reliability: Idempotency-Key on the signed lead webhook, and the retry +
- * dead-letter behaviour of in-process background jobs.
+ * Reliability: Idempotency-Key on the signed lead webhook, the retry +
+ * dead-letter behaviour of in-process background jobs, and runs with slow steps.
  */
 type MockSession = { userId: string | null; orgId: string | null; orgRole: string | null; orgSlug: string | null };
 let mockSession: MockSession = { userId: null, orgId: null, orgRole: null, orgSlug: null };
@@ -24,6 +24,9 @@ import { signWebhook } from '@/modules/leads/webhook-signature';
 import { IN_PROGRESS_LEASE_MS, purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
 import { withRetries } from '@/lib/background';
 import { resolveJobFailures } from '@/lib/jobs';
+import { registerNodeExecutor } from '@/lib/execution/engine';
+import { executeRun } from '@/lib/execution/run-executor';
+import { failStaleRuns } from '@/lib/execution/runner';
 
 const TEST_URL = process.env.TEST_DATABASE_URL ?? '';
 const describeDb = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(TEST_URL) ? describe : describe.skip;
@@ -52,7 +55,7 @@ describeDb('reliability', () => {
     process.env.AI_PROVIDER = 'mock';
     delete process.env.TRIGGER_PROJECT_REF;
     await db.$executeRawUnsafe(
-      'TRUNCATE "IdempotencyKey", "JobFailure", "LeadEvent", "Lead", "LeadSource", "AuditLog", "Usage", "Member", "Workspace" CASCADE',
+      'TRUNCATE "WorkflowRun", "Workflow", "IdempotencyKey", "JobFailure", "LeadEvent", "Lead", "LeadSource", "AuditLog", "Usage", "Member", "Workspace" CASCADE',
     );
     asOwner();
     workspaceId = (await getActiveWorkspace()).workspace.id;
@@ -141,5 +144,55 @@ describeDb('reliability', () => {
 
     await resolveJobFailures(workspaceId, 'lead', 'lead_x');
     expect((await db.jobFailure.findUniqueOrThrow({ where: { id: failure.id } })).resolvedAt).not.toBeNull();
+  });
+
+  describe('a step that takes very long', () => {
+    let release: () => void;
+    const longAgo = (id: string) => db.workflowRun.update({ where: { id }, data: { updatedAt: new Date(Date.now() - 20 * 60_000) } });
+    const status = async (id: string) => (await db.workflowRun.findUniqueOrThrow({ where: { id } })).status;
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    beforeAll(() => registerNodeExecutor('slowTestNode', () => new Promise((resolve) => (release = () => resolve({ output: 'done' })))));
+
+    async function start(options: Parameters<typeof executeRun>[1]) {
+      const workflow = await db.workflow.create({ data: { workspaceId, userId: 'user_rel', name: 'Slow', nodes: [], edges: [] } });
+      const nodes = [{ id: 'slow', type: 'slowTestNode', position: { x: 0, y: 0 }, data: {} }];
+      const run = await db.workflowRun.create({ data: { workspaceId, workflowId: workflow.id, userId: 'user_rel', scope: 'full', status: 'running', nodeDetails: [], definition: { nodes, edges: [] } } });
+      const finished = executeRun({ runId: run.id, workspaceId, workflowId: workflow.id }, options);
+      await wait(200); // the step has started
+      await longAgo(run.id);
+      return { id: run.id, finished };
+    }
+
+    it('is not taken for dead while it is still running', async () => {
+      const { id, finished } = await start({ heartbeatMs: 50 });
+      await wait(200);
+      expect(await failStaleRuns()).toBe(0);
+      release();
+      expect((await finished).status).toBe('success');
+      expect(await status(id)).toBe('success');
+      // Nothing touches the run afterwards.
+      await longAgo(id);
+      await wait(150);
+      expect((await db.workflowRun.findUniqueOrThrow({ where: { id } })).updatedAt.getTime()).toBeLessThan(Date.now() - 15 * 60_000);
+    });
+
+    it('is still failed when its process is gone, or when the step hangs for hours', async () => {
+      const gone = await start({ heartbeatMs: 1_000_000 });
+      expect(await failStaleRuns()).toBe(1);
+      expect(await status(gone.id)).toBe('failed');
+      release(); // it was not gone after all: its late result changes nothing
+      expect((await gone.finished).status).toBe('skipped');
+      expect(await status(gone.id)).toBe('failed');
+
+      const hanging = await start({ heartbeatMs: 50, longestStepMs: 100 });
+      await wait(200);
+      await longAgo(hanging.id);
+      await wait(200);
+      expect(await failStaleRuns()).toBe(1);
+      expect(await status(hanging.id)).toBe('failed');
+      release();
+      await hanging.finished;
+    });
   });
 });
