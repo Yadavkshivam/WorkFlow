@@ -44,7 +44,7 @@ function asFormValues(fields: PublishedField[], saved: Record<string, unknown>):
 // Ways to start the app besides the form: webhook/API, MCP (AI tools) and a schedule.
 export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields: PublishedField[]; canAdmin: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [scheduleValues, setScheduleValues] = useState<FormValues>({});
+  const [typed, setTyped] = useState<FormValues>({}); // schedule values changed since the last save
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -65,12 +65,12 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
     setOrigin(window.location.origin);
     attempt(() => loadTriggerSettings(appId)).then((result) => {
       if (!result.ok) return setMessage(result.error);
-      const data = result.data as Settings;
-      setSettings(data);
-      setScheduleValues(asFormValues(fields, data.scheduleInputs));
+      setSettings(result.data as Settings);
     });
     void refreshKeys();
-  }, [appId, fields, refreshKeys]);
+  }, [appId, refreshKeys]);
+
+  const scheduleValues = { ...asFormValues(fields, settings?.scheduleInputs ?? {}), ...typed };
 
   if (!settings) return message ? <p className="text-sm text-red-400">{message}</p> : <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />;
 
@@ -86,12 +86,17 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
     }));
     setSaving(false);
     if (!result.ok) {
-      if ('fieldErrors' in result) setErrors(result.fieldErrors);
-      else setMessage(result.error);
+      if ('fieldErrors' in result) {
+        setErrors(result.fieldErrors);
+        setMessage('Not saved. The schedule needs a value in the marked fields.');
+      } else setMessage(result.error);
       return;
     }
     const reloaded = await attempt(() => loadTriggerSettings(appId));
-    if (reloaded.ok) setSettings(reloaded.data as Settings);
+    if (reloaded.ok) {
+      setSettings(reloaded.data as Settings);
+      setTyped({});
+    }
     setMessage('Saved.');
   };
 
@@ -108,7 +113,7 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
   return (
     <div className="space-y-6">
       {!canAdmin && <p className="text-sm text-zinc-500">Only admins can change how this app is exposed.</p>}
-      {message && <p className={`text-sm ${message === 'Saved.' ? 'text-emerald-400' : 'text-red-400'}`}>{message}</p>}
+      {message && <p role="status" className={`text-sm ${message === 'Saved.' ? 'text-emerald-400' : 'text-red-400'}`}>{message}</p>}
 
       <section className={card}>
         <h3 className="text-sm font-medium text-zinc-200">Chrome extension</h3>
@@ -164,7 +169,7 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
               values={scheduleValues}
               errors={errors}
               disabled={!canAdmin || saving}
-              onChange={(name, value) => setScheduleValues((current) => ({ ...current, [name]: value }))}
+              onChange={(name, value) => setTyped((current) => ({ ...current, [name]: value }))}
               onFieldError={(name, error) => setErrors((current) => ({ ...current, [name]: error }))}
             />
           </>

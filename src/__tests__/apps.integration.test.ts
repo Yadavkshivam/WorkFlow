@@ -17,6 +17,7 @@ jest.mock('@clerk/nextjs/server', () => ({
   clerkClient: jest.fn(async () => ({ organizations: { getOrganization: async () => ({ name: 'Acme Ltd' }) } })),
 }));
 
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { executeRun } from '@/lib/execution/run-executor';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
@@ -528,8 +529,10 @@ describeDb('published workflow apps', () => {
 
   it('starts scheduled runs exactly once per due time', async () => {
     asAlice();
+    jest.mocked(revalidatePath).mockClear();
     const invalid = await saveTriggerSettings(screenerId, { apiEnabled: true, mcpEnabled: true, scheduleInterval: 'daily', scheduleInputs: {} });
     expect(invalid).toEqual({ ok: false, fieldErrors: expect.objectContaining({ resume: 'This field is required.' }) });
+    expect(revalidatePath).not.toHaveBeenCalled(); // a refresh would take away what was typed (BUG-10)
 
     const saved = await saveTriggerSettings(screenerId, {
       apiEnabled: true,

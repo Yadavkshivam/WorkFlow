@@ -191,7 +191,7 @@ export async function saveTriggerSettings(appId: string, settings: TriggerSettin
   try {
     const { workspace, userId } = await requireWorkspace('ADMIN');
     const result = await updateTriggerSettings({ workspaceId: workspace.id, userId }, appId, settings);
-    revalidatePath('/w', 'layout');
+    if (result.ok) revalidatePath('/w', 'layout');
     return result;
   } catch (error) {
     return actionError(error, 'Save triggers failed');
