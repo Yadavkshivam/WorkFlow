@@ -71,7 +71,9 @@ describe('BillingPanel', () => {
 
     expect(checkout).toHaveBeenCalledWith('team');
     expect(await screen.findByText('Stripe is unavailable.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upgrade to Pro · $29/mo' })).toBeEnabled();
+    // The message is shown first; the buttons come back when React ends the
+    // transition, which can be a moment later.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Upgrade to Pro · $29/mo' })).toBeEnabled());
   });
 
   it('opens the billing portal for an existing subscription', async () => {
