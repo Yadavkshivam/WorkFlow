@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { OrganizationSwitcher } from '@clerk/nextjs';
-import { getActiveWorkspace } from '@/lib/auth/workspace';
+import { pageAccess } from '@/lib/auth/page-access';
 import { hasRole } from '@/lib/auth/roles';
 import { fetchUserContact } from '@/lib/members';
 import { answerUrl, hearsAboutLeavers, parseConnectRequest, type ConnectProblem } from '@/modules/apps/chrome';
@@ -33,11 +33,21 @@ export default async function ConnectChromePage({ searchParams }: { searchParams
   const request = parseConnectRequest(params);
   if (typeof request === 'string') return <Page><p className="mt-4 text-zinc-300">{PROBLEMS[request]}</p></Page>;
 
-  const { userId, workspace, role } = await getActiveWorkspace();
-  const contact = await fetchUserContact(userId).catch(() => null);
-  const canConnect = hasRole(role, 'OPERATOR') && hearsAboutLeavers(workspace);
+  const { ctx, problem } = await pageAccess();
   const fields = { client_id: request.clientId, redirect_uri: request.redirectUri, state: request.state, code_challenge: request.challenge };
   const here = `/connect/chrome?${new URLSearchParams(fields)}`;
+  const switcher = <OrganizationSwitcher afterSelectOrganizationUrl={here} afterSelectPersonalUrl={here} appearance={{ elements: { organizationSwitcherTrigger: 'text-white' } }} />;
+  if (problem) {
+    return (
+      <Page>
+        <p role="alert" className="mt-5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">{problem.text}</p>
+        <div className="mt-4 text-sm text-zinc-400">You can connect your personal workspace or another team:{switcher}</div>
+      </Page>
+    );
+  }
+  const { userId, workspace, role } = ctx;
+  const contact = await fetchUserContact(userId).catch(() => null);
+  const canConnect = hasRole(role, 'OPERATOR') && hearsAboutLeavers(workspace);
 
   return (
     <Page>
@@ -50,7 +60,7 @@ export default async function ConnectChromePage({ searchParams }: { searchParams
       {process.env.NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED === 'true' && (
         <div className="mt-4 text-sm text-zinc-400">
           Another workspace?
-          <OrganizationSwitcher afterSelectOrganizationUrl={here} afterSelectPersonalUrl={here} appearance={{ elements: { organizationSwitcherTrigger: 'text-white' } }} />
+          {switcher}
         </div>
       )}
       {canConnect ? (

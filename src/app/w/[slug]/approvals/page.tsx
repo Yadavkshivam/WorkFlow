@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
 import { QuickApprove } from "@/components/invoices/QuickApprove";
@@ -14,7 +15,9 @@ export const dynamic = "force-dynamic";
 
 // One inbox for every decision waiting on a person, across modules.
 export default async function ApprovalsPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const canDecide = hasRole(role, "OPERATOR");
   const base = `/w/${workspace.slug}`;
 

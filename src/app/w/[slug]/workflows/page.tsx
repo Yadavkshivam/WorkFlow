@@ -4,7 +4,8 @@ import { WorkflowList } from "./_components/WorkflowList";
 import { seedSampleWorkflow } from "@/actions/workflow";
 import { unstable_noStore as noStore } from "next/cache";
 import { Sparkles } from "lucide-react";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import type { WorkspaceRole } from "@prisma/client";
 
@@ -94,7 +95,9 @@ function WorkflowSkeleton() {
 // ── Page shell renders instantly, data streams in ─────────────────────────
 export default async function WorkflowsPage() {
   noStore();
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   return (
     <div className="min-h-full bg-zinc-950 text-white">

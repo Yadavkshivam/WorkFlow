@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { listMembers } from "@/lib/members";
 import { AutoRefresh } from "@/components/invoices/AutoRefresh";
@@ -53,7 +54,9 @@ function describeEvent(type: string, data: Record<string, unknown> | null, names
 
 export default async function LeadPage({ params }: { params: Promise<{ slug: string; leadId: string }> }) {
   const { leadId } = await params;
-  const { workspace, role, userId } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role, userId } = ctx;
   const canEdit = hasRole(role, "OPERATOR");
 
   const lead = await db.lead.findFirst({

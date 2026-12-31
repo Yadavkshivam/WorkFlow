@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { PageHeader } from "@/components/workspace/ComingSoon";
 
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceOverviewPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   const [workflowCount, memberCount] = await Promise.all([
     db.workflow.count({ where: { workspaceId: workspace.id } }),

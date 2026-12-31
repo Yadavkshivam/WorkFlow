@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { ChevronRight, LayoutGrid } from "lucide-react";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { listSidebarApps } from "@/modules/apps/service";
 import { AppIcon } from "@/components/apps/AppIcon";
 
@@ -9,7 +10,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AppsPage() {
   noStore();
-  const { workspace } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace } = ctx;
   const apps = await listSidebarApps(workspace.id);
   const base = `/w/${workspace.slug}`;
 

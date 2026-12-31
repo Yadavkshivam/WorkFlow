@@ -1,4 +1,5 @@
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { PageHeader } from "@/components/workspace/ComingSoon";
 import { usageReport } from "@/modules/observability/usage-report";
 
@@ -8,7 +9,9 @@ const number = (value: number) => value.toLocaleString("en-US");
 const money = (value: number | null) => (value === null ? "—" : `$${value.toFixed(2)}`);
 
 export default async function UsagePage() {
-  const { workspace } = await requireWorkspace("ADMIN");
+  const { ctx, problem } = await pageAccess("ADMIN");
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace } = ctx;
   const { usage, jobs, pricesConfigured, costIsUpperBound } = await usageReport(workspace.id);
   const cell = "px-3 py-2 text-right tabular-nums";
 

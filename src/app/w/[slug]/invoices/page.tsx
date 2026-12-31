@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { InvoiceStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
 import { InvoiceUploader } from "@/components/invoices/InvoiceUploader";
@@ -28,7 +29,9 @@ export default async function InvoicesPage({
 }: {
   searchParams: Promise<{ status?: string; q?: string; exceptions?: string }>;
 }) {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const params = await searchParams;
   const canEdit = hasRole(role, "OPERATOR");
 

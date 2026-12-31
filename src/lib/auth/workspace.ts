@@ -2,9 +2,9 @@ import 'server-only';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { Prisma, type Workspace, type WorkspaceRole } from '@prisma/client';
 import { db } from '@/lib/db';
-import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
+import { ForbiddenError, QuotaExceededError, UnauthorizedError } from '@/lib/errors';
 import { hasRole, orgWorkspaceSlug, personalWorkspaceSlug, roleFromClerkOrgRole } from './roles';
-import { assertSeatAvailable } from '@/modules/billing/seats';
+import { assertSeatAvailable, noteRefusedMember } from '@/modules/billing/seats';
 
 export { ForbiddenError, UnauthorizedError };
 
@@ -73,12 +73,12 @@ async function resolveOrgWorkspace(
       if (!isUniqueViolation(error)) throw error;
       workspace = await db.workspace.findUnique({ where: { clerkOrgId: orgId } });
       // The slug is taken by a different workspace; refuse rather than attach.
-      if (!workspace) throw new ForbiddenError('Workspace slug conflict');
+      if (!workspace) throw new ForbiddenError('This workspace can\'t be opened: another one already uses its address. Ask its owner to change the address of the organization.');
     }
   }
 
   if (workspace.deletedAt) {
-    throw new ForbiddenError('Workspace has been deleted');
+    throw new ForbiddenError('This workspace was deleted by its owner.');
   }
 
   // The role in the verified Clerk session is authoritative; mirror it locally
@@ -90,7 +90,14 @@ async function resolveOrgWorkspace(
   });
 
   // A new member must fit within the plan's seats; the org owner always gets in.
-  if (!member && role !== 'OWNER') await assertSeatAvailable(workspace.id);
+  if (!member && role !== 'OWNER') {
+    try {
+      await assertSeatAvailable(workspace.id);
+    } catch (error) {
+      if (error instanceof QuotaExceededError) await noteRefusedMember(workspace.id, userId);
+      throw error;
+    }
+  }
 
   if (!member || member.role !== role) {
     await db.member.upsert({

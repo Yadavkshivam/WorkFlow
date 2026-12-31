@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { listMembers } from "@/lib/members";
 import { PageHeader } from "@/components/workspace/ComingSoon";
@@ -24,7 +25,9 @@ async function loadUpcomingReminders(workspaceId: string, userId: string) {
 }
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; mine?: string }> }) {
-  const { workspace, role, userId } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role, userId } = ctx;
   const params = await searchParams;
   const base = `/w/${workspace.slug}/leads`;
 

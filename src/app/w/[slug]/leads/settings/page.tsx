@@ -3,14 +3,17 @@ import { headers } from "next/headers";
 import { ArrowLeft } from "lucide-react";
 import { appOrigin } from "@/lib/app-url";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { LeadSourcesManager, QualificationSettingsForm } from "@/components/leads/LeadSettings";
 
 export const dynamic = "force-dynamic";
 
 export default async function LeadSettingsPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const isAdmin = hasRole(role, "ADMIN");
 
   const sources = await db.leadSource.findMany({

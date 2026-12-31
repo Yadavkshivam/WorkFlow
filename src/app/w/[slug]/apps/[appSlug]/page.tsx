@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { getAppBySlug, listAppRuns } from "@/modules/apps/service";
 import { AppRunner } from "@/components/apps/AppRunner";
@@ -11,7 +12,9 @@ export const dynamic = "force-dynamic";
 export default async function AppPage({ params }: { params: Promise<{ slug: string; appSlug: string }> }) {
   noStore();
   const { appSlug } = await params;
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   const app = await getAppBySlug(workspace.id, appSlug);
   if (!app) notFound();

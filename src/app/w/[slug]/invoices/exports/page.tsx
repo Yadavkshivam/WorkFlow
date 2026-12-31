@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { EmptyState } from "@/components/workspace/ComingSoon";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoiceExportsPage() {
-  const { workspace } = await requireWorkspace("OPERATOR");
+  const { ctx, problem } = await pageAccess("OPERATOR");
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace } = ctx;
   const exports = await db.invoiceExport.findMany({
     where: { workspaceId: workspace.id },
     orderBy: { createdAt: "desc" },

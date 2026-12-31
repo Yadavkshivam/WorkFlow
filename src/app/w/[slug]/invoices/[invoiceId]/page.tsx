@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { AutoRefresh } from "@/components/invoices/AutoRefresh";
 import { StatusChip } from "@/components/invoices/StatusChip";
@@ -24,7 +25,9 @@ const DUPLICATE_LABEL: Record<string, string> = {
 
 export default async function InvoiceReviewPage({ params }: { params: Promise<{ slug: string; invoiceId: string }> }) {
   const { invoiceId } = await params;
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   const invoice = await db.invoice.findFirst({
     where: { id: invoiceId, workspaceId: workspace.id },

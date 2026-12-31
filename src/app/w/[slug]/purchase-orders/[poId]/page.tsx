@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { StatusChip } from "@/components/invoices/StatusChip";
 import { PurchaseOrderStatusButton } from "@/components/purchases/PurchaseOrderForms";
@@ -12,7 +13,9 @@ export const dynamic = "force-dynamic";
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ slug: string; poId: string }> }) {
   const { poId } = await params;
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   const po = await db.purchaseOrder.findFirst({
     where: { id: poId, workspaceId: workspace.id },

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { ProblemBuilder } from '@/components/builder/ProblemBuilder';
-import { requireWorkspace } from '@/lib/auth/workspace';
+import { pageAccess } from '@/lib/auth/page-access';
+import { AccessNotice } from '@/components/workspace/AccessNotice';
 import { hasRole } from '@/lib/auth/roles';
 import { NotFoundError } from '@/lib/errors';
 import { getBuilderView } from '@/modules/apps/builder';
@@ -11,7 +12,9 @@ export const maxDuration = 120;
 export const metadata: Metadata = { title: 'Create' };
 
 export default async function CreatePage({ searchParams }: { searchParams: Promise<{ workflow?: string | string[] }> }) {
-  const { workspace, role } = await requireWorkspace('VIEWER');
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   if (!hasRole(role, 'OPERATOR')) {
     return <p className="mx-auto max-w-3xl px-4 sm:px-8 py-10 text-zinc-400">Your role can use published apps but not create them. Ask an Admin for access.</p>;
   }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
-import { getActiveWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { maskSecrets } from "@/lib/execution/mask-secrets";
 import { redirect } from "next/navigation";
@@ -120,7 +121,9 @@ export default async function WorkflowPage({
 }) {
   noStore();
   const { id } = await params;
-  const { workspace, role } = await getActiveWorkspace();
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const backHref = `/w/${workspace.slug}/workflows`;
 
   // Fetch only name for the header — fast single-field query

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getActiveWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 import { listSidebarApps } from "@/modules/apps/service";
 
@@ -13,7 +14,9 @@ export default async function WorkspaceLayout({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const { workspace, role } = await getActiveWorkspace();
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   // The URL slug is never trusted for access: the active workspace comes from
   // the verified session, and a mismatched URL is sent to it.

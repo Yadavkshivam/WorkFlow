@@ -1,6 +1,7 @@
 import { OrganizationProfile } from "@clerk/nextjs";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { PageHeader } from "@/components/workspace/ComingSoon";
 import { BillingPanel } from "@/components/billing/BillingPanel";
 import { getUsageSummary } from "@/modules/billing/quota";
@@ -14,7 +15,9 @@ import { DELETION_RETENTION_DAYS } from "@/modules/workspace/lifecycle";
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ billing?: string }> }) {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const { billing } = await searchParams;
   const summary = await getUsageSummary(workspace.id);
 

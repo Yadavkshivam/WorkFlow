@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
 import { StatusChip } from "@/components/invoices/StatusChip";
@@ -11,7 +12,9 @@ import { formatDate } from "@/modules/invoices/normalize";
 export const dynamic = "force-dynamic";
 
 export default async function PurchaseOrdersPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const canEdit = hasRole(role, "OPERATOR");
 
   const orders = await db.purchaseOrder.findMany({
