@@ -4,29 +4,33 @@ QA adds entries. Severity: Critical / High / Medium / Low. Status: Open / Fixed 
 
 | ID | Severity | Phase | Title | Status |
 | --- | --- | --- | --- | --- |
-| BUG-1 | High | 0.9, 6.1, 7.5 (website) | On a phone the signed-in website is unusable: the menu takes 256 of 360 pixels | Open |
-| BUG-2 | Medium | 7.5 (published apps) | One lost request while a tool runs: the page shows "Running" for ever | Open |
-| BUG-3 | Low | 7.5 (published apps) | After a reload during a run, the history of the tool stays on "Running" | Open |
-| BUG-4 | Low | 7.5 (published apps) | "Retry from the failed step" without a connection hangs for ever | Open |
-| BUG-5 | Medium | 6.1 (website Create) | Undo on the website wipes out a newer change made in another tab, without a warning | Open |
-| BUG-6 | Low | 6.1 (website Create) | A draft that is opened again has lost its explanation, and is published without a description | Open |
-| BUG-7 | Medium | 4.1 and general (teams) | A team member above the plan's limit gets a crash page everywhere, without the reason | Open |
-| BUG-8 | Low | 3.4, 7.4 | The fields of an answer are shown in the order of the length of their names, not as designed | Open |
-| BUG-9 | Low | 1.4, 6.1 (public addresses) | A NUL character in a text gives "500 Internal server error" instead of a clear refusal | Open |
-| BUG-10 | Medium | 7.5 (schedules of published apps) | Saving a schedule with a required value missing says nothing, turns it off and throws away what was typed | Open |
-| BUG-11 | Medium | 7.5 (canvas), 6.1 | Two people (or tabs) on one canvas silently overwrite each other | Open |
-| BUG-12 | Low | 0.12 | A canvas change is still lost when the page is reloaded or the tab is closed right after it | Open |
-| BUG-13 | Low | 7.5 (canvas) | The canvas opens at 200% on the first step instead of showing the whole workflow | Open |
-| BUG-14 | Low | 7.5 (canvas) | Times in the canvas history are in UTC without saying so | Open |
-| BUG-15 | Low | 7.5 (human review) | Approve or Reject without a connection does nothing and says nothing | Open |
-| BUG-16 | Low | 4.3 (roles) | "Usage" opens as a crash page for everyone who is not an Admin | Open |
-| BUG-17 | Medium | 4.3 (roles) | A Viewer gets the whole canvas editor; everything they change is lost without a word | Open |
-| BUG-18 | Medium | 4.3, 6.3 (security) | A Viewer can read the keys of other services in HTTP steps | Open |
-| BUG-19 | Medium | 0.12, 7.5 (canvas) | Canvas changes made without a connection are never saved, and nobody is told | Open |
-| BUG-20 | Low | 7.5 (canvas) | One lost request or a reload during a run on the canvas: it stays on "Running" for ever | Open |
-| BUG-21 | Low | General (data export) | The data export says "Secrets are left out" but holds the keys of HTTP steps | Open |
-| BUG-22 | Low | 0.8 | `npm audit --omit=dev` finds 5 moderate problems again (one new advisory for `glob`) | Open |
-| BUG-23 | Low | 2.1, 6.1, 7.5 | A text that is cut in the middle of an emoji can't be run: "NextFlow is having a problem" | Open |
+| BUG-1 | High | 0.9, 6.1, 7.5 (website) | On a phone the signed-in website is unusable: the menu takes 256 of 360 pixels | Verified (fixed in 1f38fbe) |
+| BUG-2 | Medium | 7.5 (published apps) | One lost request while a tool runs: the page shows "Running" for ever | Verified (fixed in 3fcafb0) |
+| BUG-3 | Low | 7.5 (published apps) | After a reload during a run, the history of the tool stays on "Running" | Verified (fixed in 3fcafb0) |
+| BUG-4 | Low | 7.5 (published apps) | "Retry from the failed step" without a connection hangs for ever | Verified (fixed in 3fcafb0) |
+| BUG-5 | Medium | 6.1 (website Create) | Undo on the website wipes out a newer change made in another tab, without a warning | Verified (fixed in 9d175ad) |
+| BUG-6 | Low | 6.1 (website Create) | A draft that is opened again has lost its explanation, and is published without a description | Verified (fixed in 9d175ad) |
+| BUG-7 | Medium | 4.1 and general (teams) | A team member above the plan's limit gets a crash page everywhere, without the reason | Verified (fixed in e535559) |
+| BUG-8 | Low | 3.4, 7.4 | The fields of an answer are shown in the order of the length of their names, not as designed | Verified (fixed in 6c24af1) |
+| BUG-9 | Low | 1.4, 6.1 (public addresses) | A NUL character in a text gives "500 Internal server error" instead of a clear refusal | Verified (fixed in 7c5f527) |
+| BUG-10 | Medium | 7.5 (schedules of published apps) | Saving a schedule with a required value missing says nothing, turns it off and throws away what was typed | Verified (fixed in 0f7aca9) |
+| BUG-11 | Medium | 7.5 (canvas), 6.1 | Two people (or tabs) on one canvas silently overwrite each other | Verified (fixed in 9d175ad) |
+| BUG-12 | Low | 0.12 | A canvas change is still lost when the page is reloaded or the tab is closed right after it | Verified (fixed in 9d175ad) |
+| BUG-13 | Low | 7.5 (canvas) | The canvas opens at 200% on the first step instead of showing the whole workflow | Verified (fixed in a2f1ab3) |
+| BUG-14 | Low | 7.5 (canvas) | Times in the canvas history are in UTC without saying so | Verified (fixed in e50d2f8) |
+| BUG-15 | Low | 7.5 (human review) | Approve or Reject without a connection does nothing and says nothing | Verified (fixed in 3fcafb0) |
+| BUG-16 | Low | 4.3 (roles) | "Usage" opens as a crash page for everyone who is not an Admin | Verified (fixed in e535559) |
+| BUG-17 | Medium | 4.3 (roles) | A Viewer gets the whole canvas editor; everything they change is lost without a word | Verified (fixed in a5642d1) |
+| BUG-18 | Medium | 4.3, 6.3 (security) | A Viewer can read the keys of other services in HTTP steps | Verified (fixed in a5642d1) |
+| BUG-19 | Medium | 0.12, 7.5 (canvas) | Canvas changes made without a connection are never saved, and nobody is told | Verified (fixed in 9d175ad) |
+| BUG-20 | Low | 7.5 (canvas) | One lost request or a reload during a run on the canvas: it stays on "Running" for ever | Verified (fixed in 9d175ad) |
+| BUG-21 | Low | General (data export) | The data export says "Secrets are left out" but holds the keys of HTTP steps | Verified (fixed in a5642d1) |
+| BUG-22 | Low | 0.8 | `npm audit --omit=dev` finds 5 moderate problems again (one new advisory for `glob`) | Verified (fixed in f86209f) |
+| BUG-23 | Low | 2.1, 6.1, 7.5 | A text that is cut in the middle of an emoji can't be run: "NextFlow is having a problem" | Verified (fixed in dacbd3c) |
+| BUG-24 | Medium | 0.5 (website) | A filter in an address given twice, unknown or with a NUL gives a crash page (invoices, leads, create) | Verified (fixed in 96d1ca3) |
+| BUG-25 | Low | 0.9 (invoices) | Invoice pages show UTC days, and an internal id instead of the name of who approved | Verified (fixed in 96d1ca3) |
+| BUG-26 | Low | 0.9 (phone) | Number boxes of an invoice are 31 px wide on a phone; the leads board scrolls sideways with long names | Verified (fixed in 96d1ca3, 8a6e0df) |
+| BUG-27 | Low | 0.9 (phone) | On a phone held sideways the Publish button of the canvas cannot be reached | Verified (fixed in 96d1ca3) |
 
 ## BUG-1. On a phone the signed-in website is unusable: the menu takes 256 of 360 pixels
 
@@ -325,3 +329,14 @@ Expected: the tool runs; the emoji is kept or left out whole.
 Actual: the panel tries for 14 seconds ("NextFlow is having a problem right now. Still trying…") and gives up: "Not started. NextFlow is having a problem and could not start it. Try again later." Trying later never helps, because the text itself is the cause. On the website the answer is 500. With the emoji one place earlier it works.
 
 Evidence: `docs/qa/evidence/bug-23-emoji-cut.png`; suite `60-regress.mjs` BUG-23; website 2 of 2 tries, and the plain request `{"inputs":{"v":"\ud800"}}` gives 500 too. Cause: `slice()` leaves half of the emoji, which Postgres refuses (`fillText` in `chrome-extension/form.js`, `inputsForHistory` in `src/modules/apps/fields.ts`; there are more `slice` calls like these). Related to BUG-9, but it happens without anyone doing something odd.
+
+## BUG-24 to BUG-27 (round 2)
+
+Found by QA's new checks in `82-phone.mjs`, `83-times-text-order.mjs` and `81-roles-secrets.mjs`, fixed and checked again with the same scripts.
+
+- **BUG-24** `/w/<slug>/invoices?status=nonsense`, `?q=a&q=b`, `?q=%00`, `/leads?q=%00`, `/create?workflow=%00` answered 500. Expected: the page. Test: `page-access.integration.test.tsx`.
+- **BUG-25** In Los Angeles in the evening the invoice list showed the next day, and "Approved by user_e146…". Expected: the person's own day and a name. Test: `ApprovalPanel.test.tsx`.
+- **BUG-26** At 360 to 390 px a number of an invoice line had 31 to 53 px; the leads page was 376 px wide on a 360 px screen. Browser check only.
+- **BUG-27** At 740x360 the publish window was taller than the screen and could not be scrolled. Browser check only.
+
+The findings of the two code reviews (R-1 to R-12, then three smaller ones) are listed in `docs/qa/round-2.md`.

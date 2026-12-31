@@ -371,7 +371,9 @@ describeDb('Chrome connections', () => {
       await says('created', 'org:member', start + 31_000);
       expect((await getActiveWorkspace()).role).toBe('OPERATOR');
       expect((await listApps(key)).status).toBe(401); // the connection is gone for good
-      expect(await purgeOldMembershipChanges(new Date(start + 25 * 3_600_000))).toBeGreaterThan(0);
+      // Kept for a webhook that comes late or is sent again, and then forgotten.
+      expect(await purgeOldMembershipChanges(new Date(start + 29 * 24 * 3_600_000))).toBe(0);
+      expect(await purgeOldMembershipChanges(new Date(start + 31 * 24 * 3_600_000))).toBeGreaterThan(0);
     });
 
     it('deleting the account or the workspace', async () => {
