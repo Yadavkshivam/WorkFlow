@@ -76,6 +76,18 @@ describeDb('workspace lifecycle', () => {
     expect([body.workflows[0].nodes, body.appVersions[0].nodes, body.workflowRuns[0].definition.nodes]).toEqual([[safe], [safe], [safe]]);
   });
 
+  it('streams the export, whole, also when it is large (R-2)', async () => {
+    personal('user_exp');
+    const { workspace } = await getActiveWorkspace();
+    const message = `${'x'.repeat(499_990)}${'😀'.repeat(40)}${'ü'.repeat(900_000)}`;
+    await db.lead.create({ data: { workspaceId: workspace.id, name: 'Ada', source: 'manual', message } });
+    const reader = (await exportRoute()).body!.getReader();
+    const pieces: Uint8Array[] = [];
+    for (let next = await reader.read(); !next.done; next = await reader.read()) pieces.push(next.value);
+    expect(Math.max(...pieces.map((piece) => piece.byteLength))).toBeLessThan(2_000_000);
+    expect(JSON.parse(Buffer.concat(pieces).toString('utf8')).leads[0].message).toBe(message);
+  });
+
   it('only lets owners export', async () => {
     inOrg('user_admin', 'org:admin');
     expect((await exportRoute()).status).toBe(403);

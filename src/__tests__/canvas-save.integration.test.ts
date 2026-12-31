@@ -73,6 +73,8 @@ describeDb('saving the canvas', () => {
     expect((await send('null')).status).toBe(422);
     expect((await send(JSON.stringify({ nodes: [], edges: [], revision: 'x' }))).status).toBe(422);
     expect((await saveCanvas(id, [{ data: {} }], [])).status).toBe(422);
+    const large = await saveCanvas(id, steps('x'.repeat(4_300_000)), []);
+    expect([large.status, large.body.error]).toEqual([413, expect.stringContaining('too big')]);
     mockUser = 'user_bob';
     expect((await saveCanvas(id, [], [])).status).toBe(404);
     mockUser = null;

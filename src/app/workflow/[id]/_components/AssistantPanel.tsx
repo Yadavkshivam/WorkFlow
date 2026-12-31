@@ -6,7 +6,9 @@ import { useReactFlow, type Edge, type Node } from '@xyflow/react';
 import { AlertTriangle, Loader2, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { assistWorkflow } from '@/actions/assistant';
 import { renameWorkflow } from '@/actions/workflow';
+import { attempt } from '@/lib/requests';
 import { useWorkflowStore } from '@/store/workflowStore';
+import { plainGraph } from './canvas/canvasSaver';
 import { isEmptyCanvas } from '@/modules/apps/assistant-spec';
 
 type Message =
@@ -94,13 +96,8 @@ export function AssistantPanel({
     try {
       const { nodes: before, edges: beforeEdges } = useWorkflowStore.getState();
       const beforeKey = graphKey(before, beforeEdges);
-      const result = await assistWorkflow(workflowId, {
-        request: trimmed,
-        mode,
-        nodes: before as any,
-        edges: beforeEdges as any,
-        history: mode === 'modify' ? history : [],
-      });
+      const question = { request: trimmed, mode, ...(plainGraph({ nodes: before, edges: beforeEdges }) as any), history: mode === 'modify' ? history : [] } as Parameters<typeof assistWorkflow>[1];
+      const result = await attempt(() => assistWorkflow(workflowId, question), question);
       if (!result.ok) {
         setMessages((current) => [...current, { role: 'error', text: result.error }]);
         return;

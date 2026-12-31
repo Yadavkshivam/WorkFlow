@@ -2,9 +2,9 @@
 // what a camera writes into it (place, time, device). Also used by the forms on
 // the website (src/components/apps/AppForm.tsx).
 
+import { MAX_FILE_BYTES } from './limits.js';
+
 const MAX_SIDE = 1600;
-// What the server takes (LIMITS.imageBytes in src/modules/apps/fields.ts).
-const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
 
 // Looks at the content: names and types given by websites and phones are often wrong.
@@ -49,12 +49,12 @@ export async function preparePicture(file) {
   let best = null;
   for (const quality of [0.85, 0.7, 0.5]) {
     best = await encode('image/jpeg', quality);
-    if (best && best.size <= MAX_BYTES) break;
+    if (best && best.size <= MAX_FILE_BYTES) break;
   }
   // Screenshots and drawings are often smaller, and sharper, as PNG.
   const png = kind === 'jpeg' ? null : await encode('image/png');
   if (png && (!best || png.size < best.size)) best = png;
-  if (!best || best.size > MAX_BYTES) throw new Error('This picture is too big. Use a smaller one.');
+  if (!best || best.size > MAX_FILE_BYTES) throw new Error('This picture is too big. Use a smaller one.');
   const name = (file.name || 'picture').replace(/\.\w+$/, '');
   return new File([best], `${name}.${best.type === 'image/png' ? 'png' : 'jpg'}`, { type: best.type });
 }

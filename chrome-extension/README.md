@@ -51,7 +51,7 @@ The gear icon > **Other ways to connect** takes a workspace API key instead, for
 - **Create**: describe a problem in your own words, see what the tool does, try it, say what to change, and publish it. It is then in the list and in the right-click menu. **Improve this tool** does the same for a tool you already have, and asks before it changes a form people use. You can close the panel at any moment; what isn't published waits under **Not finished yet**. (With an API key, **Solve a new problem** opens NextFlow instead.)
 - **Right-click a picture** and choose **NextFlow**, then a tool that takes one. You can also paste a screenshot, or drop a picture on the panel. When the website of a picture doesn't let the page read it, the panel asks once for access to that website.
 - Pictures are made smaller in the browser (at most 1600 pixels on the long side), turned upright and freed of what the camera stored in them, such as the place. SVG and HEIC can't be used; the panel says so.
-- File fields also take a PDF or a text file of up to 4 MB.
+- File fields also take a PDF or a text file of up to 3 MB (all files of one run together, too: see `limits.js`).
 - When a tool pauses for approval, the panel says so, and shows the result after someone approves it in NextFlow.
 
 ## How it works

@@ -30,7 +30,7 @@ describe('the zip for the store', () => {
   it('holds exactly what the extension uses', () => {
     expect([...files.keys()]).toEqual([
       'api.js', 'background.js', 'config.js', 'connection.js', 'create.js', 'dom.js', 'drafts.js', 'form.js', 'icons/icon128.png', 'icons/icon16.png', 'icons/icon32.png', 'icons/icon48.png',
-      'manifest.json', 'menu.js', 'options.html', 'options.js', 'page.js', 'panel.html', 'panel.js', 'picture.js', 'result.js', 'runs.js', 'store.js', 'styles.css',
+      'limits.js', 'manifest.json', 'menu.js', 'options.html', 'options.js', 'page.js', 'panel.html', 'panel.js', 'picture.js', 'result.js', 'runs.js', 'store.js', 'styles.css',
     ]);
   });
 

@@ -65,7 +65,7 @@ export function TestsTab({ appId, fields, canEdit }: { appId: string; fields: Pu
     setBusy(true);
     setErrors({});
     setMessage(null);
-    const result = await attempt(() => addTestCase(appId, { name, inputs: values, expectations: expectations.filter((item) => item.operator === 'not_empty' || item.value.trim()) }));
+    const result = await attempt(() => addTestCase(appId, { name, inputs: values, expectations: expectations.filter((item) => item.operator === 'not_empty' || item.value.trim()) }), values);
     setBusy(false);
     if (!result.ok) {
       if ('fieldErrors' in result) setErrors(result.fieldErrors);

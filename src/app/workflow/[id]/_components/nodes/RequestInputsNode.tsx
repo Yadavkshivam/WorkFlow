@@ -2,6 +2,7 @@ import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { Plus, GripVertical, Settings2, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
+import { readUpload } from '@/components/apps/upload';
 import { useWorkflowStore } from '@/store/workflowStore';
 import {
   INPUT_FIELD_LABELS,
@@ -31,6 +32,7 @@ const small =
 function TestValue({ field, onChange }: { field: Field; onChange: (value: unknown) => void }) {
   const type = canonicalFieldType(field.type);
   const text = typeof field.value === 'string' ? field.value : field.value == null ? '' : String(field.value);
+  const [problem, setProblem] = useState('');
 
   if (type === 'image' || type === 'file') {
     const isImage = type === 'image';
@@ -38,22 +40,25 @@ function TestValue({ field, onChange }: { field: Field; onChange: (value: unknow
       <div className="w-full relative">
         <input
           type="file"
+          aria-label={`Test file for ${field.name}`}
           accept={isImage ? 'image/*' : '.pdf,application/pdf,image/*,.txt,.md,.csv,.json,text/*,application/json'}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 nodrag"
-          onChange={(event) => {
+          onChange={async (event) => {
             const file = event.target.files?.[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (loaded) => {
-              if (loaded.target?.result) onChange(loaded.target.result.toString());
-            };
-            if (isImage || file.type === 'application/pdf' || file.type.startsWith('image/')) reader.readAsDataURL(file);
-            else reader.readAsText(file);
+            // As in the published form: photos are made smaller, and what is too big is refused here.
+            try {
+              onChange(await readUpload(file, { pictureOnly: isImage }));
+              setProblem('');
+            } catch (error) {
+              setProblem((error as Error).message);
+            }
           }}
         />
         <div className="w-full bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 rounded p-2 text-xs text-center text-zinc-500 hover:bg-zinc-50">
           {text ? (isImage ? 'Image Uploaded ✓' : text.startsWith('data:') ? 'File attached ✓' : `File loaded ✓ (${text.length} chars)`) : isImage ? 'Upload Image' : 'Upload PDF or text file'}
         </div>
+        {problem && <p role="alert" className="mt-1 text-[11px] text-red-500">{problem}</p>}
         {isImage && text.startsWith('data:image/') && (
           <Image unoptimized src={text} alt={field.name} width={320} height={64} className="mt-2 w-full h-16 object-cover rounded border border-zinc-200 dark:border-zinc-800" />
         )}

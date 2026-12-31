@@ -4,10 +4,9 @@ import { errorResponse } from '@/lib/api-errors';
 import { readBodyLimited } from '@/lib/request-body';
 import { saveGraph, saveGraphSchema } from '@/modules/workflows/graph';
 import { parseJson } from '@/lib/json';
+import { MAX_REQUEST_BYTES, TOO_BIG } from '@/lib/limits';
 
 export const runtime = 'nodejs';
-
-const MAX_BYTES = 50_000_000; // test values can hold pictures and files
 
 // Saves the canvas. A route and not a server action: only a plain request can
 // still be sent while the page closes, and it answers with a clear status
@@ -16,8 +15,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ workflow
   try {
     const { workspace } = await requireWorkspace('OPERATOR');
     const { workflowId } = await params;
-    const text = await readBodyLimited(req, MAX_BYTES);
-    if (text === null) return NextResponse.json({ error: 'This workflow is too large to save. Remove large test files.' }, { status: 413 });
+    const text = await readBodyLimited(req, MAX_REQUEST_BYTES);
+    if (text === null) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
     let body: unknown = null;
     try {
       body = parseJson(text);

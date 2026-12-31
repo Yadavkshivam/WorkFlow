@@ -9,7 +9,8 @@
 // Several panels can be open at once (one per window). Web Locks are shared by
 // all of them: RUNS_LOCK guards every change to the records, and one lock per
 // run means one panel follows it while the others wait to take over.
-import { ApiError, MAX_REQUEST_BYTES, getRun, startRun, wait } from './api.js';
+import { ApiError, getRun, startRun, wait } from './api.js';
+import { TOO_BIG, isTooBig } from './limits.js';
 import { getSettings, refreshApps } from './store.js';
 
 export const RUNS_LOCK = 'nextflow-runs';
@@ -63,7 +64,7 @@ async function drop(runs, ids) {
 // on a page the answer may go back to.
 export async function createRun(app, inputs, target = null) {
   const body = JSON.stringify({ inputs });
-  if (new Blob([body]).size > MAX_REQUEST_BYTES) throw new Error('The files are too big together. Use smaller ones.');
+  if (isTooBig(body)) throw new Error(TOO_BIG);
   const id = crypto.randomUUID();
   return navigator.locks.request(RUNS_LOCK, async () => {
     const { connectionId } = await getSettings();

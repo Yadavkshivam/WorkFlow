@@ -24,6 +24,22 @@ describe('requestJson', () => {
     expect(await requestJson('/x')).toEqual({ ok: false, error: SIGNED_OUT, status: 401 });
   });
 
+  it('knows that something is too big, before sending it and from any answer (R-2)', async () => {
+    const tooBig = { ok: false, error: expect.stringContaining('too big to send'), status: 413 };
+    expect(await requestJson('/x', { method: 'POST', body: 'x'.repeat(4_300_001) })).toEqual(tooBig);
+    expect(await requestJson('/x', { method: 'POST', body: '₹'.repeat(1_500_000) })).toEqual(tooBig); // three bytes each
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(answer(413)); // Vercel's plain text
+    expect(await requestJson('/x')).toEqual(tooBig);
+    fetchMock.mockResolvedValueOnce(answer(413, { error: 'ours' }));
+    expect(await requestJson('/x')).toEqual(tooBig);
+    expect(await attempt(async () => ({ ok: true as const }), { file: 'x'.repeat(4_300_001) })).toEqual({ ok: false, error: tooBig.error });
+    // It is final: nobody asks again.
+    const load = jest.fn(async () => ({ ok: false as const, error: 'x', status: 413 }));
+    expect(await pollUntilDone(load, { isDone: () => true, everyMs: 1 })).toEqual(expect.objectContaining({ status: 413 }));
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('gives up on a connection that died without a word', async () => {
     fetchMock.mockImplementationOnce((_url, { signal }: RequestInit) => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')))));
     expect(await requestJson('/x', { timeoutMs: 20 })).toEqual({ ok: false, error: NO_CONNECTION, status: 0 });

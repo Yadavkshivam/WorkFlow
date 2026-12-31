@@ -203,12 +203,12 @@ describeDb('workspace isolation', () => {
       expect(response.status).toBe(200);
       return response.text();
     };
-    expect(await read()).toContain('Bearer SUPERSECRET'); // who may change it needs it
+    expect(await read()).not.toContain('SUPERSECRET'); // nobody needs the steps again to follow a run
 
     actAs('user_frank', { ...ACME, orgRole: 'org:viewer' });
     const seen = await read();
     expect(seen).not.toContain('SUPERSECRET');
-    expect(JSON.parse(seen).workflow.nodes[0].data).toEqual(expect.objectContaining({ method: 'GET', headers: 'Authorization: ••••••', executionStatus: 'failed' }));
+    expect(JSON.parse(seen).workflow.nodes[0].data).toEqual(expect.objectContaining({ executionStatus: 'failed' }));
     expect(JSON.stringify(await getWorkflowRuns(id))).not.toContain('SUPERSECRET');
   });
 

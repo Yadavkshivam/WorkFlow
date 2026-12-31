@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Node } from '@xyflow/react';
 import { pollUntilDone, requestJson, sendJson } from '@/lib/requests';
 import { useWorkflowStore } from '@/store/workflowStore';
+import { plainGraph } from './canvasSaver';
 import { API_BASE, getExecutionNodeIds, getInitialRunnableNodeIds, withExecutionStatus, withRunResults, type RunScope } from './execution';
 
 type RunAnswer = { success: boolean; run?: { status: string }; workflow?: { nodes?: Node[] } };
@@ -50,7 +51,7 @@ export function useWorkflowRun({ workflowId, activeRun = null, ready }: { workfl
     setStarting(true);
     setNotice(null);
     setNodes(withExecutionStatus(nodes, getInitialRunnableNodeIds(nodes, edges, scope, targetNodeIds), 'running'));
-    const answer = await sendJson<{ runId: string }>(`${API_BASE}/api/execute`, { nodes, edges, workflowId, scope, targetNodeIds }, { timeoutMs: 180_000 });
+    const answer = await sendJson<{ runId: string }>(`${API_BASE}/api/execute`, { ...plainGraph({ nodes, edges }), workflowId, scope, targetNodeIds }, { timeoutMs: 180_000 });
     setStarting(false);
     if (answer.ok) {
       setActiveRunId(answer.data.runId);

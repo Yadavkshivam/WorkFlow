@@ -2,11 +2,15 @@
 // Nothing here throws, so no button can stay busy and no screen can stop
 // asking because of one lost request.
 
+import { isTooBig, TOO_BIG } from './limits';
+
 export type Answer<T> = { ok: true; data: T } | { ok: false; error: string; status: number; data?: Record<string, unknown> };
 
 /** Nobody answered (status 0). */
 export const NO_CONNECTION = 'There is no connection. Check your internet and try again.';
 export const SIGNED_OUT = 'You are signed out. Sign in again in another tab, then try again here.';
+/** More than one request can carry; sending it again never helps (status 413). */
+const tooBig = { ok: false as const, error: TOO_BIG, status: 413 };
 const NOT_THROUGH = 'That did not go through. Try again in a moment.';
 
 /**
@@ -14,6 +18,8 @@ const NOT_THROUGH = 'That did not go through. Try again in a moment.';
  * the sign-in check answered: the session has ended.
  */
 export async function requestJson<T>(url: string, { timeoutMs = 60_000, signal, ...init }: RequestInit & { timeoutMs?: number } = {}): Promise<Answer<T>> {
+  // Whatever stands before us, Vercel for one, refuses it too, but only after the upload.
+  if (typeof init.body === 'string' && isTooBig(init.body)) return tooBig;
   const abort = new AbortController();
   const stop = () => abort.abort();
   // A connection that died without a word would otherwise be waited for for ever.
@@ -25,6 +31,7 @@ export async function requestJson<T>(url: string, { timeoutMs = 60_000, signal, 
     const status = response.status ?? (response.ok ? 200 : 500);
     const data = await response.json().catch(() => undefined);
     if (response.ok && data !== undefined) return { ok: true, data: data as T };
+    if (status === 413) return tooBig; // with or without our own words
     if (status === 401 || (data === undefined && status < 500)) return { ok: false, error: SIGNED_OUT, status: 401 };
     return { ok: false, error: typeof data?.error === 'string' ? data.error : NOT_THROUGH, status, data };
   } catch {
@@ -38,8 +45,9 @@ export async function requestJson<T>(url: string, { timeoutMs = 60_000, signal, 
 export const sendJson = <T>(url: string, body: unknown, init: RequestInit & { timeoutMs?: number } = {}) =>
   requestJson<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...init });
 
-/** Calls a server action. They throw when the connection is lost; this says so instead. */
-export async function attempt<T>(action: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+/** Calls a server action. They throw when the connection is lost; this says so instead. `sent`: what goes with it, when it can hold files. */
+export async function attempt<T>(action: () => Promise<T>, sent?: unknown): Promise<T | { ok: false; error: string }> {
+  if (sent !== undefined && isTooBig(JSON.stringify(sent))) return { ok: false, error: TOO_BIG };
   try {
     return await action();
   } catch {

@@ -46,7 +46,9 @@ export function withRunResults(nodes: Node[], runNodes: Node[]) {
   return nodes.map((node) => {
     const run = byId.get(node.id);
     if (!run) return node;
-    const { output, result, executionStatus, executionError } = run;
+    const { executionStatus, executionError } = run;
+    // A step the run doesn't touch keeps what it shows.
+    const { output, result } = executionStatus === 'idle' && run.output === undefined ? node.data ?? {} : run;
     return { ...node, data: { ...node.data, output, result, executionStatus, executionError } };
   });
 }

@@ -1,3 +1,6 @@
+import { MAX_REQUEST_BYTES } from './limits';
+import { parseJson } from './json';
+
 /**
  * Reads a request body as text, refusing it once it passes maxBytes, so an
  * oversized body is never buffered whole (req.text() reads everything first).
@@ -22,4 +25,17 @@ export async function readBodyLimited(req: Request, maxBytes: number): Promise<s
     chunks.push(value);
   }
   return Buffer.concat(chunks).toString('utf8');
+}
+
+export const TOO_LARGE = Symbol('too large');
+
+/** The JSON in a request of the website: null when it isn't JSON, TOO_LARGE when it is more than any request may be. */
+export async function readJsonBody(req: Request): Promise<unknown> {
+  const text = await readBodyLimited(req, MAX_REQUEST_BYTES);
+  if (text === null) return TOO_LARGE;
+  try {
+    return parseJson(text);
+  } catch {
+    return null;
+  }
 }

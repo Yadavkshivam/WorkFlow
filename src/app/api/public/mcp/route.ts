@@ -5,12 +5,12 @@ import { authenticateApiKey } from '@/modules/apps/api-keys';
 import { handleMcpMessage } from '@/modules/apps/mcp';
 import { readBodyLimited } from '@/lib/request-body';
 import { parseJson } from '@/lib/json';
+import { MAX_REQUEST_BYTES, TOO_BIG } from '@/lib/limits';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const MAX_BATCH = 20;
-const MAX_BODY_BYTES = 6_000_000;
 
 // MCP endpoint (Streamable HTTP). Add it to an AI client as a remote MCP
 // server with the header "Authorization: Bearer <workspace API key>".
@@ -21,9 +21,9 @@ export async function POST(req: Request) {
     if (!auth || auth.person) {
       return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Invalid or missing API key' } }, { status: 401 });
     }
-    const text = await readBodyLimited(req, MAX_BODY_BYTES);
+    const text = await readBodyLimited(req, MAX_REQUEST_BYTES);
     if (text === null) {
-      return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }, { status: 413 });
+      return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: TOO_BIG } }, { status: 413 });
     }
     let body: unknown = null;
     try {

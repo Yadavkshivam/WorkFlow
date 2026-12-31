@@ -1,8 +1,8 @@
 'use client';
 
 import Image from 'next/image';
-import { preparePicture } from '../../../chrome-extension/picture.js';
 import { LIMITS, type PublishedField } from '@/modules/apps/fields';
+import { readUpload } from './upload';
 
 export type FormValues = Record<string, unknown>;
 
@@ -14,16 +14,6 @@ export function initialFormValues(fields: PublishedField[]): FormValues {
 
 const inputClass =
   'w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 disabled:opacity-60';
-
-function readFile(file: File, as: 'dataUrl' | 'text') {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error);
-    if (as === 'dataUrl') reader.readAsDataURL(file);
-    else reader.readAsText(file);
-  });
-}
 
 function FieldInput({
   field,
@@ -95,39 +85,24 @@ function FieldInput({
               const file = event.target.files?.[0];
               if (!file) return onChange('');
               const input = event.target;
-              // Phone photos are often over the limit, so pictures are made smaller here.
-              let upload = file;
-              if (isImage || file.type.startsWith('image/')) {
-                try {
-                  upload = await preparePicture(file);
-                } catch (error) {
-                  input.value = '';
-                  onChange('');
-                  return onError((error as Error).message);
-                }
-                if (input.files?.[0] !== file) return; // another one was chosen meanwhile
-              }
-              // Images and PDFs are sent as data URLs; text files as their text.
-              const binary = upload !== file || file.type === 'application/pdf';
-              if (binary && upload.size > LIMITS.imageBytes) {
-                input.value = '';
-                return onError('The file must be 4 MB or smaller.');
-              }
+              let content = '';
+              let problem = '';
               try {
-                const content = await readFile(upload, binary ? 'dataUrl' : 'text');
-                if (!isImage && content.length > LIMITS.file) {
-                  input.value = '';
-                  return onError(`The file is too long (max ${LIMITS.file.toLocaleString()} characters).`);
-                }
-                onChange(content);
-              } catch {
-                onError('That file could not be read.');
+                content = await readUpload(file, { pictureOnly: isImage });
+              } catch (error) {
+                problem = (error as Error).message;
               }
+              if (input.files?.[0] !== file) return; // another one was chosen meanwhile
+              onChange(content);
+              if (!problem) return;
+              input.value = '';
+              onError(problem);
             }}
           />
           {isImage && text.startsWith('data:image/') && (
             <Image unoptimized src={text} alt={field.label} width={320} height={120} className="h-28 w-auto rounded-md border border-zinc-800 object-contain" />
           )}
+          {!isImage && !text && <p className="text-xs text-zinc-500">PDF, picture or text file, up to 3 MB.</p>}
           {!isImage && text && (
             <p className="text-xs text-zinc-500">
               {text.startsWith('data:') ? 'File attached.' : `${text.length.toLocaleString()} characters loaded.`}

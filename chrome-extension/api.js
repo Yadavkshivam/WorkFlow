@@ -2,14 +2,13 @@
 // workspace API key (nfk_...).
 // Every failure is an ApiError that says, in plain words, what is wrong, and
 // whether asking again later can help (`retry`).
+import { TOO_BIG } from './limits.js';
 
 const GET_TIMEOUT_MS = 30_000;
 // Longer than the 60 seconds the server may take to start a run.
 const POST_TIMEOUT_MS = 90_000;
 // Longer than the 120 seconds the AI may take to design a tool.
 const DESIGN_TIMEOUT_MS = 130_000;
-// The server refuses larger requests.
-export const MAX_REQUEST_BYTES = 6_000_000;
 
 export class ApiError extends Error {
   // kind: offline | unreachable | not-nextflow | auth | gone | limit | busy | server | invalid
@@ -42,6 +41,9 @@ function errorFor(response, data, { baseUrl, person }) {
   // NextFlow's own error means the work was not done. Anything else (a gateway
   // that gave up waiting, say) leaves that open.
   if (status >= 500) return new ApiError('NextFlow is having a problem right now.', { kind: said ? 'server' : 'unreachable', retry: true });
+  // Also from what stands before NextFlow, which says it in its own way. Sending
+  // the same again can't help.
+  if (status === 413) return new ApiError(TOO_BIG, { kind: 'invalid' });
   // Without NextFlow's own error text the answer came from something in
   // between: a Wi-Fi sign-in page, a proxy, or simply another website.
   if (!said) return new ApiError(`${baseUrl} answered, but not like NextFlow does. Check the address in the settings.`, { kind: 'not-nextflow', retry: true });
@@ -55,7 +57,6 @@ function errorFor(response, data, { baseUrl, person }) {
   }
   if (status === 402) return new ApiError(`Limit reached. ${said}`, { kind: 'limit' });
   if (status === 404) return new ApiError(said, { kind: 'gone' });
-  if (status === 413) return new ApiError('The files are too big together. Use smaller ones.', { kind: 'invalid' });
   return new ApiError(said, { kind: 'invalid', fieldErrors: data.fieldErrors });
 }
 

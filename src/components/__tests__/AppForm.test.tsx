@@ -180,17 +180,17 @@ describe('AppForm', () => {
       expect(screen.getByLabelText('Photo')).toHaveProperty('files', expect.objectContaining({ length: 0 }));
     });
 
-    it('rejects PDFs over 4 MB without reading them', async () => {
+    it('rejects PDFs over 3 MB without reading them, and forgets the one before', async () => {
       const onChange = jest.fn();
       const onFieldError = jest.fn();
       render(<AppForm fields={[fileField]} values={{ doc: '' }} errors={{}} onChange={onChange} onFieldError={onFieldError} />);
       const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
-      Object.defineProperty(big, 'size', { value: 5 * 1024 * 1024 });
+      Object.defineProperty(big, 'size', { value: 3 * 1024 * 1024 + 1 });
 
       await userEvent.upload(screen.getByLabelText('Document'), big);
 
-      expect(onFieldError).toHaveBeenCalledWith('doc', 'The file must be 4 MB or smaller.');
-      expect(onChange).not.toHaveBeenCalled();
+      expect(onFieldError).toHaveBeenCalledWith('doc', 'The file must be 3 MB or smaller.');
+      expect(onChange.mock.calls).toEqual([['doc', '']]); // the box is empty now, so nothing may be sent
     });
   });
 });

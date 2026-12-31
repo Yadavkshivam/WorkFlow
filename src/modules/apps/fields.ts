@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { asRecord } from '@/lib/execution/node-data';
 import { storable } from '@/lib/json';
 import { cut } from '@/lib/text';
+import { FILE_TOO_BIG, MAX_FILE_BYTES } from '@/lib/limits';
 
 // One input definition, four uses: the Request Inputs node on the canvas, the
 // generated form of a published app, server-side validation of a run, and the
@@ -38,7 +39,7 @@ export const LIMITS = {
   text: 2_000,
   longText: 50_000,
   file: 200_000, // characters of a text file
-  imageBytes: 4 * 1024 * 1024,
+  imageBytes: MAX_FILE_BYTES,
   listItems: 100,
   listItem: 2_000,
   options: 50,
@@ -176,7 +177,7 @@ function fieldValueSchema(field: PublishedField): z.ZodType<InputValue> {
       return z.string().superRefine((value, ctx) => {
         if (value.startsWith('data:')) {
           if (!FILE_DATA_URL.test(value)) ctx.addIssue({ code: 'custom', message: 'Upload a PDF, an image or a text file.' });
-          else if (base64Bytes(value) > LIMITS.imageBytes) ctx.addIssue({ code: 'custom', message: 'The file must be 4 MB or smaller.' });
+          else if (base64Bytes(value) > LIMITS.imageBytes) ctx.addIssue({ code: 'custom', message: FILE_TOO_BIG });
         } else if (value.length > LIMITS.file) {
           ctx.addIssue({ code: 'custom', message: `The file is too long (max ${LIMITS.file} characters of text).` });
         }
@@ -199,7 +200,7 @@ function fieldValueSchema(field: PublishedField): z.ZodType<InputValue> {
       return z
         .string()
         .regex(IMAGE_DATA_URL, 'Upload a PNG, JPEG, WebP or GIF image.')
-        .refine((value) => base64Bytes(value) <= LIMITS.imageBytes, 'The image must be 4 MB or smaller.');
+        .refine((value) => base64Bytes(value) <= LIMITS.imageBytes, 'The image must be 3 MB or smaller.');
     case 'list':
       return z.preprocess(
         (value) =>

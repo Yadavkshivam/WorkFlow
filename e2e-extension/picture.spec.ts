@@ -69,7 +69,7 @@ test.describe('big photos', () => {
     await run(panel);
     const photo = await received(nextflow.runs[0].inputs.photo);
     expect(photo.width).toBe(1600);
-    expect(photo.bytes.length).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(photo.bytes.length).toBeLessThanOrEqual(3 * 1024 * 1024);
   });
 
   test('small ones keep their size; screenshots stay PNG; see-through becomes white; other types are converted', async ({ extension, nextflow }) => {

@@ -35,11 +35,11 @@ across modules.
 | --- | --- | --- | --- |
 | `POST /api/public/forms/:publicId` | Anyone (embedded lead form) | Unguessable form id; honeypot field | 10/min per IP per form, 300/hour per form, 20 KB body, plan lead cap |
 | `POST /api/public/leads/:publicId` | Customer's systems | HMAC-SHA256 signature over `timestamp.body`, 5-minute window, constant-time compare | 120/min per source, 64 KB body, plan lead cap |
-| `POST /api/public/apps/:appSlug/runs` | Customer's systems | Workspace API key or a person's Chrome connection (`Bearer nfk_…`, stored as SHA-256) | 60/min per key or person, 6 MB body; with an API key the app must have API access switched on |
+| `POST /api/public/apps/:appSlug/runs` | Customer's systems | Workspace API key or a person's Chrome connection (`Bearer nfk_…`, stored as SHA-256) | 60/min per key or person, 4.3 MB body; with an API key the app must have API access switched on |
 | `GET /api/public/apps/runs/:runId` | Customer's systems | API key; run must belong to the key's workspace | — |
 | `POST /api/public/extension/token` | Chrome extension | One-time code (32 random bytes, 5 minutes, deleted by the first attempt) plus the PKCE secret of the extension that asked | 30/min per IP, 4 KB body |
 | `POST /api/public/extension/disconnect` | Chrome extension | Its own connection key; ends only that connection | — |
-| `/api/public/builder/**` | Chrome extension | A person's Chrome connection with Operator rights; workspace API keys get 403 | 240/min per person, 20 AI requests per 10 min and 30 runs/min shared with the website, plan AI cap, 100 KB body (6 MB for a try) |
+| `/api/public/builder/**` | Chrome extension | A person's Chrome connection with Operator rights; workspace API keys get 403 | 240/min per person, 20 AI requests per 10 min and 30 runs/min shared with the website, plan AI cap, 100 KB body (4.3 MB for a try) |
 | `POST /api/public/mcp` | AI clients | API key (Chrome connections are refused) | 120 requests/min per key; batches capped at 20 messages |
 | `POST /api/webhooks/clerk` | Clerk (Svix) | Svix signature (`verifyWebhook`) | — |
 | `POST /api/webhooks/stripe` | Stripe | Stripe signature with timestamp tolerance | — |

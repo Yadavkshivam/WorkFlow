@@ -149,6 +149,15 @@ For local development in containers, `docker compose up --build` starts Postgres
 10. `https://<domain>/robots.txt` and `/sitemap.xml` show your domain, and a link to the homepage shows its picture in a chat app.
 11. Restore drill: create a Neon branch from a point in time and connect to it once. That proves backups work.
 
+### How large files can be
+
+One request carries at most 4.3 MB, so files can be 3 MB, all files of one run together. The numbers are in `chrome-extension/limits.js`, for the website, the server and the extension at once.
+
+- **Why:** Vercel refuses requests over 4.5 MB before NextFlow sees them, and a file grows by a third on the way. Photos are made smaller in the browser first, so they are rarely affected. Invoices are not either: they go straight to R2.
+- **On your own server** you can raise both numbers. Then also set `experimental.proxyClientMaxBodySize` in `next.config.ts` (Next.js cuts off everything after 10 MB otherwise), `serverActions.bodySizeLimit`, and the limit of your proxy (nginx: `client_max_body_size`), and make a new extension zip.
+- **Vercel's 20 MB beta** (`VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`, Pro or Enterprise) was not tried.
+- **Answers** have the same 4.5 MB limit unless they are streamed. The canvas gets small pictures while it follows a run, and the data export is streamed. The result of a tool is sent whole: a tool whose answer is several large pictures at once can fail there. None of this was tested on a real Vercel deployment; check it with a 3 MB PDF and a data export after the first one.
+
 ## 12. Chrome extension
 
 1. **Before it is in the store** you can use it from a file. Run `npm run extension:zip` with `APP_URL` set (or `npm run extension:zip -- https://<domain>`), unzip `dist/nextflow-extension-<version>.zip` and load the folder on `chrome://extensions` (Developer mode, Load unpacked). Chrome shows an id of 32 letters there.

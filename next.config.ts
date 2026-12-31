@@ -41,8 +41,9 @@ const nextConfig: NextConfig = {
 
   experimental: {
     serverActions: {
-      // Raise body size limit so Base64 image payloads don't get rejected
-      bodySizeLimit: "50mb",
+      // A little over MAX_REQUEST_BYTES (chrome-extension/limits.js), which the
+      // browser checks first and says in words.
+      bodySizeLimit: "4.5mb",
     },
   },
 

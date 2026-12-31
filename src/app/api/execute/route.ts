@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { executeWorkflowPayloadSchema } from '@/lib/workflow-schema';
-import { overlayRunOnNodes } from '@/lib/execution/run-view';
+import { runProgress } from '@/lib/execution/run-view';
 import { dispatchOrMarkFailed } from '@/lib/execution/runner';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
 import type { Edge, Node } from '@xyflow/react';
 import { asJson } from '@/lib/json';
-import { hasRole } from '@/lib/auth/roles';
-import { maskSecrets } from '@/lib/execution/mask-secrets';
+import { TOO_BIG } from '@/lib/limits';
+import { readJsonBody, TOO_LARGE } from '@/lib/request-body';
 
 // Allow large request bodies (images as Base64 can be several MB)
 export const maxDuration = 60;
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
   try {
     const { userId, workspace } = await requireWorkspace('OPERATOR');
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
+    if (body === TOO_LARGE) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
     const parsed = executeWorkflowPayloadSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -77,7 +78,7 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   try {
-    const { workspace, role } = await requireWorkspace('VIEWER');
+    const { workspace } = await requireWorkspace('VIEWER');
 
     const url = new URL(req.url);
     const runId = url.searchParams.get('runId');
@@ -92,7 +93,7 @@ export async function GET(req: Request) {
         workspaceId: workspace.id,
       },
       include: {
-        workflow: { select: { id: true, nodes: true, edges: true } },
+        workflow: { select: { id: true, nodes: true } },
       },
     });
 
@@ -101,11 +102,7 @@ export async function GET(req: Request) {
     }
 
     // Prefer the graph this run executed; fall back for runs created before snapshots existed.
-    const definition = (run.definition ?? null) as { nodes?: unknown; edges?: unknown } | null;
-    const savedNodes = definition?.nodes ?? run.workflow.nodes;
-    // Who may not change a workflow doesn't get the keys in it.
-    const baseNodes = hasRole(role, 'OPERATOR') ? savedNodes : maskSecrets(savedNodes);
-    const baseEdges = definition?.edges ?? run.workflow.edges;
+    const definition = (run.definition ?? null) as { nodes?: unknown } | null;
 
     return NextResponse.json({
       success: true,
@@ -120,8 +117,7 @@ export async function GET(req: Request) {
       },
       workflow: {
         id: run.workflow.id,
-        nodes: overlayRunOnNodes(baseNodes, run.nodeDetails, run.outputs),
-        edges: baseEdges,
+        nodes: await runProgress(definition?.nodes ?? run.workflow.nodes, run.nodeDetails, run.outputs, { over: run.status !== 'running' }),
       },
     });
   } catch (error) {

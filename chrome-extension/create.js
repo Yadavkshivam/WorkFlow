@@ -1,6 +1,7 @@
 // Describe a problem, try the tool that comes out, change it in words, publish
 // it: the Create screen of NextFlow (ProblemBuilder.tsx) in the panel.
-import { MAX_REQUEST_BYTES, getDraftView, getTry, insist, publishDraft, startTry, undoChange } from './api.js';
+import { getDraftView, getTry, insist, publishDraft, startTry, undoChange } from './api.js';
+import { TOO_BIG, isTooBig } from './limits.js';
 import { addDraft, ask, deleteDraft, followDrafts, loadDrafts, updateDraft } from './drafts.js';
 import { $, el } from './dom.js';
 import { buildForm, collectValues, moveValues, showFieldErrors } from './form.js';
@@ -177,7 +178,7 @@ export function setUpCreate(ui) {
       const values = await collectValues(form.app, form.element);
       if (!values) return say(id, 'Some fields need attention.');
       const body = JSON.stringify({ inputs: values });
-      if (new Blob([body]).size > MAX_REQUEST_BYTES) throw new Error('The files are too big together. Use smaller ones.');
+      if (isTooBig(body)) throw new Error(TOO_BIG);
       const key = crypto.randomUUID();
       const runId = await insist(async () => startTry(await getSettings(), workflowId, { key, body }));
       await updateDraft(id, { runId, touched: true });

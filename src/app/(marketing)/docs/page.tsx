@@ -62,7 +62,7 @@ export default function DocsPage() {
             <li><strong>Say what is wrong</strong> or missing, and try again. <em>Undo</em> takes the last change back.</li>
             <li><strong>Publish.</strong> The tool is in the sidebar for everyone in the workspace. Later changes stay a draft until you publish again, and you are asked first when they change a form people already use.</li>
           </ol>
-          <p>A tool can ask for text, numbers, a choice, a date, photos and files. It can read and write with AI, calculate, wait for a person’s approval, keep records and call another service.</p>
+          <p>A tool can ask for text, numbers, a choice, a date, photos and files (up to 3 MB; photos are made smaller by themselves). It can read and write with AI, calculate, wait for a person’s approval, keep records and call another service.</p>
           <p><strong>Prefer to see the steps?</strong> Every tool is a workflow. Open it under <em>Workflows</em> to edit it on the canvas, or start there from a template.</p>
         </Section>
 

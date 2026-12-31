@@ -1,9 +1,9 @@
 // The form of a tool, built from its fields.
 import { $, cut, el } from './dom.js';
+import { FILE_TOO_BIG, MAX_FILE_BYTES } from './limits.js';
 import { preparePicture } from './picture.js';
 
 // Same limits the NextFlow form uses, checked here so people get a quick answer.
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_FILE_CHARS = 200_000;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const TEXT_LIMITS = { text: 2_000, long_text: 50_000 };
@@ -31,7 +31,7 @@ function fileToDataUrl(file) {
 // Image fields take pictures; file fields also take a PDF or a text file.
 async function prepareUpload(field, file) {
   if (field.type === 'image' || isPicture(file)) return preparePicture(file);
-  if (file.size > MAX_FILE_BYTES) throw new Error('The file must be 4 MB or smaller.');
+  if (file.size > MAX_FILE_BYTES) throw new Error(FILE_TOO_BIG);
   return file;
 }
 
@@ -183,7 +183,7 @@ export function buildForm(app, onPickSelection, prefix = 'field') {
     if (takesFile(field)) {
       control.addEventListener('change', () => void putFile(form, field, control.files[0] ?? null));
       wrapper.classList.add('takes-file');
-      const what = field.type === 'image' ? 'You can also paste a screenshot, or drop a picture here.' : 'You can also paste a screenshot, or drop a file here.';
+      const what = field.type === 'image' ? 'You can also paste a screenshot, or drop a picture here.' : 'Up to 3 MB. You can also paste a screenshot, or drop a file here.';
       wrapper.append(el('small', { class: 'muted', text: what }), el('div', { class: 'chosen' }));
     }
     if (field.helpText) wrapper.append(el('small', { id: `${id}-help`, class: 'muted', text: field.helpText }));

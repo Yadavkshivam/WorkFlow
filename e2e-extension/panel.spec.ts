@@ -381,6 +381,30 @@ test.describe('clear messages', () => {
     expect(nextflow.runs).toHaveLength(2);
   });
 
+  // Vercel refuses a request over 4.5 MB itself, in plain text. It was taken for
+  // a wrong address, and uploaded again every 30 seconds for 23 hours (R-2).
+  test('something that is too big, before and after sending it', async ({ extension, nextflow }) => {
+    nextflow.tools = [{ ...REWRITER, fields: [{ id: 'a', name: 'a', label: 'First', type: 'file', required: false }, { id: 'b', name: 'b', label: 'Second', type: 'file', required: false }] }];
+    const panel = await extension.openPanel();
+    await panel.getByRole('button', { name: /^Rewriter/ }).click();
+    const pdf = (mb: number) => ({ name: `${mb}.pdf`, mimeType: 'application/pdf', buffer: Buffer.alloc(mb * 1024 * 1024, 'x') });
+    await panel.getByLabel('First').setInputFiles(pdf(3.2));
+    await expect(panel.getByText('The file must be 3 MB or smaller.')).toBeVisible();
+    await panel.getByLabel('First').setInputFiles(pdf(3));
+    await panel.getByLabel('Second').setInputFiles(pdf(1));
+    let sent = 0;
+    nextflow.hook = (req) => (req.method === 'POST' && ++sent ? { status: 413, body: 'Request Entity Too Large\n\nFUNCTION_PAYLOAD_TOO_LARGE', headers: { 'Content-Type': 'text/plain' } } : null);
+    await run(panel).click();
+    await expect(panel.getByText('too big to send')).toBeVisible();
+    expect(sent).toBe(0);
+
+    await panel.getByLabel('Second').setInputFiles([]);
+    await run(panel).click();
+    await expect(status(panel)).toContainText('Not started. This is too big to send.');
+    await panel.waitForTimeout(3_000);
+    expect(sent).toBe(1);
+  });
+
   test('a wrong address', async ({ extension, nextflow }) => {
     nextflow.hook = () => ({ status: 200, body: '<h1>A different website</h1>' });
     const panel = await extension.openPanel();

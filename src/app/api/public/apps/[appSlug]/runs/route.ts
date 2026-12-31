@@ -9,6 +9,7 @@ import { withIdempotency } from '@/lib/idempotency';
 import { asRecord } from '@/lib/execution/node-data';
 import { readBodyLimited } from '@/lib/request-body';
 import { parseJson } from '@/lib/json';
+import { MAX_REQUEST_BYTES, TOO_BIG } from '@/lib/limits';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -36,8 +37,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
     });
     if (!app) return NextResponse.json({ error: 'App not found or API access is off' }, { status: 404 });
 
-    const text = await readBodyLimited(req, 6_000_000);
-    if (text === null) return NextResponse.json({ error: 'Body too large' }, { status: 413 });
+    const text = await readBodyLimited(req, MAX_REQUEST_BYTES);
+    if (text === null) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
     let body: unknown = {};
     try {
       body = text ? parseJson(text) : {};

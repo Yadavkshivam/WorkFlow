@@ -84,7 +84,7 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
       mcpEnabled: next.mcpEnabled,
       scheduleInterval: next.scheduleInterval,
       scheduleInputs: scheduleValues,
-    }));
+    }), scheduleValues);
     setSaving(false);
     if (!result.ok) {
       if ('fieldErrors' in result) {

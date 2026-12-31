@@ -31,9 +31,17 @@ function textOf(item: object, make: () => unknown) {
 }
 const dataText = (data: Record<string, unknown> = {}) => textOf(data, () => Object.entries(data).filter(([key]) => !RUN_DATA.has(key)));
 
-// How a run stands is not saved either: it would still say "running" later.
-const plainNode = ({ selected: _s, dragging: _d, resizing: _r, measured: _m, data: { executionStatus: _e, executionError: _x, ...data } = {}, ...node }: Node) => ({ ...node, data });
-const plainEdge = ({ selected: _s, ...edge }: Edge) => edge;
+/**
+ * The workflow alone, as it is saved and sent to run. What runs left on the
+ * steps stays here: the server keeps it with the run, and a picture from a Crop
+ * step would travel twice more.
+ */
+export function plainGraph({ nodes, edges }: Graph): Graph {
+  return {
+    nodes: nodes.map(({ selected: _s, dragging: _d, resizing: _r, measured: _m, ...node }) => ({ ...node, data: Object.fromEntries(Object.entries(node.data ?? {}).filter(([key]) => !RUN_DATA.has(key))) })),
+    edges: edges.map(({ selected: _s, ...edge }) => edge),
+  };
+}
 
 export function graphKey({ nodes, edges }: Graph) {
   return [
@@ -157,8 +165,7 @@ export class CanvasSaver {
     const attempt = ++this.attempts;
     const key = graphKey(this.graph);
     const revision = crypto.randomUUID();
-    const nodes = this.graph.nodes.map(plainNode);
-    const edges = this.graph.edges.map(plainEdge);
+    const { nodes, edges } = plainGraph(this.graph);
     const [confirmed, ...unanswered] = this.replaces;
     const replaces = [confirmed, ...unanswered.slice(-40)];
     this.replaces = [...replaces, revision]; // from now on it may be the saved one
@@ -235,7 +242,7 @@ export class CanvasSaver {
   async close(): Promise<boolean> {
     if (!this.dirty || this.status.state === 'conflict') return true;
     // For when it is opened again before the save arrived.
-    keepLeftover(this.options.workflowId, { nodes: this.graph.nodes.map(plainNode), edges: this.graph.edges.map(plainEdge), revision: '', replaces: this.replaces });
+    keepLeftover(this.options.workflowId, { ...plainGraph(this.graph), revision: '', replaces: this.replaces });
     await this.save();
     return (this.status as SaveStatus).state !== 'conflict';
   }

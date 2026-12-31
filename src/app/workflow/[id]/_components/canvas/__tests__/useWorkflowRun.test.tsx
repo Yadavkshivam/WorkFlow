@@ -51,6 +51,17 @@ describe('a run on the canvas (BUG-20)', () => {
     expect(refresh).toHaveBeenCalledTimes(2); // started, ended
   });
 
+  it('sends the workflow without results, and leaves those of steps it does not touch', async () => {
+    useWorkflowStore.getState().initializeWorkflow([node('as it ran', { output: 'old', result: 'old', executionStatus: 'success' }), { ...node('other', { output: 'stays' }), id: 'b' }], []);
+    server.nodes = [node('', { executionStatus: 'running' }), { ...node('', { executionStatus: 'idle' }), id: 'b' }];
+    const { result } = renderHook(() => useWorkflowRun({ workflowId: 'w', ready: true }));
+    await act(async () => result.current.runWorkflow('single', ['a']));
+    const sent = JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]!.body));
+    expect(sent.nodes.map((item: Node) => item.data)).toEqual([{ template: 'as it ran' }, { template: 'other' }]);
+    await wait(1_200);
+    expect(useWorkflowStore.getState().nodes[1].data.output).toBe('stays');
+  });
+
   it('is picked up again after the page was reloaded', async () => {
     const { result } = renderHook(() => useWorkflowRun({ workflowId: 'w', ready: true, activeRun: 'r' }));
     expect(result.current.isExecuting).toBe(true);

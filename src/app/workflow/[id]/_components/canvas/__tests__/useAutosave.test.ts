@@ -36,6 +36,8 @@ beforeEach(() => {
     if (!server.online) throw new TypeError('Failed to fetch');
     const body = JSON.parse(String(init.body)) as Sent;
     server.requests.push({ ...body, keepalive: init.keepalive });
+    // What stands before the server answers in its own words, not in JSON.
+    if (server.status === 413) return { ok: false, status: 413, json: async () => JSON.parse('Request Entity Too Large') };
     if (server.status) return { ok: false, status: server.status, json: async () => ({ error: `Status ${server.status}` }) };
     if (body.replaces && !body.replaces.includes(server.revision)) return { ok: false, status: 409, json: async () => ({ error: 'changed' }) };
     server.revision = body.revision;
@@ -77,6 +79,9 @@ describe('useAutosave', () => {
     edit('edited', { executionStatus: 'success', output: 'x', result: 'x' });
     await wait(5_000);
     expect(server.saves).toEqual(['edited']);
+    edit('edited again', { executionStatus: 'success', output: 'a picture', result: 'a picture' });
+    await wait(1_200);
+    expect(server.requests[1].nodes[0].data).toEqual({ text: 'edited again' }); // results stay with the run
   });
 
   it('keeps a change made right before leaving the canvas', async () => {
@@ -145,14 +150,18 @@ describe('useAutosave', () => {
       expect([server.saves, state()]).toEqual([['one', 'two'], 'saved']);
     });
 
-    it('does not repeat what the server refused until something changed', async () => {
+    it('does not repeat what was too big, for the browser or on the way, until something changed (R-2)', async () => {
       const { edit, result } = setup();
       server.status = 413;
       edit('too large');
       await wait(60_000);
       expect(server.requests).toHaveLength(1);
-      expect(result.current.status).toEqual({ state: 'refused', error: 'Status 413' });
+      expect(result.current.status).toEqual({ state: 'refused', error: expect.stringContaining('too big to send') });
       server.status = 0;
+      edit('x'.repeat(4_400_000)); // not even sent
+      await wait(60_000);
+      expect(server.requests).toHaveLength(1);
+      expect(result.current.status).toEqual({ state: 'refused', error: expect.stringContaining('too big to send') });
       edit('smaller');
       await wait(1_200);
       expect(server.saves).toEqual(['smaller']);
