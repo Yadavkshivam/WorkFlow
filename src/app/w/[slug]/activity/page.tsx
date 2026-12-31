@@ -58,7 +58,7 @@ export default async function ActivityPage() {
                 const href = targetHref(job.targetType, job.targetId);
                 return (
                   <li key={job.id} className="flex flex-wrap items-baseline gap-x-3 text-zinc-300">
-                    <span className="font-mono text-xs text-zinc-500">{job.createdAt.toISOString().replace("T", " ").slice(0, 16)}</span>
+                    <span className="font-mono text-xs text-zinc-500">{job.createdAt.toISOString().replace("T", " ").slice(0, 16)} UTC</span>
                     <span className="font-mono text-xs">{job.job}</span>
                     {href ? <Link href={href} className="underline underline-offset-2">Open {job.targetType}</Link> : null}
                     <span className="text-zinc-400">{job.error}</span>

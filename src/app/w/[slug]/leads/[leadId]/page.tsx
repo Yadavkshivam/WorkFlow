@@ -6,9 +6,10 @@ import { requireWorkspace } from "@/lib/auth/workspace";
 import { hasRole } from "@/lib/auth/roles";
 import { listMembers } from "@/lib/members";
 import { AutoRefresh } from "@/components/invoices/AutoRefresh";
-import { LeadLabelChip, LocalTime } from "@/components/leads/LeadBits";
+import { LeadLabelChip } from "@/components/leads/LeadBits";
 import { DraftsPanel, LeadDetailsForm, NoteForm, RemindersPanel, RequalifyButton, StageSelect } from "@/components/leads/LeadPanels";
 import { LEAD_STAGES, STAGE_LABELS } from "@/modules/leads/schemas";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 
@@ -83,8 +84,8 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
             {lead.company ? <span className="text-zinc-400 font-normal"> · {lead.company}</span> : null}
           </h1>
           <p className="text-xs text-zinc-500 mt-1">
-            From {lead.leadSource?.name ?? lead.source} · added <LocalTime iso={lead.createdAt.toISOString()} dateOnly />
-            {lead.lastContactAt ? <> · last contacted <LocalTime iso={lead.lastContactAt.toISOString()} dateOnly /></> : null}
+            From {lead.leadSource?.name ?? lead.source} · added <LocalTime iso={lead.createdAt.toISOString()} style="date" />
+            {lead.lastContactAt ? <> · last contacted <LocalTime iso={lead.lastContactAt.toISOString()} style="date" /></> : null}
           </p>
         </div>
         <LeadLabelChip label={lead.label} score={lead.score} />

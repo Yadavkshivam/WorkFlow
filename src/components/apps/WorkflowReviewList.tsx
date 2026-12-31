@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ReviewPanel, type PendingReview } from './ReviewPanel';
+import { LocalTime } from '@/components/LocalTime';
 
 type Item = PendingReview & {
   createdAt: string;
@@ -25,7 +26,7 @@ export function WorkflowReviewList({ reviews, base, canDecide }: { reviews: Item
               <Link href={`/workflow/${review.workflowId}`} className="underline">{review.workflowName}</Link>
             )}
             {' · '}
-            <span suppressHydrationWarning>{new Date(review.createdAt).toLocaleString()}</span>
+            <LocalTime iso={review.createdAt} style="full" />
           </p>
           <ReviewPanel review={review} canDecide={canDecide} onDecided={() => router.refresh()} />
         </li>

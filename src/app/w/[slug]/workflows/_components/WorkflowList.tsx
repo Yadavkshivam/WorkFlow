@@ -8,6 +8,7 @@ import { createWorkflow, deleteWorkflow, renameWorkflow } from "@/actions/workfl
 import { createWorkflowFromTemplate } from "@/actions/apps";
 import { attempt } from "@/lib/requests";
 import { WORKFLOW_TEMPLATES } from "@/modules/apps/templates";
+import { LocalTime } from "@/components/LocalTime";
 
 type WorkflowType = {
   id: string;
@@ -216,9 +217,9 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
                 <div className="mt-4 flex items-center justify-between">
                   <div className="flex flex-col gap-1.5">
                     {lastRun && <StatusBadge status={lastRun.status} />}
-                    <p suppressHydrationWarning className="text-[10px] text-zinc-600">
+                    <p className="text-[10px] text-zinc-600">
                       <Clock className="w-2.5 h-2.5 inline mr-1" />
-                      {new Date(wf.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      <LocalTime iso={wf.updatedAt} style="date" />
                     </p>
                   </div>
 

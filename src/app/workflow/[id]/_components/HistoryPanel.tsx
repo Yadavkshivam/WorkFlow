@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, CheckCircle2, XCircle, Clock } from 'lucide-
 
 import { pollUntilDone } from '@/lib/requests';
 import { loadCanvasRun, runEnded } from './canvas/useWorkflowRun';
+import { LocalTime } from '@/components/LocalTime';
 
 type NodeDetail = {
   id: string;
@@ -29,19 +30,6 @@ function formatDuration(duration?: number | null) {
   if (!duration) return null;
   if (duration < 1000) return `${duration}ms`;
   return `${(duration / 1000).toFixed(duration >= 10_000 ? 1 : 2)}s`;
-}
-
-function formatRunTimestamp(date: Date | string) {
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-    timeZone: "UTC",
-  }).format(new Date(date));
 }
 
 export function HistoryPanel({ runs }: { runs: Run[] }) {
@@ -111,8 +99,8 @@ export function HistoryPanel({ runs }: { runs: Run[] }) {
                   <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                     Run #{run.id.substring(0, 6)}
                   </p>
-                  <p suppressHydrationWarning className="text-[10px] text-zinc-500">
-                    {formatRunTimestamp(run.startedAt)} ({run.scope})
+                  <p className="text-[10px] text-zinc-500">
+                    <LocalTime iso={run.startedAt} style="full" /> ({run.scope})
                   </p>
                 </div>
               </div>

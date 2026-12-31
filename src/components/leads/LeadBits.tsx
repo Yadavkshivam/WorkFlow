@@ -17,16 +17,3 @@ export function LeadLabelChip({ label, score }: { label: string | null; score: n
     </span>
   );
 }
-
-// Renders an ISO timestamp in the viewer's own time zone.
-export function LocalTime({ iso, dateOnly = false }: { iso: string | null; dateOnly?: boolean }) {
-  if (!iso) return <span>—</span>;
-  const date = new Date(iso);
-  return (
-    <time dateTime={iso} suppressHydrationWarning>
-      {dateOnly
-        ? date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
-        : date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-    </time>
-  );
-}

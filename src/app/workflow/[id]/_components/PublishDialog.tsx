@@ -8,6 +8,7 @@ import { loadPublishState, publishWorkflowApp, unpublishWorkflowApp } from '@/ac
 import { attempt } from '@/lib/requests';
 import { APP_ICONS, APP_LAYOUTS, type AppIcon as AppIconKey, type AppLayout } from '@/modules/apps/constants';
 import { APP_ICON_COMPONENTS } from '@/components/apps/AppIcon';
+import { LocalTime } from '@/components/LocalTime';
 
 type PublishState = {
   workflowName: string;
@@ -157,7 +158,7 @@ export function PublishDialog({
               <div className="flex items-center justify-between rounded-lg bg-zinc-100 dark:bg-zinc-800/70 px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <span>
                   Live: version {state.app.version}
-                  {state.app.publishedAt && <> · published <span suppressHydrationWarning>{new Date(state.app.publishedAt).toLocaleDateString()}</span></>}
+                  {state.app.publishedAt && <> · published <LocalTime iso={state.app.publishedAt} style="date" /></>}
                 </span>
                 <Link href={appHref(state.app.slug)} className="font-medium text-pink-600 hover:underline">Open</Link>
               </div>

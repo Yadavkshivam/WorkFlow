@@ -4,11 +4,11 @@ import { requireWorkspace } from "@/lib/auth/workspace";
 import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
 import { QuickApprove } from "@/components/invoices/QuickApprove";
-import { LocalTime } from "@/components/leads/LeadBits";
 import { errorCount, type InvoiceException } from "@/modules/invoices/checks";
 import { formatDate } from "@/modules/invoices/normalize";
 import { listPendingReviews } from "@/modules/apps/reviews";
 import { WorkflowReviewList } from "@/components/apps/WorkflowReviewList";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 

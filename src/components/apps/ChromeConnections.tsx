@@ -6,8 +6,7 @@ import { loadChromes, removeChrome } from '@/actions/chrome';
 import type { ChromeSummary } from '@/modules/apps/chrome';
 import { attempt } from '@/lib/requests';
 import { CHROME_STORE_URL } from '@/lib/site';
-
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+import { LocalTime } from '@/components/LocalTime';
 
 /** The connected Chrome extensions: the person's own, and everyone's for an Admin. */
 export function ChromeConnections({ canAdmin }: { canAdmin: boolean }) {
@@ -55,8 +54,8 @@ export function ChromeConnections({ canAdmin }: { canAdmin: boolean }) {
             <li key={chrome.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
               <span className="min-w-0 flex-1">
                 <span className="block break-all font-medium text-zinc-200">{chrome.person}{chrome.mine && ' (you)'}</span>
-                <span suppressHydrationWarning className="block text-xs text-zinc-500">
-                  {chrome.device} · connected {day(chrome.createdAt)} · {chrome.lastUsedAt ? `last used ${day(chrome.lastUsedAt)}` : 'not used yet'}
+                <span className="block text-xs text-zinc-500">
+                  {chrome.device} · connected <LocalTime iso={chrome.createdAt} style="date" /> · {chrome.lastUsedAt ? <>last used <LocalTime iso={chrome.lastUsedAt} style="date" /></> : 'not used yet'}
                 </span>
               </span>
               <button type="button" onClick={() => disconnect(chrome)} aria-label={`Disconnect ${chrome.device} of ${chrome.person}`}

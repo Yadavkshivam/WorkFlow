@@ -18,8 +18,8 @@ import {
   updateDraftAction,
   updateLeadAction,
 } from "@/actions/leads";
-import { LocalTime } from "./LeadBits";
 import { attempt } from "@/lib/requests";
+import { LocalTime } from "@/components/LocalTime";
 
 const inputClass = "w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder:text-zinc-600 disabled:opacity-70";
 const primary = "rounded-md bg-white px-3 py-1.5 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50";

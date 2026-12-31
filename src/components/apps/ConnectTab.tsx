@@ -8,6 +8,7 @@ import { addApiKey, loadApiKeys, loadTriggerSettings, removeApiKey, saveTriggerS
 import type { PublishedField } from '@/modules/apps/fields';
 import { attempt } from '@/lib/requests';
 import { AppForm, initialFormValues, type FormValues } from './AppForm';
+import { LocalTime } from '@/components/LocalTime';
 
 type Settings = {
   apiEnabled: boolean;
@@ -158,7 +159,7 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
             <option value="weekly">Every week</option>
           </select>
           {settings.nextScheduledAt && (
-            <span suppressHydrationWarning className="text-xs text-zinc-500">Next run: {new Date(settings.nextScheduledAt).toLocaleString()}</span>
+            <span className="text-xs text-zinc-500">Next run: <LocalTime iso={settings.nextScheduledAt} style="full" /></span>
           )}
         </div>
         {settings.scheduleInterval && (
@@ -198,8 +199,8 @@ export function ConnectTab({ appId, fields, canAdmin }: { appId: string; fields:
               <li key={key.id} className="flex items-center gap-3 py-2 text-sm">
                 <span className="font-medium text-zinc-200">{key.name}</span>
                 <code className="text-xs text-zinc-500">{key.prefix}…</code>
-                <span suppressHydrationWarning className="text-xs text-zinc-500">
-                  {key.lastUsedAt ? `used ${new Date(key.lastUsedAt).toLocaleDateString()}` : 'never used'}
+                <span className="text-xs text-zinc-500">
+                  {key.lastUsedAt ? <>used <LocalTime iso={key.lastUsedAt} style="date" /></> : 'never used'}
                 </span>
                 <button type="button" title="Revoke" className="ml-auto text-zinc-500 hover:text-red-400" onClick={async () => {
                   if (!confirm(`Revoke "${key.name}"? Anything using it stops working.`)) return;

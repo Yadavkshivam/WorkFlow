@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { createLeadAction, moveLeadStageAction } from "@/actions/leads";
 import { LEAD_STAGES, STAGE_LABELS, type LeadStageValue } from "@/modules/leads/schemas";
-import { LeadLabelChip, LocalTime } from "./LeadBits";
+import { LeadLabelChip } from "./LeadBits";
 import { attempt } from "@/lib/requests";
+import { LocalTime } from "@/components/LocalTime";
 
 export type BoardLead = {
   id: string;

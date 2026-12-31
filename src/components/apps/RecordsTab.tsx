@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { loadAppRecords, removeAppRecord } from '@/actions/apps';
 import { humanize } from '@/modules/apps/fields';
 import { attempt } from '@/lib/requests';
+import { LocalTime } from '@/components/LocalTime';
 
 type AppRecordRow = { id: string; collection: string; data: unknown; createdAt: string; runId: string | null };
 
@@ -81,7 +82,7 @@ export function RecordsTab({ appId, canEdit }: { appId: string; canEdit: boolean
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-zinc-800 align-top">
-                  <td suppressHydrationWarning className="py-2 pr-4 whitespace-nowrap text-zinc-500">{new Date(row.createdAt).toLocaleString()}</td>
+                  <td className="py-2 pr-4 whitespace-nowrap text-zinc-500"><LocalTime iso={row.createdAt} style="full" /></td>
                   {collections.length > 1 && <td className="py-2 pr-4 text-zinc-400">{row.collection}</td>}
                   {columns.map((column) => (
                     <td key={column} className="py-2 pr-4 max-w-xs break-words text-zinc-200">{cell(row.values[column])}</td>

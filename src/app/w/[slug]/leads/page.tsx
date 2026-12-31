@@ -7,7 +7,7 @@ import { listMembers } from "@/lib/members";
 import { PageHeader } from "@/components/workspace/ComingSoon";
 import { AutoRefresh } from "@/components/invoices/AutoRefresh";
 import { LeadBoard } from "@/components/leads/LeadBoard";
-import { LocalTime } from "@/components/leads/LeadBits";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 

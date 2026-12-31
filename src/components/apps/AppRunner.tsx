@@ -14,6 +14,7 @@ import { RecordsTab } from './RecordsTab';
 import { TestsTab } from './TestsTab';
 import { ConnectTab } from './ConnectTab';
 import { pollUntilDone, requestJson, sendJson } from '@/lib/requests';
+import { LocalTime } from '@/components/LocalTime';
 
 type AppInfo = {
   id: string;
@@ -44,10 +45,6 @@ function StatusBadge({ status }: { status: string }) {
       {cfg.label}
     </span>
   );
-}
-
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function isActive(status: string) {
@@ -97,7 +94,7 @@ function RunDetail({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
         <StatusBadge status={run.status} />
-        <span suppressHydrationWarning>{formatTime(run.startedAt)}</span>
+        <LocalTime iso={run.startedAt} />
         {run.version !== null && <span>Version {run.version}</span>}
         {typeof run.duration === 'number' && <span>{(run.duration / 1000).toFixed(1)}s</span>}
         {run.source !== 'app' && <span>via {run.source}</span>}
@@ -184,7 +181,7 @@ function History({
           >
             <span className="flex min-w-0 items-center gap-3">
               <StatusBadge status={run.status} />
-              <span suppressHydrationWarning className="truncate text-zinc-300">{formatTime(run.startedAt)}</span>
+              <span className="truncate text-zinc-300"><LocalTime iso={run.startedAt} /></span>
             </span>
             {!compact && (
               <span className="shrink-0 text-xs text-zinc-500">
