@@ -24,6 +24,20 @@ export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 export const IN_PROGRESS_LEASE_MS = 3 * 60 * 1000;
 const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/; // printable ASCII, no spaces
 
+/**
+ * The same id for the same key, for work that notes with its result which
+ * request it was for. The id of the claim is not enough there: after an
+ * unexpected error the claim is gone, although the work may have been saved.
+ * Undefined without a key.
+ */
+export function requestIdOf(req: Request, scope: { workspaceId: string; name: string }) {
+  const key = req.headers.get(IDEMPOTENCY_HEADER);
+  if (key === null) return undefined;
+  const hash = createHash('sha256').update(JSON.stringify([scope.workspaceId, scope.name, key])).digest('hex');
+  // As a UUID (version 8: made our own way), like every other id.
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
 export type JsonResult = { status: number; body: unknown };
 
 const json = (status: number, body: unknown, replayed = false) =>

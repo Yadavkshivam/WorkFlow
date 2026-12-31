@@ -3,7 +3,7 @@ import { ZodError } from 'zod';
 import { errorResponse } from '@/lib/api-errors';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { ChangedElsewhereError, ConflictError, ForbiddenError, InputError, NotFoundError, QuotaExceededError } from '@/lib/errors';
-import { withIdempotency, type JsonResult } from '@/lib/idempotency';
+import { requestIdOf, withIdempotency, type JsonResult } from '@/lib/idempotency';
 import { rateLimit } from '@/lib/rate-limit';
 import { readBodyLimited } from '@/lib/request-body';
 import { ExtractionError } from '@/integrations/ai/errors';
@@ -50,13 +50,15 @@ function refusal(error: unknown): JsonResult {
 }
 
 /**
- * Does `work` once per Idempotency-Key and answers with its result. The panel
+ * Does `work` once per Idempotency-Key and answers with its result. It gets two
+ * ids: `requestId` stays the same for every repeat, `claimId` is another one
+ * after an unexpected error (a try that failed to start may start again). The panel
  * can be closed during a slow answer: asking again with the same key gets it.
  */
 export async function builderPost(
   req: Request,
   { name, label, maxBytes = 100_000 }: { name: string; label: string; maxBytes?: number },
-  work: (ctx: WorkspaceContext, body: unknown, claimId?: string) => Promise<JsonResult>
+  work: (ctx: WorkspaceContext, body: unknown, ids: { requestId?: string; claimId?: string }) => Promise<JsonResult>
 ) {
   try {
     const person = await authenticate(req);
@@ -69,8 +71,9 @@ export async function builderPost(
     } catch {
       return refused(400, 'Body must be JSON');
     }
-    return await withIdempotency(req, { workspaceId: person.workspace.id, name: `builder:${person.userId}:${name}`, body: text }, (claimId) =>
-      work(person, body, claimId).catch(refusal)
+    const scope = { workspaceId: person.workspace.id, name: `builder:${person.userId}:${name}` };
+    return await withIdempotency(req, { ...scope, body: text }, (claimId) =>
+      work(person, body, { claimId, requestId: requestIdOf(req, scope) }).catch(refusal)
     );
   } catch (error) {
     return errorResponse(error, label);

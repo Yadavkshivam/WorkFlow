@@ -7,7 +7,7 @@ export const maxDuration = 120;
 
 // Describe a problem to get a new draft, or what to change in the one given.
 export const POST = (req: Request) =>
-  builderPost(req, { name: 'describe', label: 'Building from the extension failed' }, async (ctx, body, claimId) => {
-    const { summary, view } = await buildFromRequest(ctx, buildSchema.parse(body), claimId);
+  builderPost(req, { name: 'describe', label: 'Building from the extension failed' }, async (ctx, body, { requestId }) => {
+    const { summary, view } = await buildFromRequest(ctx, buildSchema.parse(body), requestId);
     return done({ summary, view });
   });

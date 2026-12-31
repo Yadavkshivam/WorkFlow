@@ -34,6 +34,13 @@ describe('maskSecrets', () => {
     expect(http({ apiKey: 'SECRET', prompt: 'Say hello' }, 'groqNode')).toEqual({ apiKey: HIDDEN, prompt: 'Say hello' });
   });
 
+  it('hides the test value of a form field named like a key, and of no other (R-9)', () => {
+    const fields = [{ id: '1', name: 'api_key', value: 'SECRET' }, { id: '2', name: 'x', label: 'Access token', value: 'SECRET' }, { id: '3', name: 'city', value: 'Pune' }, { id: '4', name: 'password', value: '' }];
+    expect(http({ fields }, 'requestInputs')).toEqual({
+      fields: [{ ...fields[0], value: HIDDEN }, { ...fields[1], value: HIDDEN }, fields[2], fields[3]],
+    });
+  });
+
   it('changes nothing else, and not what it was given', () => {
     const node = { id: 'h', type: 'httpNode', position: { x: 1, y: 2 }, data: { headers: 'A: SECRET', output: 'answer' } };
     expect(maskSecrets([node, null, { id: 'x' }])).toEqual([{ ...node, data: { headers: `A: ${HIDDEN}`, output: 'answer' } }, null, { id: 'x' }]);

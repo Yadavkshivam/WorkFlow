@@ -63,19 +63,32 @@ function hideIn(text: unknown, store: Map<string, string>, mode: 'url' | 'body')
     store.set(placeholder, value);
     return placeholder;
   };
+  // Up to the "?" of an address comes its path, which is the key of many webhooks.
+  let inPath = mode === 'url';
+  const hideInUrl = (part: string, first: boolean) => {
+    let [, server, rest] = first ? part.match(/^(\s*(?:https?:\/\/)?[^/?#]*)([\s\S]*)$/i)! : ['', '', part];
+    server = server.replace(/^(\s*https?:\/\/)([^@]+)@/i, (_match, scheme: string, login: string) => `${scheme}${hide(login)}@`);
+    if (inPath) {
+      const end = rest.search(/[?#]/);
+      const path = end < 0 ? rest : rest.slice(0, end);
+      if (end >= 0) inPath = false;
+      rest = path.replace(/[^/]+/g, hide) + rest.slice(path.length);
+    }
+    return server + rest.replace(/([?&][^=&#]+=)([^&#]+)/g, (_match, key: string, value: string) => `${key}${hide(value)}`);
+  };
   // {{references}} stay readable so the model can still change them.
   return text
     .split(/(\{\{[^}]*\}\})/)
-    .map((part) => {
+    .map((part, index) => {
       if (part.startsWith('{{')) return part;
-      if (mode === 'url') return part.replace(/([?&][^=&#]+=)([^&#]+)/g, (_match, key: string, value: string) => `${key}${hide(value)}`);
+      if (mode === 'url') return hideInUrl(part, index === 0);
       return part.replace(TOKEN, (value) => hide(value));
     })
     .join('');
 }
 
-// Values typed on the canvas (test inputs, images, HTTP header values, URL
-// query values, keys in bodies) never go to the model.
+// Values typed on the canvas (test inputs, images, HTTP header values, the path
+// and query values of addresses, keys in bodies) never go to the model.
 function forModel(nodes: Node[], hidden: HiddenValues) {
   return nodes.map((node) => {
     if (node.type === 'requestInputs') {

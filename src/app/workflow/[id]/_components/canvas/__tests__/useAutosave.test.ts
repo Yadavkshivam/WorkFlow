@@ -18,7 +18,7 @@ const EDGES: never[] = [];
 function setup(first = 'loaded', extra: { restore?: jest.Mock } = {}) {
   const restore = extra.restore ?? jest.fn();
   const view = renderHook(({ nodes }) => useAutosave({ workflowId: 'w', revision: server.revision, nodes, edges: EDGES, ready: true, restore, onSaved: jest.fn() }), { initialProps: { nodes: graph(first) } });
-  return { ...view, restore, edit: (text: string, data?: object) => view.rerender({ nodes: graph(text, data) }), state: () => view.result.current.status.state };
+  return { ...view, restore, edit: (text: string, data?: object) => view.rerender({ nodes: graph(text, data) }), state: () => view.result.current.status.state, close: view.unmount };
 }
 const leaving = () => {
   const event = new Event('beforeunload', { cancelable: true });
@@ -50,7 +50,7 @@ afterEach(() => jest.useRealTimers());
 
 describe('useAutosave', () => {
   it('saves once, shortly after the last change', async () => {
-    const { edit, state } = setup();
+    const { edit, state, close } = setup();
     await wait(5_000);
     expect(server.saves).toEqual([]);
     edit('a');
@@ -62,10 +62,14 @@ describe('useAutosave', () => {
     await wait(1);
     expect(server.saves).toEqual(['b']);
     expect(state()).toBe('saved');
-    expect(refresh).toHaveBeenCalledTimes(1);
     edit('c');
     await wait(1_200);
     expect(server.saves).toEqual(['b', 'c']);
+    // The page, with every picture in it, is loaded again once: when leaving (R-10).
+    expect(refresh).not.toHaveBeenCalled();
+    close();
+    await wait(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a change made right before Run, and saves nothing of the run itself', async () => {

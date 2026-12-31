@@ -307,6 +307,38 @@ describeDb('creating tools from the Chrome extension', () => {
       expect(await saved()).toEqual(back);
     });
 
+    it('does the work once, also when it was saved and only the answer failed (R-6)', async () => {
+      const key = await chromeOf('user_twice');
+      const design = watchAi();
+      const drop = async (work: () => Promise<Response>, after: () => Promise<boolean>) => {
+        const real = db.workflow.findFirst;
+        const spy = jest.spyOn(db.workflow, 'findFirst').mockImplementation((async (args: never) => {
+          if (await after()) {
+            spy.mockRestore();
+            throw new Error('connection lost');
+          }
+          return real.call(db.workflow, args);
+        }) as never);
+        try {
+          expect((await work()).status).toBe(500);
+        } finally {
+          spy.mockRestore();
+        }
+      };
+      const countOf = () => db.workflow.count({ where: { userId: 'user_twice' } });
+      const before = await countOf();
+      const make = () => describeIt(key, { request: 'Summarise my notes' }, 'lost-1');
+      await drop(make, async () => (await countOf()) > before);
+      const { view: made } = await answer(await make());
+      expect([await countOf(), design.mock.calls.length]).toEqual([before + 1, 1]);
+
+      const change = () => describeIt(key, { workflowId: made.workflowId, request: 'Also save each result' }, 'lost-2');
+      await drop(change, async () => (await revisionOf(made.workflowId)) !== made.revision);
+      const { view: changed } = await answer(await change());
+      expect([changed.steps.length, design.mock.calls.length]).toEqual([made.steps.length + 1, 2]);
+      expect(await db.idempotencyKey.count({ where: { key: { in: ['lost-1', 'lost-2'] } } })).toBe(2);
+    });
+
     it('starts one practice run', async () => {
       const key = await chromeOf('user_twice');
       const { view: made } = await answer(await describeIt(key, { request: 'Summarise my notes' }));

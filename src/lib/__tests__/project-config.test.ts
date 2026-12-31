@@ -57,7 +57,8 @@ describe('migrations', () => {
   // The guide said that none of them stops the running app; one did (R-5).
   it('that write a table anew give up on a lock and are explained in the guide', () => {
     const names = readdirSync(path.resolve(__dirname, '../../../prisma/migrations')).filter((name) => /^\d{14}_/.test(name));
-    const rewriting = names.filter((name) => /ALTER COLUMN "?\w+"? (SET DATA )?TYPE/i.test(read(`prisma/migrations/${name}/migration.sql`)));
+    // Those up to here were on main before the rule, and one that has run is never edited.
+    const rewriting = names.filter((name) => name > '20261225010000_usage_ai_tokens' && /ALTER COLUMN "?\w+"? (SET DATA )?TYPE/i.test(read(`prisma/migrations/${name}/migration.sql`)));
     expect(rewriting).toEqual(['20261231040000_answers_keep_their_order']);
     for (const name of rewriting) {
       expect(read(`prisma/migrations/${name}/migration.sql`)).toMatch(/^SET lock_timeout = '\d+s';$/m);

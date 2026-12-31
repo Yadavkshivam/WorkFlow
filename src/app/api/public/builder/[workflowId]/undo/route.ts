@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 
 export const POST = async (req: Request, { params }: { params: Promise<{ workflowId: string }> }) => {
   const { workflowId } = await params;
-  return builderPost(req, { name: `undo:${workflowId}`, label: 'Undo from the extension failed' }, async (ctx, body, claimId) =>
-    done({ view: await undoLastChange(ctx, workflowId, { requestId: claimId, seen: undoSchema.parse(body).revision }) })
+  return builderPost(req, { name: `undo:${workflowId}`, label: 'Undo from the extension failed' }, async (ctx, body, { requestId }) =>
+    done({ view: await undoLastChange(ctx, workflowId, { requestId, seen: undoSchema.parse(body).revision }) })
   );
 };

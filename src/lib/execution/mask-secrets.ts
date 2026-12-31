@@ -1,5 +1,5 @@
 import { canonicalNodeType } from './engine/graph';
-import { asRecord } from './node-data';
+import { asRecord, dataFields } from './node-data';
 
 // HTTP steps hold keys of other services: in headers, but as easily in the
 // address (?token=…, or the path of a webhook) or the body. Wherever steps are
@@ -52,6 +52,12 @@ function maskData(type: string, data: Record<string, unknown>) {
     if (data.headers) masked.headers = maskHeaders(data.headers);
     if (data.url) masked.url = maskUrl(data.url);
     if (data.body) masked.body = hide(data.body);
+  }
+  // A test value of a form field called "api_key" goes into a header just the same.
+  if (Array.isArray(data.fields)) {
+    masked.fields = dataFields(data).map((field) =>
+      SECRET_NAMES.test(`${field.name ?? ''} ${field.label ?? ''}`) && field.value ? { ...field, value: HIDDEN } : field
+    );
   }
   // Imported files can hold settings no step of ours uses.
   for (const [name, value] of Object.entries(data)) if (SECRET_NAMES.test(name) && typeof value === 'string') masked[name] = hide(value);

@@ -32,6 +32,7 @@ export function useAutosave({ workflowId, revision, nodes, edges, ready, restore
   useEffect(() => {
     if (!ready) return;
     let open = true;
+    let saved = false;
     const leftover = takeLeftover(workflowId, revision);
     const saver = new CanvasSaver({
       workflowId,
@@ -40,7 +41,7 @@ export function useAutosave({ workflowId, revision, nodes, edges, ready, restore
       replaces: leftover ? [...leftover.replaces, leftover.revision].filter(Boolean) : undefined,
       onStatus: (next) => open && setStatus(next),
       onSaved: () => {
-        router.refresh(); // pages opened earlier would show the old version again
+        saved = true;
         if (open) callbacks.current.onSaved();
       },
     });
@@ -65,6 +66,9 @@ export function useAutosave({ workflowId, revision, nodes, edges, ready, restore
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
       void saver.close().then((fine) => {
+        // Pages opened earlier would show the old version again. Not after each
+        // save: that loads the whole canvas again, with its pictures (R-10).
+        if (saved) router.refresh();
         if (!fine) alert('Your last change to this workflow was not saved: it was changed somewhere else in the meantime.');
       });
     };

@@ -53,6 +53,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref, canEdit }: { id: stri
       // History only needs summaries; full outputs and definition snapshots stay on the server.
       runs: {
         orderBy: { startedAt: "desc" },
+        take: 100,
         select: { id: true, startedAt: true, status: true, duration: true, scope: true, source: true, nodeDetails: true },
       },
     },
