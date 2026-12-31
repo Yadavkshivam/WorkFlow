@@ -2,7 +2,7 @@ import { normalizeBaseUrl } from './api.js';
 import { DEFAULT_BASE_URL } from './config.js';
 import { connect } from './connection.js';
 import { setUpCreate } from './create.js';
-import { $, el } from './dom.js';
+import { $, cut, el } from './dom.js';
 import { buildForm, collectValues, contentsOf, fieldForFile, fillText, hasTyped, isPicture, markUsed, moveValues, pictureField, putFile, showFieldErrors, textField } from './form.js';
 import { NeedsAccess, insertIntoPage, readAgainWithAccess, readPicture, readPictureWithAccess, readSelectedText } from './page.js';
 import { renderResult, textOf } from './result.js';
@@ -78,7 +78,7 @@ function renderTools() {
   const query = $('search').value.trim().toLowerCase();
   $('picked').hidden = !picked;
   $('pickedWhat').textContent = picked?.text ? 'Choose a tool for the selected text:' : 'Choose a tool for the picture.';
-  $('pickedText').textContent = picked?.text?.slice(0, 300) ?? '';
+  $('pickedText').textContent = cut(picked?.text ?? '', 300);
   $('pickedText').hidden = !picked?.text;
   const usable = (apps ?? []).filter((item) => !picked || fieldForPick(item, picked));
   const shown = usable.filter((item) => `${item.name} ${item.description ?? ''}`.toLowerCase().includes(query));

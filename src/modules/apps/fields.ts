@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { asRecord } from '@/lib/execution/node-data';
 import { storable } from '@/lib/json';
+import { cut } from '@/lib/text';
 
 // One input definition, four uses: the Request Inputs node on the canvas, the
 // generated form of a published app, server-side validation of a run, and the
@@ -80,7 +81,7 @@ export type InputValue = string | number | boolean | string[] | null;
 export type InputValues = Record<string, InputValue>;
 
 function cleanString(value: unknown, max: number) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+  return typeof value === 'string' ? cut(value.trim(), max) : '';
 }
 
 export function cleanOptions(value: unknown): string[] {
@@ -289,7 +290,7 @@ export function inputsForHistory(fields: PublishedField[], values: InputValues):
     const value = values[field.name];
     if (field.type === 'image' && typeof value === 'string' && value) kept[field.name] = '[image]';
     else if (field.type === 'file' && typeof value === 'string' && value.startsWith('data:')) kept[field.name] = '[file]';
-    else if (field.type === 'file' && typeof value === 'string' && value.length > 2_000) kept[field.name] = `${value.slice(0, 2_000)}…`;
+    else if (field.type === 'file' && typeof value === 'string' && value.length > 2_000) kept[field.name] = `${cut(value, 2_000)}…`;
     else kept[field.name] = value ?? null;
   }
   return kept;

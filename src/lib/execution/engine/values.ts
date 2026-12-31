@@ -3,6 +3,7 @@ import type { Node } from '@xyflow/react';
 import { canonicalNodeType } from './graph';
 import type { RuntimeOutput, VariableScope } from './types';
 import { asRecord, dataFields } from '../node-data';
+import { cut } from '@/lib/text';
 
 export function asOutput(value: unknown): RuntimeOutput {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -28,11 +29,11 @@ export function serializeOutputs(outputs: Map<string, RuntimeOutput>) {
 
 export function preview(value: unknown) {
   if (typeof value === 'string') {
-    return value.startsWith('data:image/') ? '[Image Output]' : value.slice(0, 240);
+    return value.startsWith('data:image/') ? '[Image Output]' : cut(value, 240);
   }
 
   try {
-    return JSON.stringify(value).slice(0, 240);
+    return cut(JSON.stringify(value), 240);
   } catch {
     return String(value);
   }

@@ -7,6 +7,7 @@ import { randomToken } from '@/lib/crypto';
 import { hasRole } from '@/lib/auth/roles';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
 import type { Workspace } from '@prisma/client';
+import { cut } from '@/lib/text';
 
 // Two kinds of keys, in one table. Only a SHA-256 hash of either is stored.
 // - A workspace API key (userId null) authenticates app webhooks/API calls and
@@ -27,7 +28,7 @@ export function hashApiKey(key: string) {
 }
 
 export async function createApiKey(ctx: { workspaceId: string; userId: string }, name: string) {
-  const cleanName = name.trim().slice(0, 60);
+  const cleanName = cut(name.trim(), 60);
   if (!cleanName) throw new InputError('Give the key a name, e.g. "Zapier" or "Claude".');
   const active = await db.workspaceApiKey.count({ where: { workspaceId: ctx.workspaceId, userId: null, revokedAt: null } });
   if (active >= 20) throw new InputError('Revoke an old key first (at most 20 active keys).');

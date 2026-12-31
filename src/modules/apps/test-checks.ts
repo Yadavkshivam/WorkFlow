@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cut } from '@/lib/text';
 
 // Checks on a test case's result. Shared by the Tests tab (client) and the server.
 
@@ -56,7 +57,7 @@ export function checkExpectation(result: unknown, expectation: Expectation): Che
       break;
     }
   }
-  return { expectation, passed, actual: actual.slice(0, 300) };
+  return { expectation, passed, actual: cut(actual, 300) };
 }
 
 export function checkAll(result: unknown, expectations: Expectation[]) {

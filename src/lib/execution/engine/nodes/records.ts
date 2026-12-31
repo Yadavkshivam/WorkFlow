@@ -1,6 +1,7 @@
 import { registerNodeExecutor } from '../registry';
 import { firstInput } from '../values';
 import { dataText } from '../../node-data';
+import { cut } from '@/lib/text';
 
 // Human review is handled by runGraph: the run pauses until a person decides.
 registerNodeExecutor('humanReviewNode', () => {
@@ -21,7 +22,7 @@ registerNodeExecutor('saveRecordNode', async ({ node, inputs, runtime }) => {
     workflowId: runtime.workflowId,
     runId: runtime.runId ?? null,
     nodeId: node.id,
-    collection: dataText(node.data, 'collection', 'records').slice(0, 60),
+    collection: cut(dataText(node.data, 'collection', 'records'), 60),
     data: record,
   });
   return { output: record, result: record, Response: record, recordId };

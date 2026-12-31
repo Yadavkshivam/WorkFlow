@@ -2,6 +2,7 @@ import 'server-only';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { cut } from '@/lib/text';
 
 export type JobRef = {
   job: string; // e.g. "extract-invoice"
@@ -13,7 +14,7 @@ export type JobRef = {
 
 function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  return message.slice(0, 500) || 'Unknown error';
+  return cut(message, 500) || 'Unknown error';
 }
 
 /** Adds a job that failed after its last retry to the dead-letter list. Never throws. */

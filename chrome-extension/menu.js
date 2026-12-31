@@ -1,5 +1,6 @@
 // What the right-click menu shows. Kept apart from background.js so it can be
 // tested: Chrome has no way to read a menu back.
+import { cut } from './dom.js';
 import { pictureField, textField } from './form.js';
 import { isConnected } from './store.js';
 
@@ -13,7 +14,7 @@ const ON_PICTURE = ['image'];
 const ANYWHERE = [...ON_TEXT, ...ON_PICTURE];
 
 // In a menu title "&" underlines the next letter and "%s" is the selected text.
-const menuTitle = (name) => (name.length > 60 ? `${name.slice(0, 59)}…` : name).replaceAll('&', '&&').replaceAll('%s', '% s');
+const menuTitle = (name) => (name.length > 60 ? `${cut(name, 59)}…` : name).replaceAll('&', '&&').replaceAll('%s', '% s');
 
 export function menuItems(settings, apps) {
   const item = (id, title, contexts = ANYWHERE) => ({ id, title, parentId: PARENT, contexts });

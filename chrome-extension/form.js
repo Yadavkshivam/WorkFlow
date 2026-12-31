@@ -1,5 +1,5 @@
 // The form of a tool, built from its fields.
-import { $, el } from './dom.js';
+import { $, cut, el } from './dom.js';
 import { preparePicture } from './picture.js';
 
 // Same limits the NextFlow form uses, checked here so people get a quick answer.
@@ -247,7 +247,7 @@ export async function collectValues(app, form) {
 export function fillText(form, field, text) {
   const limit = TEXT_LIMITS[field.type] ?? Infinity;
   const control = controlOf(form, field.name);
-  control.value = text.slice(0, limit);
+  control.value = cut(text, limit);
   markKnown(control);
   setFieldError(form, field.name, '');
   return text.length <= limit;

@@ -479,10 +479,11 @@ describeDb('published workflow apps', () => {
     expect(accepted.status).toBe(202);
     const { runId, statusUrl } = await accepted.json();
     // Characters the database can't store are left out, and never a server error (BUG-9).
-    const odd = await call(apiKey, { ...inputs, candidate: 'A\u0000da', resume: `${'x'.repeat(239)}😀` });
+    const odd = await call(apiKey, { ...inputs, candidate: 'A\u0000da', resume: 'half \ud83d' }); // BUG-23
     expect(odd.status).toBe(202);
     const oddRun = await waitForRun((await odd.json()).runId);
     expect([oddRun.status, oddRun.inputs.candidate]).toEqual(['success', 'Ada']);
+    expect(oddRun.inputs.resume).toBe('half');
     const nowhere = await publicRun(new Request('http://localhost', { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: '{}' }), params({ appSlug: 'a\u0000' }));
     expect([nowhere.status, (await nowhere.json()).error]).toEqual([422, expect.stringContaining("can't be stored")]);
     // The server listens on http://localhost here; people reach it at APP_URL.

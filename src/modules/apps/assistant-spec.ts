@@ -3,6 +3,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { INPUT_FIELD_TYPES, cleanOptions, storedFieldType, canonicalFieldType, type InputFieldType } from './fields';
 import { dataFields, nodeData, type RawField } from '@/lib/execution/node-data';
 import { MAX_CALCULATIONS, MAX_FORMULA_LENGTH, calculationsFromData, tidyCalculations } from '@/lib/calculate';
+import { cut } from '@/lib/text';
 
 // The canvas AI assistant writes a compact "workflow spec" instead of raw
 // React Flow JSON. The spec is easy for a model to get right; specToGraph
@@ -105,7 +106,7 @@ const TARGET_HANDLE: Record<AssistantStepType, string> = {
   saveRecordNode: 'Input',
 };
 
-const clamp = (value: string | null | undefined, max: number) => (value ?? '').trim().slice(0, max);
+const clamp = (value: string | null | undefined, max: number) => cut((value ?? '').trim(), max);
 const varName = (value: string) => value.trim().replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1').slice(0, 60);
 const stepId = (value: string) => value.trim().replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60);
 

@@ -11,6 +11,7 @@ import { publishApp, startAppRunAs, type PublishSettings } from './service';
 import { checkAll, expectationSchema, type Expectation } from './test-checks';
 import { asRecord } from '@/lib/execution/node-data';
 import { asJson } from '@/lib/json';
+import { cut } from '@/lib/text';
 
 // Test cases ("evals") for a published app: saved inputs plus checks on the
 // result. Test runs approve human reviews automatically and skip side effects
@@ -119,7 +120,7 @@ export async function listTestCases(workspaceId: string, appId: string) {
         const result = resultFromRun(run.definition, run.outputs);
         const graded = checkAll(result, (testCase.expectations ?? []) as Expectation[]);
         lastStatus = graded.passed ? 'passed' : 'failed';
-        lastDetails = { checks: graded.checks, result: JSON.stringify(result ?? null).slice(0, 2_000) };
+        lastDetails = { checks: graded.checks, result: cut(JSON.stringify(result ?? null), 2_000) };
       } else {
         const failed = (Array.isArray(run.nodeDetails) ? run.nodeDetails.map(asRecord) : []).find((detail) => detail.error);
         lastStatus = 'failed';

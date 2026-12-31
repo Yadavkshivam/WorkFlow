@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 // in JSON (what is left when a text is cut in the middle of an emoji).
 const UNSTORABLE = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const everyUnstorable = new RegExp(UNSTORABLE, 'g');
-const clean = (text: string) => (UNSTORABLE.test(text) ? text.replace(everyUnstorable, (char) => (char === '\u0000' ? '' : '\ufffd')) : text);
+const clean = (text: string) => (UNSTORABLE.test(text) ? text.replace(everyUnstorable, '') : text);
 
 /** The same value with every text in it fit for the database. Returns what it was given when nothing had to change. */
 export function storable<T>(value: T): T {

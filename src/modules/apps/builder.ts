@@ -22,6 +22,7 @@ import { CHANGED_ELSEWHERE, nextRevision } from '@/modules/workflows/graph';
 import { descriptionFrom, explanationOf, newExplanation } from './explanation';
 import { publishAndTest } from './tests';
 import { getTriggerSettings, updateTriggerSettings } from './triggers';
+import { cut } from '@/lib/text';
 
 // The guided "Create" screen: describe a problem, try the result, say what is
 // wrong, publish. It works on ordinary workflows, so anything made here can
@@ -111,7 +112,7 @@ async function lastRunFor(workspaceId: string, workflowId: string, runId: string
   const run = owned ? await getAppRun(workspaceId, runId, { practice: true }) : null;
   if (!run) return undefined;
   // Files are already replaced by a marker in the saved inputs.
-  return JSON.stringify({ inputs: run.inputs, result: run.result, error: run.error }).slice(0, 6_000);
+  return cut(JSON.stringify({ inputs: run.inputs, result: run.result, error: run.error }), 6_000);
 }
 
 /** The summary saved with this very request, or null when it was not saved yet. */
@@ -250,7 +251,7 @@ export async function publishDraft(ctx: WorkspaceContext, workflowId: string, in
   const before = await db.workflowApp.findFirst({ where: { workflowId, workspaceId: ctx.workspace.id }, select: { icon: true, layout: true, description: true } });
   const outcome = await publishAndTest(ctx, workflowId, {
     name: input.name,
-    description: (input.description || descriptionFrom(explanation, before?.description)).slice(0, 280),
+    description: cut(input.description || descriptionFrom(explanation, before?.description), 280),
     ...(before ? ({ icon: before.icon, layout: before.layout } as Pick<PublishSettings, 'icon' | 'layout'>) : {}),
     acknowledgeBreaking: input.acknowledgeBreaking,
   }, { sameName: true });

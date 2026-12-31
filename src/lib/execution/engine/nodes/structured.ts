@@ -8,6 +8,7 @@ import type { RuntimeContext, RuntimeOutput, VariableScope } from '../types';
 import { dataText } from '../../node-data';
 import type { StructuredAI } from '@/integrations/ai/structured-ai';
 import { meteredAiCall } from '../ai-metering';
+import { cut } from '@/lib/text';
 
 export function buildStructuredRequest(node: Node, edges: Edge[], outputs: Map<string, RuntimeOutput>, scope?: VariableScope) {
   const { inputs, valuesBySourceHandle } = getIncomingInputs(node, edges, outputs);
@@ -26,9 +27,8 @@ export function buildStructuredRequest(node: Node, edges: Edge[], outputs: Map<s
         .filter((item): item is string => item !== null)
         .map((item) => `${key}: ${item}`)
     )
-    .join('\n')
-    .slice(0, 150_000);
-  return { instruction, context, fields };
+    .join('\n');
+  return { instruction, context: cut(context, 150_000), fields };
 }
 
 async function generateMetered(request: Parameters<StructuredAI['generate']>[0], runtime?: RuntimeContext) {

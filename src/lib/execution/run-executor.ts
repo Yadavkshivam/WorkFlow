@@ -9,6 +9,7 @@ import {
   type RunState,
 } from '@/lib/execution/engine';
 import { asJson } from '@/lib/json';
+import { cut } from '@/lib/text';
 
 // Executes a WorkflowRun row. Kept free of Next.js imports so the Trigger.dev
 // task can use it too. All progress lives on the run row; the saved workflow
@@ -134,8 +135,8 @@ export async function executeRun(payload: ExecuteRunPayload, { heartbeatMs = HEA
             workspaceId: payload.workspaceId,
             runId: payload.runId,
             nodeId: item.nodeId,
-            title: item.title.slice(0, 200),
-            instructions: item.instructions.slice(0, 2_000) || null,
+            title: cut(item.title, 200),
+            instructions: cut(item.instructions, 2_000) || null,
             value: asJson(item.value ?? null),
           })),
           skipDuplicates: true,

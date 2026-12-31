@@ -213,6 +213,14 @@ test.describe('choosing a tool', () => {
     await extension.chooseMenuItem(page, 'tool:other');
     await expect(panel.locator('#notice')).toContainText('longer than this box allows');
     expect((await panel.getByRole('textbox', { name: 'Note', exact: true }).inputValue()).length).toBe(2000);
+
+    // Never half an emoji: the server can't store it, and the run would not start (BUG-23).
+    nextflow.pages['/emoji'] = `<meta charset="utf-8"><p>${'x'.repeat(1999)}😀 and more</p>`;
+    const other = await extension.openPage(`${nextflow.url}/emoji`);
+    await other.evaluate(() => getSelection()!.selectAllChildren(document.querySelector('p')!));
+    await panel.getByRole('textbox', { name: 'Note', exact: true }).fill('');
+    await extension.chooseMenuItem(other, 'tool:other');
+    await expect(panel.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('x'.repeat(1999));
   });
 
   test('without a connection it leads to Connect, and the text is still there after that', async ({ extension, nextflow }) => {

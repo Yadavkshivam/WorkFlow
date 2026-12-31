@@ -3,6 +3,7 @@ import { lookup, type LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
+import { cut } from '@/lib/text';
 
 // The HTTP request node. Builders type the URL, so it is treated as untrusted:
 // only http(s), only public addresses (no localhost, private networks or cloud
@@ -180,7 +181,7 @@ export async function performHttpRequest(request: { method: string; url: string;
     throw new Error(`HTTP request: the server redirected (${response.status}); use the final URL instead.`);
   }
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`HTTP request: the server answered ${response.status}. ${response.text.slice(0, 200)}`);
+    throw new Error(`HTTP request: the server answered ${response.status}. ${cut(response.text, 200)}`);
   }
 
   let body: unknown = response.text;

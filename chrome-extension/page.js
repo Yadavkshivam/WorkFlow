@@ -1,6 +1,7 @@
 // Reads the selected text or a picture from a web page, and puts an answer back. Only ever
 // after a click: on the icon, in the right-click menu or in the panel. Nothing
 // runs on pages by itself.
+import { cut } from './dom.js';
 
 // More than any field takes; keeps a selected whole book out of the browser's storage.
 const MAX_TEXT = 250_000;
@@ -182,9 +183,9 @@ async function read(target, fallback) {
     });
     // Some pages, such as the PDF viewer, show text a script can't see.
     const exact = Boolean(result.text) || !fallback;
-    return { text: (exact ? result.text : fallback).slice(0, MAX_TEXT), target: { ...target, documentId, box: result.box }, problem: exact ? null : 'protected' };
+    return { text: cut(exact ? result.text : fallback, MAX_TEXT), target: { ...target, documentId, box: result.box }, problem: exact ? null : 'protected' };
   } catch {
-    return { text: fallback.slice(0, MAX_TEXT), target, problem: target.frameId !== 0 && target.origin ? 'frame' : 'protected' };
+    return { text: cut(fallback, MAX_TEXT), target, problem: target.frameId !== 0 && target.origin ? 'frame' : 'protected' };
   }
 }
 
@@ -205,7 +206,7 @@ export async function readSelectedText() {
   const frame = frames.find(({ result }) => result?.text);
   if (!frame) throw new Error('Select some text on the page first. If you did, right-click it and choose NextFlow.');
   const target = { id, tabId: tab.id, frameId: frame.frameId, documentId: frame.documentId, title: tab.title, origin: null, box: frame.result.box };
-  return { text: frame.result.text.slice(0, MAX_TEXT), target, problem: null };
+  return { text: cut(frame.result.text, MAX_TEXT), target, problem: null };
 }
 
 // Access comes with a click on the icon, except on pages Chrome protects.

@@ -69,3 +69,4 @@
 | 65 | A person a full team has no seat for is written to the activity log, once a day | The owner did not hear that somebody could not get in |
 | 66 | Requests that got no answer are repeated for as long as the page is open, more slowly | The run goes on at the server, so there is always something to wait for |
 | 67 | `glob` is overridden with exactly 15.0.15, for Sentry's build plugin only | Every version Sentry allows has the hole, also in its newest release. From 15.0.16 on its source map filter breaks; a test runs what it uses. Remove the override when Sentry has its own fix |
+| 68 | A text is cut before an emoji, not through it, and what is left of one anywhere else is dropped before it is stored | Half an emoji is no character: Postgres refuses it, and trying again never helps |

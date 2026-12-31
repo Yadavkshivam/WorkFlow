@@ -13,3 +13,6 @@ export function el(tag, props = {}, children = []) {
   for (const child of [].concat(children)) if (child) node.append(child);
   return node;
 }
+
+/** The first `max` characters, without half an emoji at the end (as src/lib/text.ts on the server). */
+export const cut = (text, max) => (text.length > max ? text.slice(0, max).replace(/[\ud800-\udbff]$/, '') : text);

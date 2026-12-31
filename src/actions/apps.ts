@@ -14,6 +14,7 @@ import { getTriggerSettings, updateTriggerSettings, type TriggerSettings } from 
 import { createApiKey, listApiKeys, revokeApiKey } from '@/modules/apps/api-keys';
 import type { Expectation } from '@/modules/apps/test-checks';
 import { asJson } from '@/lib/json';
+import { cut } from '@/lib/text';
 
 async function appInWorkspace(workspaceId: string, appId: string) {
   const app = await db.workflowApp.findFirst({ where: { id: appId, workspaceId }, select: { id: true, workflowId: true } });
@@ -35,7 +36,7 @@ export async function loadPublishState(workflowId: string) {
       data: {
         workflowName: state.workflowName,
         workspaceSlug: workspace.slug,
-        explanation: state.explanation.slice(0, 280),
+        explanation: cut(state.explanation, 280),
         app: state.app
           ? {
               slug: state.app.slug,

@@ -9,6 +9,7 @@ import { resolveJobFailures } from '@/lib/jobs';
 import { assertWithinQuota } from '@/modules/billing/quota';
 import { QuotaExceededError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { cut } from '@/lib/text';
 
 /**
  * Scores a lead against the workspace's ideal-customer profile. The AI only
@@ -49,7 +50,7 @@ export async function qualifyLead(leadId: string, workspaceId: string) {
         data: {
           score,
           label: result.label,
-          qualificationReason: result.reason.slice(0, 1000),
+          qualificationReason: cut(result.reason, 1000),
           qualificationStatus: 'DONE',
           qualificationError: null,
         },
