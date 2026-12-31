@@ -1,7 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronRight, CheckCircle2, XCircle, Clock } from 'lucide-react';
+
+import { pollUntilDone } from '@/lib/requests';
+import { loadCanvasRun, runEnded } from './canvas/useWorkflowRun';
+import { LocalTime } from '@/components/LocalTime';
 
 type NodeDetail = {
   id: string;
@@ -27,21 +32,20 @@ function formatDuration(duration?: number | null) {
   return `${(duration / 1000).toFixed(duration >= 10_000 ? 1 : 2)}s`;
 }
 
-function formatRunTimestamp(date: Date | string) {
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-    timeZone: "UTC",
-  }).format(new Date(date));
-}
-
 export function HistoryPanel({ runs }: { runs: Run[] }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Also runs that were started elsewhere: the published tool, a schedule.
+  const running = runs?.find((run) => run.status === 'running')?.id;
+  useEffect(() => {
+    if (!running) return;
+    const stop = new AbortController();
+    void pollUntilDone((signal) => loadCanvasRun(running, signal), { isDone: runEnded, everyMs: 4_000, signal: stop.signal }).then((answer) => {
+      if (answer?.ok) router.refresh();
+    });
+    return () => stop.abort();
+  }, [running, router]);
 
   if (!runs || runs.length === 0) {
     return (
@@ -95,8 +99,8 @@ export function HistoryPanel({ runs }: { runs: Run[] }) {
                   <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                     Run #{run.id.substring(0, 6)}
                   </p>
-                  <p suppressHydrationWarning className="text-[10px] text-zinc-500">
-                    {formatRunTimestamp(run.startedAt)} ({run.scope})
+                  <p className="text-[10px] text-zinc-500">
+                    <LocalTime iso={run.startedAt} style="full" /> ({run.scope})
                   </p>
                 </div>
               </div>

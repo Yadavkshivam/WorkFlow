@@ -1,23 +1,19 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { ArrowLeft } from "lucide-react";
+import { appOrigin } from "@/lib/app-url";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { LeadSourcesManager, QualificationSettingsForm } from "@/components/leads/LeadSettings";
 
 export const dynamic = "force-dynamic";
 
-async function appOrigin() {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
-
 export default async function LeadSettingsPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const isAdmin = hasRole(role, "ADMIN");
 
   const sources = await db.leadSource.findMany({
@@ -27,8 +23,8 @@ export default async function LeadSettingsPage() {
   });
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
-      <div className="border-b border-zinc-800/60 px-8 py-6 flex items-center gap-4">
+    <div className="min-h-full bg-zinc-950 text-white">
+      <div className="border-b border-zinc-800/60 px-4 sm:px-8 py-6 flex items-center gap-4">
         <Link href={`/w/${workspace.slug}/leads`} className="text-zinc-500 hover:text-white" aria-label="Back to leads">
           <ArrowLeft className="w-5 h-5" />
         </Link>
@@ -37,12 +33,12 @@ export default async function LeadSettingsPage() {
           <p className="text-xs text-zinc-500 mt-1">Where leads come from, and the context the AI uses to score them and draft follow-ups.</p>
         </div>
       </div>
-      <div className="px-8 py-8 max-w-4xl space-y-10">
+      <div className="px-4 sm:px-8 py-8 max-w-4xl space-y-10">
         <section>
           <h2 className="text-lg font-semibold mb-3">Sources</h2>
           <LeadSourcesManager
             canEdit={isAdmin}
-            origin={await appOrigin()}
+            origin={appOrigin(await headers())}
             sources={sources.map((source) => ({
               id: source.id,
               kind: source.kind,

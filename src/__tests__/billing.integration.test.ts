@@ -16,6 +16,25 @@ jest.mock('@clerk/nextjs/server', () => ({
   clerkClient: jest.fn(async () => ({ organizations: { getOrganization: async () => ({ name: 'Acme Ltd' }) } })),
 }));
 
+// Stripe isn't called: the webhook handler re-reads each subscription, and
+// this stand-in answers from what the test says Stripe currently holds.
+const mockLiveSubscriptions = new Map<string, object>();
+jest.mock('stripe', () => {
+  const Actual = jest.requireActual('stripe');
+  const RealStripe = Actual.default ?? Actual;
+  class TestStripe extends RealStripe {
+    constructor(key: string) {
+      super(key);
+      this.subscriptions.retrieve = async (subscriptionId: string) => {
+        const live = mockLiveSubscriptions.get(subscriptionId);
+        if (!live) throw new RealStripe.errors.StripeInvalidRequestError({ message: 'No such subscription', code: 'resource_missing' });
+        return live;
+      };
+    }
+  }
+  return { __esModule: true, default: TestStripe };
+});
+
 import Stripe from 'stripe';
 import { db } from '@/lib/db';
 import { settleBackgroundJobs } from '@/test-utils/settle';
@@ -45,6 +64,14 @@ async function setUsage(workspaceId: string, values: { invoices?: number; leads?
 }
 
 function signedStripeRequest(event: object, secret = WEBHOOK_SECRET) {
+  // By default Stripe's current state is what the event carries.
+  const subscription = (event as { data?: { object?: { id?: string } } }).data?.object;
+  if (subscription?.id) mockLiveSubscriptions.set(subscription.id, subscription);
+  return signedStaleStripeRequest(event, secret);
+}
+
+/** Delivers an event without changing what Stripe currently holds (a late retry). */
+function signedStaleStripeRequest(event: object, secret = WEBHOOK_SECRET) {
   const payload = JSON.stringify(event);
   const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
   return new Request('http://localhost/api/webhooks/stripe', { method: 'POST', headers: { 'stripe-signature': header }, body: payload });
@@ -174,6 +201,23 @@ describeDb('plans, limits and billing', () => {
     ws = await db.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
     expect(ws).toEqual(expect.objectContaining({ plan: 'free', planStatus: 'canceled', stripeSubscriptionId: null }));
     expect(await createLeadAction({ name: 'Back to free', email: 'free@example.com' })).toEqual({ ok: false, error: expect.stringContaining('Free plan') });
+
+    // A late retry of an old "active" update must not restore the paid plan.
+    await stripeWebhook(signedStaleStripeRequest(subscriptionEvent('customer.subscription.updated', workspaceId)));
+    ws = await db.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
+    expect(ws).toEqual(expect.objectContaining({ plan: 'free', planStatus: 'canceled', stripeSubscriptionId: null }));
+  });
+
+  it('keeps a new subscription when the old one ends late', async () => {
+    await stripeWebhook(signedStripeRequest(subscriptionEvent('customer.subscription.created', workspaceId, { id: 'sub_new' })));
+    expect((await db.workspace.findUniqueOrThrow({ where: { id: workspaceId } })).stripeSubscriptionId).toBe('sub_new');
+
+    await stripeWebhook(signedStripeRequest(subscriptionEvent('customer.subscription.deleted', workspaceId, { status: 'canceled' })));
+    const ws = await db.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
+    expect(ws).toEqual(expect.objectContaining({ plan: 'starter', planStatus: 'active', stripeSubscriptionId: 'sub_new' }));
+
+    // Back to Free for the tests that follow.
+    await stripeWebhook(signedStripeRequest(subscriptionEvent('customer.subscription.deleted', workspaceId, { id: 'sub_new', status: 'canceled' })));
   });
 
   it('lets only Owners and Admins start checkout or open the portal', async () => {

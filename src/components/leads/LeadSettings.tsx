@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createLeadSourceAction, rotateWebhookSecretAction, setLeadSourceActiveAction, updateLeadSettingsAction } from "@/actions/leads";
+import { attempt } from "@/lib/requests";
 
 const inputClass = "w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder:text-zinc-600 disabled:opacity-70";
 const primary = "rounded-md bg-white px-3 py-1.5 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50";
@@ -33,7 +34,7 @@ export function QualificationSettingsForm({ initial, canEdit }: { initial: { icp
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await updateLeadSettingsAction({ icpText, toneText });
+                const result = await attempt(() => updateLeadSettingsAction({ icpText, toneText }));
                 setMessage(result.ok ? { ok: true, text: "Saved." } : { ok: false, text: result.error });
                 if (result.ok) router.refresh();
               })
@@ -84,7 +85,7 @@ export function LeadSourcesManager({ sources, origin, canEdit }: { sources: Sour
   const act = (fn: () => Promise<{ ok: boolean; error?: string; data?: unknown }>, after?: (data: unknown) => void) =>
     startTransition(async () => {
       setError(null);
-      const result = await fn();
+      const result = await attempt(fn);
       if (!result.ok) return setError(result.error ?? "Something went wrong.");
       after?.(result.data);
       router.refresh();

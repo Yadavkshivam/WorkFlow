@@ -2,9 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, development ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, development ]
+
+# Read-only token; cancel superseded runs on the same branch.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -12,9 +20,11 @@ jobs:
     runs-on: ubuntu-24.04
 
     env:
-      # The end-to-end steps need a Clerk instance and a database; they run once
-      # these repository secrets are set and are skipped before then.
-      HAS_E2E_SECRETS: ${{ secrets.CLERK_SECRET_KEY != '' && secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY != '' && secrets.DATABASE_URL != '' }}
+      # The end-to-end steps need a Clerk (development) instance; they run once
+      # these repository secrets are set and are skipped before then. They use
+      # the throwaway CI database below, never a shared or production one.
+      HAS_E2E_SECRETS: ${{ secrets.CLERK_SECRET_KEY != '' && secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY != '' }}
+      CI_DATABASE_URL: postgresql://postgres:ci@localhost:5432/nextflow_ci?sslmode=disable
 
     # Throwaway database for migrations and integration tests. CI never changes
     # the schema of the shared DATABASE_URL database.
@@ -38,11 +48,15 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        node-version-file: '.nvmrc'
         cache: 'npm'
         
     - name: Install dependencies
       run: npm ci --legacy-peer-deps
+
+    - name: Audit production dependencies
+      # Fails on any high or critical advisory in what ships to users.
+      run: npm audit --omit=dev --audit-level=high
       
     - name: Run Prisma Generate
       run: npx prisma generate
@@ -60,7 +74,8 @@ jobs:
       
     - name: Run Unit and Integration Tests
       # In band: the integration suites share one database and truncate it.
-      run: npm run test -- --passWithNoTests --runInBand
+      # --coverage enforces the floor in jest.config.ts (coverageThreshold).
+      run: npm run test -- --passWithNoTests --runInBand --coverage
       env:
         TEST_DATABASE_URL: postgresql://postgres:ci@localhost:5432/nextflow_ci?sslmode=disable
 
@@ -69,7 +84,7 @@ jobs:
       env:
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
         CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        DATABASE_URL: ${{ env.CI_DATABASE_URL }}
         TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
       
     - name: Install Playwright Browsers
@@ -79,10 +94,12 @@ jobs:
     - name: Start App Server
       if: ${{ env.HAS_E2E_SECRETS == 'true' }}
       run: |
-        npx next start --hostname 127.0.0.1 --port 3000 > next-server.log 2>&1 &
+        # Not 127.0.0.1: Next.js then takes the middleware's answer for another
+        # website, calls itself again and again, and never replies.
+        npx next start --hostname localhost --port 3000 > next-server.log 2>&1 &
         echo $! > next-server.pid
         for i in {1..90}; do
-          if curl --silent --fail http://127.0.0.1:3000/api/health > /dev/null; then
+          if curl --silent --fail http://localhost:3000/api/health > /dev/null; then
             echo "Server is healthy"
             exit 0
           fi
@@ -93,9 +110,12 @@ jobs:
         cat next-server.log
         exit 1
       env:
+        # One server in CI: per-instance rate limits are fine (no Upstash here).
+        RATE_LIMIT_ALLOW_MEMORY: "true"
+        ALLOW_LOCAL_DATABASE: "true"
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
         CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        DATABASE_URL: ${{ env.CI_DATABASE_URL }}
         TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
       
     - name: Run E2E Tests
@@ -103,10 +123,11 @@ jobs:
       run: npm run test:e2e
       env:
         PLAYWRIGHT_SKIP_WEBSERVER: "1"
-        PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        PLAYWRIGHT_BASE_URL: http://localhost:3000
+        E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
         CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        DATABASE_URL: ${{ env.CI_DATABASE_URL }}
         TRIGGER_SECRET_KEY: ${{ secrets.TRIGGER_SECRET_KEY }}
 
     - name: Stop App Server
@@ -115,3 +136,66 @@ jobs:
         if [ -f next-server.pid ]; then
           kill "$(cat next-server.pid)" || true
         fi
+
+  chrome-extension:
+    # The extension in a real Chromium, against a stand-in for the server: needs
+    # no secrets and no database.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: '.nvmrc'
+        cache: 'npm'
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+    - name: Install Chromium
+      run: npx playwright install --with-deps chromium
+    - name: Test the extension
+      run: npm run test:extension
+    - name: Make the zip for the Chrome Web Store
+      # Any public address will do; this proves the package passes its checks.
+      run: npm run extension:zip -- https://nextflow-ci.vercel.app
+    - name: Keep what failed tests looked like
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: extension-test-results
+        path: test-results/extension
+        retention-days: 7
+
+  docker-image:
+    # Proves the production image still builds; nothing is pushed.
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: docker/setup-buildx-action@v3
+    - name: Build image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        push: false
+        load: true
+        tags: nextflow:ci
+        # A placeholder development key (base64 of "example.clerk.accounts.dev$"):
+        # enough for the app to boot and answer /api/health, never a real instance.
+        build-args: |
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+    - name: Start image and check health
+      # Catches an image that builds but can't boot (for example a file that
+      # next.config.ts needs at startup missing from the runtime stage).
+      run: |
+        docker run -d --name nextflow-ci -p 3000:3000 \
+          -e RATE_LIMIT_ALLOW_MEMORY=true \
+          -e CLERK_SECRET_KEY=sk_test_placeholder \
+          -e DATABASE_URL=postgresql://unused:unused@127.0.0.1:5432/unused \
+          nextflow:ci
+        for i in $(seq 1 45); do
+          if curl --silent --fail http://127.0.0.1:3000/api/health > /dev/null; then echo "Image is healthy"; exit 0; fi
+          sleep 2
+        done
+        docker logs nextflow-ci
+        exit 1

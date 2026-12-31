@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { saveInvoiceReviewAction } from "@/actions/invoices";
+import { attempt } from "@/lib/requests";
 
 export type ReviewLine = {
   description: string;
@@ -73,7 +74,7 @@ export function InvoiceReviewForm({
   const save = () => {
     setMessage(null);
     startTransition(async () => {
-      const result = await saveInvoiceReviewAction(invoiceId, values);
+      const result = await attempt(() => saveInvoiceReviewAction(invoiceId, values));
       if (result.ok) {
         setValues((current) => ({ ...current, version: current.version + 1 }));
         setMessage({ tone: "ok", text: "Saved. Checks re-ran." });
@@ -129,46 +130,48 @@ export function InvoiceReviewForm({
             </button>
           ) : null}
         </div>
-        <table className="w-full text-xs">
-          <thead className="text-left text-zinc-500">
-            <tr>
-              <th className="pb-1 pr-2 font-medium w-6">#</th>
-              <th className="pb-1 pr-2 font-medium">Description</th>
-              <th className="pb-1 pr-2 font-medium w-20">Qty</th>
-              <th className="pb-1 pr-2 font-medium w-24">Unit price</th>
-              <th className="pb-1 pr-2 font-medium w-16">Tax %</th>
-              <th className="pb-1 pr-2 font-medium w-24">Amount</th>
-              <th className="w-6" />
-            </tr>
-          </thead>
-          <tbody>
-            {values.lines.map((line, index) => (
-              <tr key={index}>
-                <td className="py-1 pr-2 text-zinc-500">{index + 1}</td>
-                <td className="py-1 pr-2">
-                  <input value={line.description} disabled={readOnly} onChange={(e) => setLine(index, "description", e.target.value)} className={`${inputClass} border-zinc-800 text-xs`} />
-                </td>
-                {(["quantity", "unitPrice", "taxRate", "amount"] as const).map((key) => (
-                  <td key={key} className="py-1 pr-2">
-                    <input value={line[key] ?? ""} disabled={readOnly} onChange={(e) => setLine(index, key, e.target.value)} className={`${inputClass} border-zinc-800 font-mono text-xs`} />
-                  </td>
-                ))}
-                <td className="py-1">
-                  {!readOnly ? (
-                    <button
-                      type="button"
-                      aria-label={`Remove line ${index + 1}`}
-                      onClick={() => setValues((current) => ({ ...current, lines: current.lines.filter((_, i) => i !== index) }))}
-                      className="text-zinc-500 hover:text-red-400"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  ) : null}
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="text-left text-zinc-500">
+              <tr>
+                <th className="pb-1 pr-2 font-medium w-6">#</th>
+                <th className="pb-1 pr-2 font-medium">Description</th>
+                <th className="pb-1 pr-2 font-medium w-20">Qty</th>
+                <th className="pb-1 pr-2 font-medium w-24">Unit price</th>
+                <th className="pb-1 pr-2 font-medium w-16">Tax %</th>
+                <th className="pb-1 pr-2 font-medium w-24">Amount</th>
+                <th className="w-6" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {values.lines.map((line, index) => (
+                <tr key={index}>
+                  <td className="py-1 pr-2 text-zinc-500">{index + 1}</td>
+                  <td className="py-1 pr-2">
+                    <input value={line.description} disabled={readOnly} onChange={(e) => setLine(index, "description", e.target.value)} className={`${inputClass} min-w-40 border-zinc-800 text-xs`} />
+                  </td>
+                  {(["quantity", "unitPrice", "taxRate", "amount"] as const).map((key) => (
+                    <td key={key} className="py-1 pr-2">
+                      <input value={line[key] ?? ""} disabled={readOnly} onChange={(e) => setLine(index, key, e.target.value)} className={`${inputClass} min-w-20 border-zinc-800 font-mono text-xs`} />
+                    </td>
+                  ))}
+                  <td className="py-1">
+                    {!readOnly ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove line ${index + 1}`}
+                        onClick={() => setValues((current) => ({ ...current, lines: current.lines.filter((_, i) => i !== index) }))}
+                        className="text-zinc-500 hover:text-red-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {values.lines.length === 0 ? <p className="text-xs text-zinc-500 mt-2">No line items.</p> : null}
       </div>
 

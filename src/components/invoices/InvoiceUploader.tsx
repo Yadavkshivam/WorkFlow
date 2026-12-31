@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UploadCloud } from "lucide-react";
+import { NO_CONNECTION } from "@/lib/requests";
 
 type Slot =
   | { name: string; ok: true; documentId: string; upload: { url: string; method: "PUT"; headers: Record<string, string> } }
@@ -34,11 +35,15 @@ export function InvoiceUploader({ slug }: { slug: string }) {
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
 
   async function upload(fileList: FileList | File[]) {
-    const files = Array.from(fileList).slice(0, 20);
+    // Dropped files bypass the picker's accept filter, so check types here too
+    // (the server checks type and size again).
+    const accepted = ACCEPT.split(",");
+    const files = Array.from(fileList).filter((file) => accepted.includes(file.type)).slice(0, 20);
     if (files.length === 0) return;
     setBusy(true);
     setOutcomes([]);
     const results: Outcome[] = [];
+    let connected = true;
 
     try {
       // 1. Reserve upload slots.
@@ -85,12 +90,14 @@ export function InvoiceUploader({ slug }: { slug: string }) {
         }
       }
     } catch (error) {
-      results.push({ name: "Upload", tone: "error", message: error instanceof Error ? error.message : "Upload failed." });
+      connected = !(error instanceof TypeError); // what fetch throws when nobody answers
+      results.push({ name: "Upload", tone: "error", message: !connected ? NO_CONNECTION : error instanceof Error ? error.message : "Upload failed." });
     } finally {
       setOutcomes(results);
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
-      router.refresh();
+      // Without a connection this would leave the page, and the message with it.
+      if (connected) router.refresh();
     }
   }
 

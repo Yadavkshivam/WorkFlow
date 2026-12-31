@@ -124,6 +124,13 @@ describe('matchPurchaseOrder', () => {
     expect(codes(over.exceptions)).toContain('PRICE_MISMATCH');
   });
 
+  it('counts invoices already approved against the PO', () => {
+    const first = matchPurchaseOrder(invoice({ poNumber: 'PO-100', subtotal: D('900'), total: D('1062') }), [po({ total: D('1000') })]);
+    expect(codes(first.exceptions)).not.toContain('PO_AMOUNT_EXCEEDED');
+    const second = matchPurchaseOrder(invoice({ poNumber: 'PO-100', subtotal: D('900'), total: D('1062') }), [po({ total: D('1000'), billed: D('900') })]);
+    expect(second.exceptions.find((e) => e.code === 'PO_AMOUNT_EXCEEDED')?.message).toContain('plus 900.00 already approved');
+  });
+
   it('reports a PO number that does not exist', () => {
     const result = matchPurchaseOrder(invoice({ poNumber: 'PO-999' }), [po()]);
     expect(result.purchaseOrderId).toBeNull();

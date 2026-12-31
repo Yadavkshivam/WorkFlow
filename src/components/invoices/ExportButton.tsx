@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { createInvoiceExportAction } from "@/actions/invoices";
+import { attempt } from "@/lib/requests";
 
 export function ExportButton({ slug, approvedCount }: { slug: string; approvedCount: number }) {
   const router = useRouter();
@@ -18,7 +19,7 @@ export function ExportButton({ slug, approvedCount }: { slug: string; approvedCo
     // One key per click, so a double submit or retry can't create two exports.
     const idempotencyKey = crypto.randomUUID();
     startTransition(async () => {
-      const outcome = await createInvoiceExportAction({ format, idempotencyKey });
+      const outcome = await attempt(() => createInvoiceExportAction({ format, idempotencyKey }));
       if (outcome.ok && outcome.data) {
         setResult(outcome.data);
         router.refresh();

@@ -2,7 +2,12 @@ import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
-import { ExtractionError } from './invoice-extractor';
+import { ExtractionError } from './errors';
+import { groqJson } from './groq-json';
+import { aiProvider } from './provider';
+import type { AiTokenUsage } from '@/lib/ai-usage';
+import { tokensFrom } from '@/lib/ai-usage';
+import { traced } from '@/lib/tracing';
 
 // Errors here reuse ExtractionError: a user-safe message plus a retryable flag.
 export { ExtractionError as LeadAIError };
@@ -28,8 +33,8 @@ export type LeadForAI = {
   stage: string;
 };
 
-export type Qualification = z.infer<typeof qualificationSchema> & { model: string };
-export type Draft = z.infer<typeof draftSchema> & { model: string };
+export type Qualification = z.infer<typeof qualificationSchema> & { model: string; tokens?: AiTokenUsage };
+export type Draft = z.infer<typeof draftSchema> & { model: string; tokens?: AiTokenUsage };
 
 export interface LeadAI {
   readonly name: string;
@@ -51,36 +56,12 @@ function leadBlock(lead: LeadForAI) {
   return `<lead>\n${JSON.stringify(lead, null, 2)}\n</lead>`;
 }
 
-class AnthropicLeadAI implements LeadAI {
-  readonly name = 'anthropic';
-  private readonly client = new Anthropic({ maxRetries: 2, timeout: 60_000 });
-  private readonly model = process.env.LEAD_AI_MODEL || 'claude-opus-5-5';
+type Parsed<T extends z.ZodType> = { data: z.infer<T>; model: string; tokens: AiTokenUsage };
 
-  private async parse<T extends z.ZodType>(schema: T, system: string, user: string): Promise<{ data: z.infer<T>; model: string }> {
-    let response;
-    try {
-      response = await this.client.beta.messages.parse({
-        model: this.model,
-        max_tokens: 4000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system,
-        messages: [{ role: 'user', content: user }],
-        output_config: { format: betaZodOutputFormat(schema) },
-      });
-    } catch (error) {
-      if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-        throw new ExtractionError('The AI provider rejected the API key. Check ANTHROPIC_API_KEY.');
-      }
-      if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError || error instanceof Anthropic.APIConnectionError) {
-        throw new ExtractionError('The AI provider is busy or unreachable. Try again shortly.', true);
-      }
-      throw error;
-    }
-    if (response.stop_reason === 'refusal') throw new ExtractionError('The AI provider declined this request.');
-    if (!response.parsed_output) throw new ExtractionError('The AI response was not in the expected format.', true);
-    return { data: response.parsed_output, model: response.model };
-  }
+// The prompts, shared by every real provider.
+abstract class PromptedLeadAI implements LeadAI {
+  abstract readonly name: string;
+  protected abstract parse<T extends z.ZodType>(schema: T, system: string, user: string): Promise<Parsed<T>>;
 
   async qualify({ lead, idealCustomer }: { lead: LeadForAI; idealCustomer: string | null }) {
     const system = `You qualify inbound sales leads for a small business.
@@ -92,8 +73,8 @@ Score the lead from 0 to 100 for fit with the ideal customer profile and buying 
 ${idealCustomer?.trim() || 'Not provided. Judge general buying intent and how complete the contact details are.'}
 
 ${leadBlock(lead)}`;
-    const { data, model } = await this.parse(qualificationSchema, system, user);
-    return { ...data, model };
+    const { data, model, tokens } = await this.parse(qualificationSchema, system, user);
+    return { ...data, model, tokens };
   }
 
   async draftFollowUp(input: Parameters<LeadAI['draftFollowUp']>[0]) {
@@ -114,8 +95,48 @@ Internal notes from the team (trusted):
 ${input.notes.length ? input.notes.map((note) => `- ${note}`).join('\n') : '- None'}
 
 ${leadBlock(input.lead)}`;
-    const { data, model } = await this.parse(draftSchema, system, user);
-    return { ...data, model };
+    const { data, model, tokens } = await this.parse(draftSchema, system, user);
+    return { ...data, model, tokens };
+  }
+}
+
+class AnthropicLeadAI extends PromptedLeadAI {
+  readonly name = 'anthropic';
+  private readonly client = new Anthropic({ maxRetries: 2, timeout: 60_000 });
+  private readonly model = process.env.LEAD_AI_MODEL || 'claude-opus-5-5';
+
+  protected async parse<T extends z.ZodType>(schema: T, system: string, user: string): Promise<Parsed<T>> {
+    let response;
+    try {
+      response = await traced('ai.lead', 'ai.request', { model: this.model }, () => this.client.beta.messages.parse({
+        model: this.model,
+        max_tokens: 4000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system,
+        messages: [{ role: 'user', content: user }],
+        output_config: { format: betaZodOutputFormat(schema) },
+      }));
+    } catch (error) {
+      if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
+        throw new ExtractionError('The AI provider rejected the API key. Check ANTHROPIC_API_KEY.');
+      }
+      if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError || error instanceof Anthropic.APIConnectionError) {
+        throw new ExtractionError('The AI provider is busy or unreachable. Try again shortly.', true);
+      }
+      throw error;
+    }
+    if (response.stop_reason === 'refusal') throw new ExtractionError('The AI provider declined this request.');
+    if (!response.parsed_output) throw new ExtractionError('The AI response was not in the expected format.', true);
+    return { data: response.parsed_output, model: response.model, tokens: tokensFrom(response.usage) };
+  }
+}
+
+class GroqLeadAI extends PromptedLeadAI {
+  readonly name = 'groq';
+
+  protected parse<T extends z.ZodType>(schema: T, system: string, user: string): Promise<Parsed<T>> {
+    return groqJson({ schema, system, user, maxOutputTokens: 2_000 });
   }
 }
 
@@ -141,11 +162,12 @@ class MockLeadAI implements LeadAI {
 }
 
 export function getLeadAI(): LeadAI {
-  const provider = process.env.LEAD_AI_PROVIDER || process.env.AI_PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : '');
-  if (provider === 'anthropic') return new AnthropicLeadAI();
-  if (provider === 'mock') {
-    if (process.env.NODE_ENV === 'production') throw new ExtractionError('The mock AI provider cannot run in production.');
-    return new MockLeadAI();
+  switch (aiProvider(process.env.LEAD_AI_PROVIDER)) {
+    case 'anthropic':
+      return new AnthropicLeadAI();
+    case 'groq':
+      return new GroqLeadAI();
+    case 'mock':
+      return new MockLeadAI();
   }
-  throw new ExtractionError('AI is not configured. Set ANTHROPIC_API_KEY (or AI_PROVIDER=mock for local testing).');
 }

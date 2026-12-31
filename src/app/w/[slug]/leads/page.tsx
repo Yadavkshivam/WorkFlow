@@ -1,13 +1,15 @@
+import { oneParam } from "@/lib/search-params";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { listMembers } from "@/lib/members";
 import { PageHeader } from "@/components/workspace/ComingSoon";
 import { AutoRefresh } from "@/components/invoices/AutoRefresh";
 import { LeadBoard } from "@/components/leads/LeadBoard";
-import { LocalTime } from "@/components/leads/LeadBits";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +25,12 @@ async function loadUpcomingReminders(workspaceId: string, userId: string) {
   return reminders.map((reminder) => ({ ...reminder, overdue: reminder.dueAt <= now }));
 }
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; mine?: string }> }) {
-  const { workspace, role, userId } = await requireWorkspace("VIEWER");
-  const params = await searchParams;
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; mine?: string | string[] }> }) {
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role, userId } = ctx;
+  const asked = await searchParams;
+  const params = { q: oneParam(asked.q), mine: oneParam(asked.mine) };
   const base = `/w/${workspace.slug}/leads`;
 
   const where: Prisma.LeadWhereInput = { workspaceId: workspace.id };
@@ -47,10 +52,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const pending = leads.some((lead) => lead.qualificationStatus === "PENDING");
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={pending} />
       <PageHeader title="Leads" description="Capture, qualify and follow up. Drag a card to change its stage." />
-      <div className="px-8 py-8 space-y-6">
+      <div className="px-4 sm:px-8 py-8 space-y-6">
         <div className="flex flex-wrap items-center gap-2">
           <Link href={params.mine === "1" ? base : `${base}?mine=1`} className={`px-3 py-1.5 rounded-full text-xs border ${params.mine === "1" ? "border-white text-white" : "border-zinc-700 text-zinc-400 hover:text-white"}`}>
             My leads
@@ -58,9 +63,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <Link href={`${base}/settings`} className="px-3 py-1.5 rounded-full text-xs border border-zinc-700 text-zinc-400 hover:text-white">
             Sources and settings
           </Link>
-          <form action={base} className="ml-auto">
+          <form action={base} className="w-full sm:ml-auto sm:w-auto">
             {params.mine === "1" ? <input type="hidden" name="mine" value="1" /> : null}
-            <input name="q" defaultValue={params.q ?? ""} placeholder="Search name, company or email" className="w-72 rounded-md bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-500" />
+            <input name="q" defaultValue={params.q ?? ""} placeholder="Search name, company or email" className="w-full sm:w-72 rounded-md bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-500" />
           </form>
         </div>
 

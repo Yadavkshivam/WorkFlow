@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
-import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
+import { ConflictError, ForbiddenError, InputError, NotFoundError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import { incrementUsage } from '@/lib/usage';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
-import { documentStorageKey, getStorage, type UploadTarget } from '@/integrations/storage';
+import { hasRole } from '@/lib/auth/roles';
+import { documentStorageKey, getStorage, ObjectTooLargeError, verifiedDocumentStorageKey, type UploadTarget } from '@/integrations/storage';
 import {
   MAX_FILES_PER_UPLOAD,
   MAX_UPLOAD_BYTES,
@@ -86,6 +88,22 @@ export async function storeLocalUpload(ctx: WorkspaceContext, documentId: string
   await storage.putObject(document.storageKey, bytes, document.mimeType);
 }
 
+/**
+ * Upload slots that were reserved but never registered (the browser closed, or
+ * someone kept the URL). Rejecting them deletes their bytes, which no other
+ * step would ever do. Called from the cron route.
+ */
+export async function expireAbandonedUploads(now = new Date()) {
+  const cutoff = new Date(now.getTime() - 60 * 60 * 1000);
+  const stale = await db.document.findMany({
+    where: { status: 'PENDING_UPLOAD', createdAt: { lt: cutoff } },
+    select: { id: true, storageKey: true },
+    take: 200,
+  });
+  for (const document of stale) await rejectDocument(document.id, document.storageKey, 'Upload expired');
+  return stale.length;
+}
+
 // ── Step 2: verify the stored bytes and create invoices ───────────────────
 export const registerRequestSchema = z.object({
   documentIds: z.array(z.string().uuid()).min(1).max(MAX_FILES_PER_UPLOAD),
@@ -124,7 +142,15 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
       continue;
     }
 
-    const bytes = await storage.getObject(document.storageKey);
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await storage.getObject(document.storageKey, MAX_UPLOAD_BYTES);
+    } catch (error) {
+      if (!(error instanceof ObjectTooLargeError)) throw error;
+      await rejectDocument(document.id, document.storageKey, 'The file is larger than 10 MB.');
+      results.push({ documentId, status: 'rejected', message: 'The file is larger than 10 MB.' });
+      continue;
+    }
     if (!bytes) {
       results.push({ documentId, status: 'rejected', message: 'The file was not uploaded.' });
       continue;
@@ -141,6 +167,11 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
       where: { workspaceId: ctx.workspace.id, sha256: check.sha256, status: 'UPLOADED' },
       include: { invoice: { select: { id: true, invoiceNumber: true } } },
     });
+    if (existing?.id === document.id && existing.invoice) {
+      // Registered by a second request since we loaded it: not a duplicate of itself.
+      results.push({ documentId, status: 'queued', invoiceId: existing.invoice.id });
+      continue;
+    }
     if (existing) {
       const message = `This exact file was already uploaded${existing.invoice?.invoiceNumber ? ` as invoice ${existing.invoice.invoiceNumber}` : ''}.`;
       await rejectDocument(document.id, document.storageKey, 'Duplicate file');
@@ -157,11 +188,17 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
       continue;
     }
 
+    // Keep exactly the bytes that were checked: later extraction reads this
+    // copy, so re-uploading through the still-valid URL changes nothing.
+    const verifiedKey = verifiedDocumentStorageKey(ctx.workspace.id, document.id);
+    await storage.putObject(verifiedKey, bytes, check.mimeType);
+
+    let invoiceId: string;
     try {
       const invoice = await db.$transaction(async (tx) => {
         await tx.document.update({
           where: { id: document.id },
-          data: { status: 'UPLOADED', mimeType: check.mimeType, sizeBytes: check.sizeBytes, sha256: check.sha256, pages: check.pages },
+          data: { status: 'UPLOADED', storageKey: verifiedKey, mimeType: check.mimeType, sizeBytes: check.sizeBytes, sha256: check.sha256, pages: check.pages },
         });
         const created = await tx.invoice.create({
           data: { workspaceId: ctx.workspace.id, documentId: document.id, createdById: ctx.userId },
@@ -174,9 +211,17 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
         return created;
       });
 
-      await enqueueInvoiceExtraction(invoice.id, ctx.workspace.id);
-      results.push({ documentId, status: 'queued', invoiceId: invoice.id });
+      invoiceId = invoice.id;
     } catch (error) {
+      // The invoice may exist all the same: a second request registered this
+      // document at the same moment, or the connection dropped just after the
+      // commit. Its file is the checked copy, so it must be kept.
+      const saved = await db.document.findUnique({ where: { id: document.id }, select: { status: true, invoice: { select: { id: true } } } });
+      if (saved?.status === 'UPLOADED' && saved.invoice) {
+        results.push({ documentId, status: 'queued', invoiceId: saved.invoice.id });
+        continue;
+      }
+      await storage.deleteObject(verifiedKey).catch(() => undefined);
       // Two identical files registered at the same moment: the unique hash index decides.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         await rejectDocument(document.id, document.storageKey, 'Duplicate file');
@@ -185,6 +230,16 @@ export async function registerUploadedDocuments(ctx: WorkspaceContext, documentI
       }
       throw error;
     }
+
+    // The invoice is saved: nothing from here on may delete the checked copy.
+    await storage.deleteObject(document.storageKey).catch(() => undefined);
+    try {
+      await enqueueInvoiceExtraction(invoiceId, ctx.workspace.id);
+    } catch (error) {
+      // Already marked FAILED with a Retry button; the other files still go on.
+      logger.error('Queueing invoice extraction failed', { invoiceId, error });
+    }
+    results.push({ documentId, status: 'queued', invoiceId });
   }
 
   return results;
@@ -309,6 +364,11 @@ export async function resolveDuplicateFlag(ctx: WorkspaceContext, flagId: string
   const workspaceId = ctx.workspace.id;
   const flag = await db.duplicateFlag.findFirst({ where: { id: flagId, workspaceId } });
   if (!flag) throw new NotFoundError('Duplicate flag not found.');
+  // Clearing a duplicate flag removes an error that otherwise needs an Admin's
+  // override to approve, so clearing (or reopening a confirmed one) needs one too.
+  if ((resolution === 'NOT_DUPLICATE' || flag.resolution === 'CONFIRMED') && !hasRole(ctx.role, 'ADMIN')) {
+    throw new ForbiddenError('Only an Owner or Admin can clear a duplicate flag.');
+  }
 
   await db.$transaction(async (tx) => {
     await tx.duplicateFlag.update({

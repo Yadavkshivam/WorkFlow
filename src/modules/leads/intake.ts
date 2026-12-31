@@ -5,9 +5,10 @@ import { incrementUsage } from '@/lib/usage';
 import { emailKey, type LeadInput } from './schemas';
 import { enqueueLeadQualification } from './qualification';
 import { assertWithinQuota } from '@/modules/billing/quota';
+import { cut } from '@/lib/text';
 
 export type LeadOrigin = {
-  source: 'manual' | 'form' | 'webhook';
+  source: 'manual' | 'form' | 'webhook' | 'workflow';
   sourceId?: string | null;
   externalId?: string | null;
   actorId?: string | null; // signed-in user for manual leads
@@ -49,7 +50,7 @@ async function mergeIntoExisting(workspaceId: string, existing: Lead, input: Lea
         leadId: existing.id,
         type: 'repeat_submission',
         actorId: origin.actorId ?? null,
-        data: { source: origin.source, message: input.message?.slice(0, 2000) ?? null },
+        data: { source: origin.source, message: input.message ? cut(input.message, 2000) : null },
       },
     }),
   ]);

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NextFlow settings</title>
+    <meta name="viewport" content="width=device-width" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="options">
+    <main>
+      <h1>NextFlow</h1>
+      <p id="who" class="muted"></p>
+
+      <button type="button" id="disconnect" class="secondary" hidden>Disconnect</button>
+
+      <div id="notConnected" hidden>
+        <form id="connect" novalidate>
+          <label for="baseUrl">NextFlow address</label>
+          <input id="baseUrl" type="url" placeholder="https://nextflow.example.com" />
+          <button type="submit" class="primary">Connect</button>
+        </form>
+        <details id="otherWays">
+          <summary>Other ways to connect</summary>
+          <form id="settings" novalidate>
+            <p class="help">With a workspace API key, only the tools with API access turned on appear, and tools can't be created or changed. An Admin makes a key in NextFlow: open an app, then its Connect tab.</p>
+            <label for="apiKey">Workspace API key</label>
+            <input id="apiKey" type="password" placeholder="nfk_..." autocomplete="off" />
+            <div class="row">
+              <button type="submit" class="primary">Save and test</button>
+              <button type="button" id="clear" class="secondary">Remove key</button>
+            </div>
+          </form>
+        </details>
+      </div>
+
+      <p id="status" role="status"></p>
+      <p class="help">The key and your last results are stored only in this browser. Disconnecting or changing the connection clears them.</p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

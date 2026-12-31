@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { openBillingPortalAction, startCheckoutAction } from "@/actions/billing";
+import { attempt } from "@/lib/requests";
 
 type Usage = { label: string; used: number; limit: number };
 
@@ -35,7 +36,7 @@ export function BillingPanel({ view }: { view: BillingView }) {
   const go = (action: () => Promise<{ ok: boolean; error?: string; data?: { url: string } }>) =>
     startTransition(async () => {
       setError(null);
-      const result = await action();
+      const result = await attempt(action);
       if (result.ok && result.data?.url) window.location.assign(result.data.url);
       else setError(result.error ?? "Something went wrong.");
     });

@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { listMembers } from "@/lib/members";
 import { AutoRefresh } from "@/components/invoices/AutoRefresh";
-import { LeadLabelChip, LocalTime } from "@/components/leads/LeadBits";
+import { LeadLabelChip } from "@/components/leads/LeadBits";
 import { DraftsPanel, LeadDetailsForm, NoteForm, RemindersPanel, RequalifyButton, StageSelect } from "@/components/leads/LeadPanels";
 import { LEAD_STAGES, STAGE_LABELS } from "@/modules/leads/schemas";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +54,9 @@ function describeEvent(type: string, data: Record<string, unknown> | null, names
 
 export default async function LeadPage({ params }: { params: Promise<{ slug: string; leadId: string }> }) {
   const { leadId } = await params;
-  const { workspace, role, userId } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role, userId } = ctx;
   const canEdit = hasRole(role, "OPERATOR");
 
   const lead = await db.lead.findFirst({
@@ -71,9 +75,9 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
   const memberOptions = members.map((member) => ({ userId: member.userId, name: member.name }));
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={lead.qualificationStatus === "PENDING"} />
-      <div className="border-b border-zinc-800/60 px-8 py-6 flex flex-wrap items-center gap-4">
+      <div className="border-b border-zinc-800/60 px-4 sm:px-8 py-6 flex flex-wrap items-center gap-4">
         <Link href={`/w/${workspace.slug}/leads`} className="text-zinc-500 hover:text-white" aria-label="Back to leads">
           <ArrowLeft className="w-5 h-5" />
         </Link>
@@ -83,8 +87,8 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
             {lead.company ? <span className="text-zinc-400 font-normal"> · {lead.company}</span> : null}
           </h1>
           <p className="text-xs text-zinc-500 mt-1">
-            From {lead.leadSource?.name ?? lead.source} · added <LocalTime iso={lead.createdAt.toISOString()} dateOnly />
-            {lead.lastContactAt ? <> · last contacted <LocalTime iso={lead.lastContactAt.toISOString()} dateOnly /></> : null}
+            From {lead.leadSource?.name ?? lead.source} · added <LocalTime iso={lead.createdAt.toISOString()} style="date" />
+            {lead.lastContactAt ? <> · last contacted <LocalTime iso={lead.lastContactAt.toISOString()} style="date" /></> : null}
           </p>
         </div>
         <LeadLabelChip label={lead.label} score={lead.score} />
@@ -97,7 +101,7 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
         />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 px-8 py-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 px-4 sm:px-8 py-6">
         <div className="space-y-6">
           <section className="rounded-xl border border-zinc-800 p-4">
             <h2 className="text-sm font-semibold mb-3">Qualification</h2>

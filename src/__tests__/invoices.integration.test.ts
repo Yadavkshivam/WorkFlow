@@ -68,6 +68,8 @@ jest.mock('@/integrations/ai/invoice-extractor', () => {
 import { db } from '@/lib/db';
 import { settleBackgroundJobs } from '@/test-utils/settle';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
+import { getStorage } from '@/integrations/storage';
+import { registerUploadedDocuments, reprocessInvoice, resolveDuplicateFlag } from '@/modules/invoices/service';
 import { POST as createSlots } from '@/app/api/invoices/uploads/route';
 import { PUT as putLocal } from '@/app/api/invoices/uploads/[documentId]/route';
 import { POST as registerDocuments } from '@/app/api/invoices/route';
@@ -160,6 +162,41 @@ describeDb('invoice upload, extraction and review', () => {
     expect(usage.aiCalls).toBe(1);
   });
 
+  it('keeps the file and allows a retry when the queue is down', async () => {
+    actAs('user_queue_down');
+    const { tasks } = jest.requireMock('@trigger.dev/sdk/v3') as { tasks: { trigger: jest.Mock } };
+    process.env.TRIGGER_PROJECT_REF = 'proj_test';
+    tasks.trigger.mockRejectedValueOnce(new Error('Trigger.dev is down'));
+    let result;
+    try {
+      ({ result } = await upload(pdf('a', 'queue-down')));
+    } finally {
+      delete process.env.TRIGGER_PROJECT_REF;
+    }
+    expect(result.status).toBe('queued');
+    const failed = await db.invoice.findUniqueOrThrow({ where: { id: result.invoiceId }, include: { document: true } });
+    expect(failed.status).toBe('FAILED');
+    expect(await getStorage().getObject(failed.document.storageKey)).not.toBeNull();
+
+    await reprocessInvoice(await getActiveWorkspace(), failed.id);
+    expect((await waitForExtraction(failed.id)).status).toBe('NEEDS_REVIEW');
+  });
+
+  it('keeps the file when the same document is registered twice at once', async () => {
+    actAs('user_double_click');
+    const file = pdf('a', 'double-click');
+    const slotRes = await createSlots(json('http://localhost/api/invoices/uploads', { files: [{ name: 'a.pdf', size: file.byteLength, type: 'application/pdf' }] }));
+    const documentId = (await slotRes.json()).slots[0].documentId as string;
+    await putLocal(new Request('http://localhost/x', { method: 'PUT', body: new Uint8Array(file) }), params({ documentId }));
+    const ctx = await getActiveWorkspace();
+    await Promise.all([registerUploadedDocuments(ctx, [documentId]), registerUploadedDocuments(ctx, [documentId])]);
+
+    const document = await db.document.findUniqueOrThrow({ where: { id: documentId }, include: { invoice: true } });
+    expect(document.status).toBe('UPLOADED');
+    expect(await getStorage().getObject(document.storageKey)).not.toBeNull();
+    expect((await waitForExtraction(document.invoice!.id)).status).toBe('NEEDS_REVIEW');
+  });
+
   it('rejects the exact same file uploaded again', async () => {
     actAs('user_alice');
     const { result, documentId } = await upload(pdf('a'));
@@ -183,6 +220,10 @@ describeDb('invoice upload, extraction and review', () => {
     expect(codes(await exceptionsOf(invoiceB))).toEqual(['POSSIBLE_DUPLICATE']);
     const flag = await db.duplicateFlag.findFirstOrThrow({ where: { invoiceId: invoiceB } });
     expect(flag).toEqual(expect.objectContaining({ candidateId: invoiceA, reason: 'SAME_NUMBER', resolution: 'OPEN' }));
+
+    // An Operator can't clear the flag: that would skip the Admin override on approval.
+    const ctx = await getActiveWorkspace();
+    await expect(resolveDuplicateFlag({ ...ctx, role: 'OPERATOR' }, flag.id, 'NOT_DUPLICATE')).rejects.toThrow('Only an Owner or Admin can clear a duplicate flag.');
 
     expect(await resolveDuplicateAction(flag.id, 'NOT_DUPLICATE')).toEqual({ ok: true });
     expect(await exceptionsOf(invoiceB)).toEqual([]);

@@ -17,7 +17,9 @@ function getDatabaseUrl() {
 
   const isLocal = /localhost|127\.0\.0\.1|\[::1\]/i.test(connectionString);
 
-  if (isLocal && process.env.NODE_ENV === 'production') {
+  // ALLOW_LOCAL_DATABASE=true is for CI, which runs a production build
+  // against its own throwaway Postgres. Never set it on a real deployment.
+  if (isLocal && process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_DATABASE !== 'true') {
     throw new Error(
       "DATABASE_URL points to localhost. Production requires the Neon owner connection string for Prisma."
     );

@@ -1,12 +1,15 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
-import { getActiveWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
+import { hasRole } from "@/lib/auth/roles";
+import { maskSecrets } from "@/lib/execution/mask-secrets";
 import { redirect } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import CanvasWrapper from "./_components/Canvas";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { HistoryPanel } from "./_components/HistoryPanel";
+import { HistorySidebar } from "./_components/HistorySidebar";
 import { normalizeWorkflowGraph } from "@/lib/workflow-normalize";
 import { overlayRunOnNodes } from "@/lib/execution/run-view";
 import { buildSampleWorkflowGraph, isBrokenSampleWorkflow } from "@/lib/sample-workflow";
@@ -41,15 +44,17 @@ function CanvasSkeleton() {
 }
 
 // ── Async canvas loader — streams in after DB responds ────────────────────
-async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; workspaceId: string; backHref: string }) {
+async function WorkflowCanvas({ id, workspaceId, backHref, canEdit }: { id: string; workspaceId: string; backHref: string; canEdit: boolean }) {
   noStore();
   const workflow = await db.workflow.findFirst({
     where: { id, workspaceId },
+    omit: { undo: true },
     include: {
       // History only needs summaries; full outputs and definition snapshots stay on the server.
       runs: {
         orderBy: { startedAt: "desc" },
-        select: { id: true, startedAt: true, status: true, duration: true, scope: true, nodeDetails: true },
+        take: 100,
+        select: { id: true, startedAt: true, status: true, duration: true, scope: true, source: true, nodeDetails: true },
       },
     },
   });
@@ -67,9 +72,11 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
     ? { nodes: repairedSample!.nodes, edges: repairedSample!.edges, changed: true }
     : normalizeWorkflowGraph(savedNodes as any, savedEdges as any);
 
-  if (normalizedGraph.changed) {
+  if (normalizedGraph.changed && canEdit) {
+    // Tidying up is no change of the workflow, so its revision stays; and it
+    // must not undo one that was made since it was read.
     await db.workflow.updateMany({
-      where: { id: workflow.id, workspaceId },
+      where: { id: workflow.id, workspaceId, revision: workflow.revision },
       data: {
         ...(shouldRepairSample ? { name: repairedSample!.name } : {}),
         nodes: normalizedGraph.nodes as any,
@@ -85,28 +92,24 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
         select: { nodeDetails: true, outputs: true },
       })
     : null;
-  const displayNodes = latestRun
-    ? overlayRunOnNodes(normalizedGraph.nodes, latestRun.nodeDetails, latestRun.outputs)
-    : normalizedGraph.nodes;
+  const steps = canEdit ? normalizedGraph.nodes : maskSecrets(normalizedGraph.nodes);
+  const displayNodes = latestRun ? overlayRunOnNodes(steps, latestRun.nodeDetails, latestRun.outputs) : steps;
 
   return (
     <>
-      <div className="flex-1 relative">
+      <div className="flex-1 min-w-0 relative">
         <CanvasWrapper
           workflowId={workflow.id}
+          workflowName={workflow.name}
           initialNodes={displayNodes as typeof normalizedGraph.nodes}
           initialEdges={normalizedGraph.edges}
+          revision={workflow.revision}
+          canEdit={canEdit}
+          activeRun={workflow.runs.find((run) => run.source === "canvas" && run.status === "running")?.id ?? null}
         />
       </div>
 
-      <aside className="w-80 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-col z-10">
-        <div className="p-4 border-b border-zinc-200 dark:border-zinc-800">
-          <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">
-            Workflow History
-          </h2>
-        </div>
-        <HistoryPanel runs={workflow.runs} />
-      </aside>
+      <HistorySidebar runs={workflow.runs} />
     </>
   );
 }
@@ -119,7 +122,9 @@ export default async function WorkflowPage({
 }) {
   noStore();
   const { id } = await params;
-  const { workspace } = await getActiveWorkspace();
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const backHref = `/w/${workspace.slug}/workflows`;
 
   // Fetch only name for the header — fast single-field query
@@ -133,23 +138,24 @@ export default async function WorkflowPage({
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden">
+    <div className="flex h-dvh w-full overflow-hidden">
       {/* Nav header — renders instantly using the fast meta query */}
       <div className="absolute top-4 left-4 z-10 flex items-center gap-4 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-sm">
         <Link
           href={backHref}
+          aria-label="Back to Workflows"
           className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
         </Link>
-        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+        <span className="max-w-[38vw] sm:max-w-[15rem] truncate font-semibold text-zinc-900 dark:text-zinc-100" title={workflowMeta.name}>
           {workflowMeta.name}
         </span>
       </div>
 
       {/* Canvas + sidebar stream in after full workflow fetch */}
       <Suspense fallback={<CanvasSkeleton />}>
-        <WorkflowCanvas id={id} workspaceId={workspace.id} backHref={backHref} />
+        <WorkflowCanvas id={id} workspaceId={workspace.id} backHref={backHref} canEdit={hasRole(role, "OPERATOR")} />
       </Suspense>
     </div>
   );

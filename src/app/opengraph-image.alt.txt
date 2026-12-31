@@ -1,0 +1,1 @@
+A note with + 40 and - 60 becomes a NextFlow tool that answers: total -20

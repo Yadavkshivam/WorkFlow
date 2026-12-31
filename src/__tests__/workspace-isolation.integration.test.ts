@@ -24,7 +24,8 @@ jest.mock('@clerk/nextjs/server', () => ({
 import { db } from '@/lib/db';
 import { settleBackgroundJobs } from '@/test-utils/settle';
 import { ForbiddenError, getActiveWorkspace } from '@/lib/auth/workspace';
-import { createWorkflow, deleteWorkflow, renameWorkflow, updateWorkflow } from '@/actions/workflow';
+import { createWorkflow, deleteWorkflow, renameWorkflow } from '@/actions/workflow';
+import { saveCanvas } from '@/test-utils/save-canvas';
 import { getWorkflowRuns } from '@/actions/workflowRun';
 import { GET as getRun, POST as executeWorkflow } from '@/app/api/execute/route';
 
@@ -103,7 +104,8 @@ describeDb('workspace isolation', () => {
     expect(visibleToBob.map((wf) => wf.id)).not.toContain(aliceWorkflowId);
 
     await renameWorkflow(aliceWorkflowId, 'renamed by bob');
-    await updateWorkflow(aliceWorkflowId, [], []);
+    expect((await saveCanvas(aliceWorkflowId, [], [])).status).toBe(404);
+    expect((await saveCanvas(aliceWorkflowId, [], [], null)).status).toBe(404);
     await deleteWorkflow(aliceWorkflowId);
 
     const untouched = await db.workflow.findUniqueOrThrow({ where: { id: aliceWorkflowId } });
@@ -155,6 +157,8 @@ describeDb('workspace isolation', () => {
     expect(daveOrg.workspace.slug).toBe('acme');
     expect(daveOrg.workspace.name).toBe('Acme Ltd');
     expect(daveOrg.role).toBe('ADMIN');
+    // Three people join this team: give it a plan with enough seats.
+    await db.workspace.update({ where: { id: daveOrg.workspace.id }, data: { plan: 'growth', planStatus: 'active' } });
     const sharedId = await createWorkflow('Team flow');
 
     actAs('user_erin', { ...ACME, orgRole: 'org:member' });
@@ -179,11 +183,33 @@ describeDb('workspace isolation', () => {
     await expect(createWorkflow('viewer flow')).rejects.toBeInstanceOf(ForbiddenError);
     await expect(deleteWorkflow(teamWorkflow.id)).rejects.toBeInstanceOf(ForbiddenError);
 
+    expect((await saveCanvas(teamWorkflow.id, [], [])).status).toBe(403);
     const res = await executeWorkflow(executeRequest(teamWorkflow.id));
     expect(res.status).toBe(403);
 
     // Viewers can still read runs in their workspace.
     await expect(getWorkflowRuns(teamWorkflow.id)).resolves.toEqual(expect.any(Array));
+  });
+
+  it('keeps the keys of HTTP steps from viewers, also in runs (BUG-18)', async () => {
+    actAs('user_dave', { ...ACME, orgRole: 'org:admin' });
+    const id = await createWorkflow('With a key');
+    const nodes = [{ id: 'h', type: 'httpNode', position: { x: 0, y: 0 }, data: { method: 'GET', url: 'http://127.0.0.1:1/?token=SUPERSECRET', headers: 'Authorization: Bearer SUPERSECRET' } }];
+    expect((await saveCanvas(id, nodes, [])).status).toBe(200);
+    const { runId } = await (await executeWorkflow(executeRequest(id, nodes, []))).json();
+    await waitForRun(runId);
+    const read = async () => {
+      const response = await getRun(new Request(`http://localhost/api/execute?runId=${runId}`));
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    expect(await read()).not.toContain('SUPERSECRET'); // nobody needs the steps again to follow a run
+
+    actAs('user_frank', { ...ACME, orgRole: 'org:viewer' });
+    const seen = await read();
+    expect(seen).not.toContain('SUPERSECRET');
+    expect(JSON.parse(seen).workflow.nodes[0].data).toEqual(expect.objectContaining({ executionStatus: 'failed' }));
+    expect(JSON.stringify(await getWorkflowRuns(id))).not.toContain('SUPERSECRET');
   });
 
   it('records an audit entry when a workflow is deleted', async () => {

@@ -4,20 +4,20 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { invoiceExtractionSchema, type InvoiceExtraction } from '@/modules/invoices/extraction-schema';
 import type { AllowedMimeType } from '@/modules/invoices/files';
 import { sha256Hex } from '@/modules/invoices/files';
+import { NO_TOKENS, tokensFrom, type AiTokenUsage } from '@/lib/ai-usage';
+import { traced } from '@/lib/tracing';
+import { ExtractionError } from './errors';
+import { groqJson } from './groq-json';
+import { aiProvider } from './provider';
 
-export type ExtractionResult = { data: InvoiceExtraction; model: string };
+export type ExtractionResult = { data: InvoiceExtraction; model: string; tokens: AiTokenUsage };
 
 export interface InvoiceExtractor {
   readonly name: string;
   extract(input: { bytes: Uint8Array; mimeType: AllowedMimeType }): Promise<ExtractionResult>;
 }
 
-// Errors whose message is safe to show to the user and that retrying won't fix.
-export class ExtractionError extends Error {
-  constructor(message: string, readonly retryable = false) {
-    super(message);
-  }
-}
+export { ExtractionError };
 
 const SYSTEM_PROMPT = `You extract structured data from supplier invoices for an accounts-payable team.
 
@@ -48,7 +48,7 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
 
     let response;
     try {
-      response = await this.client.beta.messages.parse({
+      response = await traced('ai.invoice_extract', 'ai.request', { model: this.model, mimeType }, () => this.client.beta.messages.parse({
         model: this.model,
         max_tokens: 16000,
         // On a policy decline the API re-runs the request on Anthropic's recommended fallback model.
@@ -62,7 +62,7 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
           },
         ],
         output_config: { format: betaZodOutputFormat(invoiceExtractionSchema) },
-      });
+      }));
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
         throw new ExtractionError('The AI provider rejected the API key. Check ANTHROPIC_API_KEY.');
@@ -86,7 +86,21 @@ class AnthropicInvoiceExtractor implements InvoiceExtractor {
       throw new ExtractionError('The AI response did not match the invoice format.', true);
     }
 
-    return { data: response.parsed_output, model: response.model };
+    return { data: response.parsed_output, model: response.model, tokens: tokensFrom(response.usage) };
+  }
+}
+
+class GroqInvoiceExtractor implements InvoiceExtractor {
+  readonly name = 'groq';
+
+  extract({ bytes, mimeType }: { bytes: Uint8Array; mimeType: AllowedMimeType }): Promise<ExtractionResult> {
+    return groqJson({
+      schema: invoiceExtractionSchema,
+      system: SYSTEM_PROMPT,
+      user: 'Extract the invoice fields from this document.',
+      files: [{ mediaType: mimeType, data: Buffer.from(bytes).toString('base64') }],
+      maxOutputTokens: 4_000,
+    });
   }
 }
 
@@ -106,6 +120,7 @@ class MockInvoiceExtractor implements InvoiceExtractor {
 
     return {
       model: 'mock',
+      tokens: NO_TOKENS,
       data: {
         is_invoice: true,
         vendor_name: field('Mock Supplies Pvt Ltd'),
@@ -126,16 +141,12 @@ class MockInvoiceExtractor implements InvoiceExtractor {
 }
 
 export function getInvoiceExtractor(): InvoiceExtractor {
-  const provider = process.env.INVOICE_AI_PROVIDER || process.env.AI_PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : '');
-
-  if (provider === 'anthropic') return new AnthropicInvoiceExtractor();
-
-  if (provider === 'mock') {
-    if (process.env.NODE_ENV === 'production') {
-      throw new ExtractionError('The mock invoice extractor cannot run in production.');
-    }
-    return new MockInvoiceExtractor();
+  switch (aiProvider(process.env.INVOICE_AI_PROVIDER)) {
+    case 'anthropic':
+      return new AnthropicInvoiceExtractor();
+    case 'groq':
+      return new GroqInvoiceExtractor();
+    case 'mock':
+      return new MockInvoiceExtractor();
   }
-
-  throw new ExtractionError('Invoice extraction is not configured. Set ANTHROPIC_API_KEY (or AI_PROVIDER=mock for local testing).');
 }

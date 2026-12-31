@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Data processing agreement" };
+export const metadata: Metadata = pageMetadata({
+  title: "Data processing agreement",
+  description: "How NextFlow processes personal data for its customers.",
+  path: "/dpa",
+});
 
 export default function DpaPage() {
   return (

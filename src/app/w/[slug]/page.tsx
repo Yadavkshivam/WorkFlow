@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { PageHeader } from "@/components/workspace/ComingSoon";
 
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceOverviewPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   const [workflowCount, memberCount] = await Promise.all([
     db.workflow.count({ where: { workspaceId: workspace.id } }),
@@ -21,12 +24,12 @@ export default async function WorkspaceOverviewPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <PageHeader
         title={workspace.name}
         description={`${memberCount} member${memberCount === 1 ? "" : "s"} · ${workspace.plan} plan · you are ${role.toLowerCase()}`}
       />
-      <div className="px-8 py-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-6xl">
+      <div className="px-4 sm:px-8 py-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-6xl">
         {modules.map((module) => (
           <Link
             key={module.title}

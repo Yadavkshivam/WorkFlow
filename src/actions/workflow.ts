@@ -2,13 +2,12 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import type { Edge, Node } from "@xyflow/react";
 import { buildSampleWorkflowGraph } from "@/lib/sample-workflow";
 import { requireWorkspace } from "@/lib/auth/workspace";
 import { recordAudit } from "@/lib/audit";
+import { asJson } from '@/lib/json';
 
-function revalidateWorkflowPages(workflowId?: string) {
-  if (workflowId) revalidatePath(`/workflow/${workflowId}`);
+function revalidateWorkflowPages() {
   revalidatePath('/w', 'layout');
 }
 
@@ -76,20 +75,6 @@ export async function renameWorkflow(id: string, name: string) {
   revalidateWorkflowPages();
 }
 
-export async function updateWorkflow(id: string, nodes: Node[], edges: Edge[]) {
-  const { workspace } = await requireWorkspace('OPERATOR');
-
-  await db.workflow.updateMany({
-    where: { id, workspaceId: workspace.id },
-    data: {
-      nodes: nodes as any,
-      edges: edges as any,
-    }
-  });
-
-  revalidateWorkflowPages(id);
-}
-
 export async function seedSampleWorkflow() {
   const { userId, workspace } = await requireWorkspace('OPERATOR');
 
@@ -109,8 +94,8 @@ export async function seedSampleWorkflow() {
       workspaceId: workspace.id,
       userId,
       name,
-      nodes: nodes as any,
-      edges: edges as any,
+      nodes: asJson(nodes),
+      edges: asJson(edges),
     }
   });
 

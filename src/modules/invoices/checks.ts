@@ -49,6 +49,8 @@ export type CheckPurchaseOrder = {
   total: Decimal;
   status: 'OPEN' | 'CLOSED';
   lines: CheckLine[];
+  // Net amount of the other approved or exported invoices billed to this PO.
+  billed?: Decimal;
 };
 
 // Totals must agree to the cent.
@@ -277,13 +279,18 @@ export function matchPurchaseOrder(invoice: CheckInvoice, purchaseOrders: CheckP
   }
 
   if (invoiceNet) {
-    const diff = invoiceNet.sub(po.total);
+    // Several invoices can bill one PO; together they must stay within it.
+    const billed = po.billed ?? D(0);
+    const diff = invoiceNet.add(billed).sub(po.total);
     if (diff.gt(poTolerance(po.total))) {
+      const label = invoice.subtotal ? 'subtotal' : 'total';
       exceptions.push({
         code: 'PO_AMOUNT_EXCEEDED',
         severity: 'error',
-        field: invoice.subtotal ? 'subtotal' : 'total',
-        message: `Invoice ${invoice.subtotal ? 'subtotal' : 'total'} ${money(invoiceNet)} is over PO ${po.poNumber} total ${money(po.total)} by ${money(diff)}.`,
+        field: label,
+        message: billed.gt(0)
+          ? `Invoice ${label} ${money(invoiceNet)} plus ${money(billed)} already approved against PO ${po.poNumber} is over its total ${money(po.total)} by ${money(diff)}.`
+          : `Invoice ${label} ${money(invoiceNet)} is over PO ${po.poNumber} total ${money(po.total)} by ${money(diff)}.`,
       });
     }
   }

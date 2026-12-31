@@ -21,21 +21,50 @@ const want = (key, why) => {
 // Core
 need('DATABASE_URL', 'Neon Postgres connection string');
 if (has('DATABASE_URL') && /localhost|127\.0\.0\.1/.test(env.DATABASE_URL)) problems.push('DATABASE_URL points to localhost; production refuses it');
+if (env.ALLOW_LOCAL_DATABASE === 'true') problems.push('ALLOW_LOCAL_DATABASE=true is for CI only; remove it');
 need('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'Clerk production instance');
 need('CLERK_SECRET_KEY', 'Clerk production instance');
 if (has('CLERK_SECRET_KEY') && env.CLERK_SECRET_KEY.startsWith('sk_test_')) warnings.push('CLERK_SECRET_KEY is a development key (sk_test_); use the production instance for launch');
 need('APP_URL', 'public https URL used in links, emails and Stripe redirects');
-if (has('APP_URL') && !env.APP_URL.startsWith('https://')) problems.push('APP_URL must start with https://');
+if (has('APP_URL')) {
+  try {
+    const { protocol, hostname, pathname } = new URL(env.APP_URL);
+    if (protocol !== 'https:') problems.push('APP_URL must start with https://');
+    if (/(^|\.)example\.(com|org|net)$/.test(hostname)) problems.push('APP_URL is still the example address');
+    if (pathname !== '/') warnings.push('APP_URL should be only the address of the website, without a path');
+  } catch {
+    problems.push('APP_URL is not a full address, such as https://nextflow.your-company.com');
+  }
+}
 
 // Security
 need('APP_ENCRYPTION_KEY', 'encrypts webhook secrets (openssl rand -base64 32)');
 if (has('APP_ENCRYPTION_KEY') && Buffer.from(env.APP_ENCRYPTION_KEY, 'base64').length !== 32) problems.push('APP_ENCRYPTION_KEY must be 32 bytes, base64-encoded');
-need('CRON_SECRET', 'protects /api/cron/reminders');
-want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled');
+need('CRON_SECRET', 'protects /api/cron/reminders and /api/cron/apps');
+want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled, and for personal accounts too: without it (and the user.deleted event) the Chrome extension of a deleted account keeps working');
+
+// Chrome extension
+want('CHROME_EXTENSION_IDS', 'lets people connect the Chrome extension with one click; they need a pasted API key otherwise');
+for (const id of (env.CHROME_EXTENSION_IDS ?? '').split(',').map((item) => item.trim()).filter(Boolean)) {
+  if (!/^[a-p]{32}$/.test(id)) problems.push(`CHROME_EXTENSION_IDS contains "${id}", which is not an extension id (32 letters from a to p)`);
+  if (id === 'agkopnnhoaedfdaidlpgicjhdoljagcd') warnings.push('CHROME_EXTENSION_IDS lists the id of the extension loaded from this repository; anyone can build one with that id, so list it only while testing');
+}
+if (has('CHROME_EXTENSION_IDS') && env.NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED === 'true' && !has('CLERK_WEBHOOK_SIGNING_SECRET')) {
+  problems.push('CLERK_WEBHOOK_SIGNING_SECRET is missing — people in teams cannot connect Chrome without it');
+}
+
+if (has('NEXT_PUBLIC_CHROME_STORE_URL')) {
+  if (!/^https:\/\/(chromewebstore|chrome)\.google\.com\//.test(env.NEXT_PUBLIC_CHROME_STORE_URL)) problems.push('NEXT_PUBLIC_CHROME_STORE_URL must be the extension\'s page on https://chromewebstore.google.com/');
+  else if (!has('CHROME_EXTENSION_IDS')) problems.push('CHROME_EXTENSION_IDS is missing — people who install the extension from the store could not connect it');
+  else if (!env.CHROME_EXTENSION_IDS.split(',').some((id) => env.NEXT_PUBLIC_CHROME_STORE_URL.includes(id.trim()))) warnings.push('NEXT_PUBLIC_CHROME_STORE_URL shows an extension whose id is not in CHROME_EXTENSION_IDS');
+}
 
 // AI
-need('ANTHROPIC_API_KEY', 'invoice extraction, lead scoring and drafts');
-for (const key of ['AI_PROVIDER', 'INVOICE_AI_PROVIDER', 'LEAD_AI_PROVIDER']) {
+if (!has('ANTHROPIC_API_KEY')) need('GROQ_API_KEY', 'AI for workflows, invoices and leads (or set ANTHROPIC_API_KEY)');
+if (env.AI_PROVIDER === 'anthropic') need('ANTHROPIC_API_KEY', 'AI_PROVIDER=anthropic');
+if (env.AI_PROVIDER === 'groq') need('GROQ_API_KEY', 'AI_PROVIDER=groq');
+want('GROQ_API_KEY', 'the "AI text" step on the canvas; it fails without it');
+for (const key of ['AI_PROVIDER', 'INVOICE_AI_PROVIDER', 'LEAD_AI_PROVIDER', 'WORKFLOW_AI_PROVIDER']) {
   if (env[key] === 'mock') problems.push(`${key}=mock is for development only; remove it`);
 }
 
@@ -56,8 +85,12 @@ if (has('STRIPE_SECRET_KEY') && env.STRIPE_SECRET_KEY.startsWith('sk_test_')) wa
 // Optional services
 want('RESEND_API_KEY', 'reminder emails (reminders still show in the app)');
 if (has('RESEND_API_KEY')) need('EMAIL_FROM', 'sender address for reminder emails');
-want('UPSTASH_REDIS_REST_URL', 'rate limits shared across server instances');
-if (has('UPSTASH_REDIS_REST_URL')) need('UPSTASH_REDIS_REST_TOKEN', 'Upstash token');
+// Rate limits: required, because in-memory counters are per instance.
+if (env.RATE_LIMIT_ALLOW_MEMORY === 'true') warnings.push('RATE_LIMIT_ALLOW_MEMORY=true: rate limits are per instance; only safe with exactly one server');
+else {
+  need('UPSTASH_REDIS_REST_URL', 'rate limits shared across server instances (or RATE_LIMIT_ALLOW_MEMORY=true on a single server)');
+  need('UPSTASH_REDIS_REST_TOKEN', 'Upstash token');
+}
 
 // Public details shown on legal pages
 want('NEXT_PUBLIC_LEGAL_ENTITY', 'company name on legal pages and footer');

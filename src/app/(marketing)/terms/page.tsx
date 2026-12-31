@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Terms of service" };
+export const metadata: Metadata = pageMetadata({
+  title: "Terms of service",
+  description: "The terms for using NextFlow.",
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

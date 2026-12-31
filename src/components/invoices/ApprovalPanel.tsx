@@ -1,8 +1,10 @@
 "use client";
 
+import { LocalTime } from "@/components/LocalTime";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { approveInvoiceAction, rejectInvoiceAction, reopenInvoiceAction } from "@/actions/invoices";
+import { attempt } from "@/lib/requests";
 
 const primary = "rounded-md bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50";
 const secondary = "rounded-md border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-800 disabled:opacity-50";
@@ -32,7 +34,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
   const run = (action: () => Promise<{ ok: boolean; error?: string }>) => {
     setError(null);
     startTransition(async () => {
-      const result = await action();
+      const result = await attempt(action);
       if (result.ok) {
         setMode("idle");
         setText("");
@@ -47,10 +49,10 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
     return (
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm space-y-1">
         <p className="text-emerald-300 font-semibold">
-          Approved{state.approvalOverride ? " with override" : ""} by <span className="font-mono text-xs">{state.approvedBy}</span> on {state.approvedAt?.slice(0, 10)}
+          Approved{state.approvalOverride ? " with override" : ""} by {state.approvedBy} on <LocalTime iso={state.approvedAt} style="date" />
         </p>
         {state.approvalNote ? <p className="text-zinc-300">Note: {state.approvalNote}</p> : null}
-        {state.exportedAt ? <p className="text-zinc-400">Exported on {state.exportedAt.slice(0, 10)}.</p> : null}
+        {state.exportedAt ? <p className="text-zinc-400">Exported on <LocalTime iso={state.exportedAt} style="date" />.</p> : null}
         {isAdmin && state.status === "APPROVED" ? (
           <button type="button" className={`${secondary} mt-2`} disabled={pending} onClick={() => run(() => reopenInvoiceAction(invoiceId, state.version))}>
             Reopen for review
@@ -65,7 +67,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
     return (
       <div className="rounded-xl border border-zinc-700 p-4 text-sm space-y-1">
         <p className="text-zinc-200 font-semibold">
-          Rejected by <span className="font-mono text-xs">{state.rejectedBy}</span> on {state.rejectedAt?.slice(0, 10)}
+          Rejected by {state.rejectedBy} on <LocalTime iso={state.rejectedAt} style="date" />
         </p>
         <p className="text-zinc-400">Reason: {state.rejectionReason}</p>
         {isAdmin ? (
@@ -111,6 +113,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
             rows={3}
             value={text}
             onChange={(event) => setText(event.target.value)}
+            aria-label={mode === "override" ? "Override note" : "Rejection reason"}
             placeholder={mode === "override" ? "Why approve despite the errors? (recorded in the audit log)" : "Why is this invoice rejected?"}
           />
           <div className="flex gap-2">
@@ -128,7 +131,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
             >
               {mode === "override" ? "Approve with override" : "Reject invoice"}
             </button>
-            <button type="button" className="text-sm text-zinc-400 hover:text-white" onClick={() => setMode("idle")}>Cancel</button>
+            <button type="button" className="text-sm text-zinc-400 hover:text-white disabled:opacity-50" disabled={pending} onClick={() => setMode("idle")}>Cancel</button>
           </div>
         </div>
       )}

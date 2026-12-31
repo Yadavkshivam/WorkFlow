@@ -1,22 +1,27 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import { EmptyState, PageHeader } from "@/components/workspace/ComingSoon";
 import { QuickApprove } from "@/components/invoices/QuickApprove";
-import { LocalTime } from "@/components/leads/LeadBits";
 import { errorCount, type InvoiceException } from "@/modules/invoices/checks";
 import { formatDate } from "@/modules/invoices/normalize";
+import { listPendingReviews } from "@/modules/apps/reviews";
+import { WorkflowReviewList } from "@/components/apps/WorkflowReviewList";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 
 // One inbox for every decision waiting on a person, across modules.
 export default async function ApprovalsPage() {
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
   const canDecide = hasRole(role, "OPERATOR");
   const base = `/w/${workspace.slug}`;
 
-  const [invoices, drafts] = await Promise.all([
+  const [invoices, drafts, workflowReviews] = await Promise.all([
     db.invoice.findMany({
       where: { workspaceId: workspace.id, status: "NEEDS_REVIEW" },
       orderBy: { createdAt: "asc" },
@@ -29,15 +34,23 @@ export default async function ApprovalsPage() {
       take: 200,
       include: { lead: { select: { id: true, name: true, company: true } } },
     }),
+    listPendingReviews(workspace.id),
   ]);
 
   const ready = invoices.filter((invoice) => errorCount((invoice.exceptions as unknown as InvoiceException[]) ?? []) === 0);
   const blocked = invoices.length - ready.length;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <PageHeader title="Approvals" description={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} and ${drafts.length} follow-up draft${drafts.length === 1 ? "" : "s"} waiting for a decision.`} />
-      <div className="px-8 py-8 max-w-5xl space-y-10">
+      <div className="px-4 sm:px-8 py-8 max-w-5xl space-y-10">
+        {workflowReviews.length > 0 && (
+          <section>
+            <h2 className="text-lg font-semibold mb-1">Workflow reviews</h2>
+            <p className="text-xs text-zinc-500 mb-3">Runs paused at a Human Review step. They continue as soon as you decide.</p>
+            <WorkflowReviewList reviews={workflowReviews} base={base} canDecide={canDecide} />
+          </section>
+        )}
         <section>
           <h2 className="text-lg font-semibold mb-1">Invoices</h2>
           <p className="text-xs text-zinc-500 mb-3">
@@ -46,24 +59,26 @@ export default async function ApprovalsPage() {
           {invoices.length === 0 ? (
             <EmptyState>No invoices waiting for review.</EmptyState>
           ) : (
-            <table className="w-full text-sm">
-              <tbody>
-                {invoices.map((invoice) => {
-                  const errors = errorCount((invoice.exceptions as unknown as InvoiceException[]) ?? []);
-                  return (
-                    <tr key={invoice.id} className="border-b border-zinc-900">
-                      <td className="py-2 pr-4">
-                        <Link href={`${base}/invoices/${invoice.id}`} className="underline">{invoice.vendorName ?? "Unknown vendor"} {invoice.invoiceNumber ?? ""}</Link>
-                      </td>
-                      <td className="py-2 pr-4 text-zinc-400">{formatDate(invoice.invoiceDate) || "—"}</td>
-                      <td className="py-2 pr-4 text-right font-mono text-xs">{invoice.total ? `${invoice.currency ?? ""} ${invoice.total.toFixed(2)}` : "—"}</td>
-                      <td className="py-2 pr-4 text-xs">{errors ? <span className="text-red-300">{errors} error{errors === 1 ? "" : "s"}</span> : <span className="text-emerald-300">No errors</span>}</td>
-                      <td className="py-2 text-right">{canDecide && errors === 0 ? <QuickApprove invoiceId={invoice.id} version={invoice.version} /> : null}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <tbody>
+                  {invoices.map((invoice) => {
+                    const errors = errorCount((invoice.exceptions as unknown as InvoiceException[]) ?? []);
+                    return (
+                      <tr key={invoice.id} className="border-b border-zinc-900">
+                        <td className="py-2 pr-4">
+                          <Link href={`${base}/invoices/${invoice.id}`} className="underline">{invoice.vendorName ?? "Unknown vendor"} {invoice.invoiceNumber ?? ""}</Link>
+                        </td>
+                        <td className="py-2 pr-4 text-zinc-400">{formatDate(invoice.invoiceDate) || "—"}</td>
+                        <td className="py-2 pr-4 text-right font-mono text-xs">{invoice.total ? `${invoice.currency ?? ""} ${invoice.total.toFixed(2)}` : "—"}</td>
+                        <td className="py-2 pr-4 text-xs">{errors ? <span className="text-red-300">{errors} error{errors === 1 ? "" : "s"}</span> : <span className="text-emerald-300">No errors</span>}</td>
+                        <td className="py-2 text-right">{canDecide && errors === 0 ? <QuickApprove invoiceId={invoice.id} version={invoice.version} /> : null}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 

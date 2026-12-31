@@ -1,0 +1,84 @@
+3077a02 Chrome Web Store: listing, permission reasons, pictures and steps
+npmci exit=0 19s
+generate exit=0 2s
+tsc exit=0 16s
+lint exit=0 17s
+audit exit=1 1s
+jest exit=1 110s
+build exit=0 77s
+extension exit=0 128s
+zip exit=1 0s
+zipbad1 exit=1 0s
+zipbad2 exit=1 0s
+zipbad3 exit=1 0s
+ls: cannot access 'dist': No such file or directory
+DONE
+
+# jest, run 1 (next to a browser run)
+
+Test Suites: 1 failed, 1 skipped, 54 passed, 55 of 56 total
+Tests:       1 failed, 1 skipped, 684 passed, 686 total
+Snapshots:   0 total
+Time:        109.851 s
+Ran all test suites.
+  ● BillingPanel › offers an upgrade button for each paid plan when there is no subscription
+  ● BillingPanel › offers an upgrade button for each paid plan when there is no subscription
+# jest, run 2
+
+Test Suites: 1 skipped, 55 passed, 55 of 56 total
+Tests:       1 skipped, 685 passed, 686 total
+Snapshots:   0 total
+Time:        120.544 s
+Ran all test suites.
+All files                                        |    60.9 |    81.84 |   81.25 |    60.9 |                                                                                                            
+# test:extension
+  ✓  115 e2e-extension/picture.spec.ts:367:1 › fits 320 pixels and has no accessibility problems (3.2s)
+
+  115 passed (2.1m)
+# extension:zip
+
+> nextflow@0.1.0 extension:zip
+> node scripts/package-extension.mjs https://app.nextflow-tools.in
+
+Made for https://app.nextflow-tools.in
+  api.js (8275 bytes)
+  background.js (3796 bytes)
+  config.js (120 bytes)
+  connection.js (5359 bytes)
+  create.js (15975 bytes)
+  dom.js (614 bytes)
+  drafts.js (5390 bytes)
+  form.js (13313 bytes)
+  icons/icon128.png (2962 bytes)
+  icons/icon16.png (263 bytes)
+  icons/icon32.png (448 bytes)
+  icons/icon48.png (664 bytes)
+  manifest.json (1021 bytes)
+  menu.js (2484 bytes)
+  options.html (1728 bytes)
+  options.js (3026 bytes)
+  page.js (18952 bytes)
+  panel.html (6730 bytes)
+  panel.js (26002 bytes)
+  picture.js (2935 bytes)
+  result.js (2268 bytes)
+  runs.js (9989 bytes)
+  store.js (1455 bytes)
+  styles.css (6549 bytes)
+
+Created dist/nextflow-extension-2.0.0.zip, version 2.0.0.
+
+> nextflow@0.1.0 extension:zip
+> node scripts/package-extension.mjs http://nextflow.example.com
+
+No zip was made. "http://nextflow.example.com" has to start with https://. (For a test on this computer add --allow-http.)
+
+> nextflow@0.1.0 extension:zip
+> node scripts/package-extension.mjs notaurl
+
+No zip was made. "notaurl" is not a full address. It has to start with https://.
+
+> nextflow@0.1.0 extension:zip
+> node scripts/package-extension.mjs http://localhost:3000
+
+No zip was made. "http://localhost:3000" has to start with https://. (For a test on this computer add --allow-http.)

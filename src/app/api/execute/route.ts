@@ -1,151 +1,25 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { executeWorkflowPayloadSchema } from '@/lib/workflow-schema';
-import { tasks } from '@trigger.dev/sdk/v3';
-import type { executeWorkflowTask } from '@/trigger/workflow';
-import {
-  asOutput,
-  buildExecutionPlan,
-  canonicalNodeType,
-  executeLocalNode,
-  preview,
-  serializeOutputs,
-  type NodeLog,
-  type RuntimeOutput,
-} from '@/lib/execution/engine';
-import { overlayRunOnNodes } from '@/lib/execution/run-view';
+import { runProgress } from '@/lib/execution/run-view';
+import { dispatchOrMarkFailed } from '@/lib/execution/runner';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
-import { runInBackground } from '@/lib/background';
 import type { Edge, Node } from '@xyflow/react';
+import { asJson } from '@/lib/json';
+import { TOO_BIG } from '@/lib/limits';
+import { readJsonBody, TOO_LARGE } from '@/lib/request-body';
 
 // Allow large request bodies (images as Base64 can be several MB)
 export const maxDuration = 60;
 export const runtime = 'nodejs';
 
-async function runLocalWorkflowInBackground(payload: {
-  runId: string;
-  workspaceId: string;
-  nodes: Node[];
-  edges: Edge[];
-  scope: 'full' | 'partial' | 'single';
-  targetNodeIds: string[];
-}) {
-  const startedAt = Date.now();
-  const runWhere = { id: payload.runId, workspaceId: payload.workspaceId };
-
-  try {
-    const { nodeById, waves } = buildExecutionPlan(
-      payload.nodes,
-      payload.edges,
-      { targetNodeIds: payload.scope === 'full' ? undefined : payload.targetNodeIds }
-    );
-    const outputs = new Map<string, RuntimeOutput>();
-    const nodeDetails = new Map<string, NodeLog>();
-
-    // Progress and outputs live on the run only; the saved workflow is never mutated here.
-    const persistProgress = async (runStatus: 'running' | 'partial' | 'success' | 'failed' = 'running') => {
-      await db.workflowRun.updateMany({
-        where: runWhere,
-        data: {
-          status: runStatus,
-          nodeDetails: [...nodeDetails.values()] as any,
-          outputs: serializeOutputs(outputs) as any,
-          completedAt: runStatus === 'running' ? null : new Date(),
-          duration: runStatus === 'running' ? undefined : Date.now() - startedAt,
-        },
-      });
-    };
-
-    for (const currentWave of waves) {
-      for (const nodeId of currentWave) {
-        const node = nodeById.get(nodeId);
-        if (!node) continue;
-
-        nodeDetails.set(nodeId, {
-          id: nodeId,
-          name: String(node.data?.label ?? node.type ?? nodeId),
-          type: canonicalNodeType(node.type),
-          status: 'running',
-        });
-      }
-
-      await persistProgress('running');
-
-      const results = await Promise.all(
-        currentWave.map(async (nodeId) => {
-          const node = nodeById.get(nodeId);
-          if (!node) {
-            throw new Error(`Missing node ${nodeId}`);
-          }
-
-          const nodeStartedAt = Date.now();
-
-          try {
-            const output = asOutput(await executeLocalNode(node, payload.edges, outputs));
-            outputs.set(nodeId, output);
-            nodeDetails.set(nodeId, {
-              id: nodeId,
-              name: String(node.data?.label ?? node.type ?? nodeId),
-              type: canonicalNodeType(node.type),
-              status: 'success',
-              duration: Date.now() - nodeStartedAt,
-              output: preview(output.output ?? output.Response ?? output.result),
-            });
-
-            return { ok: true as const };
-          } catch (error: any) {
-            nodeDetails.set(nodeId, {
-              id: nodeId,
-              name: String(node.data?.label ?? node.type ?? nodeId),
-              type: canonicalNodeType(node.type),
-              status: 'failed',
-              duration: Date.now() - nodeStartedAt,
-              error: error.message,
-            });
-
-            return { ok: false as const, error };
-          }
-        })
-      );
-
-      const failed = results.find((result) => !result.ok);
-      if (failed && !failed.ok) {
-        await persistProgress('failed');
-        throw failed.error;
-      }
-
-      await persistProgress('running');
-    }
-
-    await persistProgress('success');
-  } catch (error: any) {
-    const existingRun = await db.workflowRun.findFirst({
-      where: runWhere,
-      select: { nodeDetails: true },
-    });
-
-    const nodeDetails = Array.isArray(existingRun?.nodeDetails) ? existingRun.nodeDetails : [];
-
-    await db.workflowRun.updateMany({
-      where: runWhere,
-      data: {
-        status: 'failed',
-        completedAt: new Date(),
-        duration: Date.now() - startedAt,
-        nodeDetails: nodeDetails.length > 0
-          ? nodeDetails
-          : [{ id: 'workflow', name: 'Workflow', status: 'failed', error: error.message }] as any,
-      },
-    });
-  }
-}
-
 export async function POST(req: Request) {
   try {
     const { userId, workspace } = await requireWorkspace('OPERATOR');
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
+    if (body === TOO_LARGE) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
     const parsed = executeWorkflowPayloadSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -177,35 +51,16 @@ export async function POST(req: Request) {
         scope: normalizedScope,
         status: 'running',
         nodeDetails: [],
-        definition: { nodes, edges } as any,
+        definition: asJson({ nodes, edges }),
       },
     });
 
-    // In local/dev setups without a real Trigger.dev project ref, execute inline so
-    // the workflow remains testable without a separate worker session.
-    if (!process.env.TRIGGER_PROJECT_REF) {
-      const localRun: Parameters<typeof runLocalWorkflowInBackground>[0] = {
-        runId: run.id,
-        workspaceId: workspace.id,
-        nodes: nodes as Node[],
-        edges: edges as Edge[],
-        scope: normalizedScope,
-        targetNodeIds: filteredTargetIds,
-      };
-      runInBackground(`Inline workflow run ${run.id}`, () => runLocalWorkflowInBackground(localRun));
-
-      return NextResponse.json({
-        success: true,
-        runId: run.id,
-      });
-    }
-
-    const handle = await tasks.trigger<typeof executeWorkflowTask>('execute-workflow', {
+    const { triggerRunId } = await dispatchOrMarkFailed({
       runId: run.id,
       workspaceId: workspace.id,
       workflowId,
-      nodes,
-      edges,
+      nodes: nodes as Node[],
+      edges: edges as Edge[],
       scope: normalizedScope,
       targetNodeIds: filteredTargetIds,
     });
@@ -213,7 +68,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       runId: run.id,
-      triggerRunId: handle.id,
+      ...(triggerRunId ? { triggerRunId } : {}),
     });
 
   } catch (error) {
@@ -238,7 +93,7 @@ export async function GET(req: Request) {
         workspaceId: workspace.id,
       },
       include: {
-        workflow: { select: { id: true, nodes: true, edges: true } },
+        workflow: { select: { id: true, nodes: true } },
       },
     });
 
@@ -247,9 +102,7 @@ export async function GET(req: Request) {
     }
 
     // Prefer the graph this run executed; fall back for runs created before snapshots existed.
-    const definition = (run.definition ?? null) as { nodes?: unknown; edges?: unknown } | null;
-    const baseNodes = definition?.nodes ?? run.workflow.nodes;
-    const baseEdges = definition?.edges ?? run.workflow.edges;
+    const definition = (run.definition ?? null) as { nodes?: unknown } | null;
 
     return NextResponse.json({
       success: true,
@@ -264,8 +117,7 @@ export async function GET(req: Request) {
       },
       workflow: {
         id: run.workflow.id,
-        nodes: overlayRunOnNodes(baseNodes, run.nodeDetails, run.outputs),
-        edges: baseEdges,
+        nodes: await runProgress(definition?.nodes ?? run.workflow.nodes, run.nodeDetails, run.outputs, { over: run.status !== 'running' }),
       },
     });
   } catch (error) {

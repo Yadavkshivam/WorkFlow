@@ -3,8 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Pencil, Trash2, Loader2, Zap, Clock, CheckCircle2, XCircle, PlayCircle, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Zap, Clock, CheckCircle2, XCircle, PlayCircle, ChevronRight, LayoutTemplate } from "lucide-react";
 import { createWorkflow, deleteWorkflow, renameWorkflow } from "@/actions/workflow";
+import { createWorkflowFromTemplate } from "@/actions/apps";
+import { attempt } from "@/lib/requests";
+import { WORKFLOW_TEMPLATES } from "@/modules/apps/templates";
+import { LocalTime } from "@/components/LocalTime";
 
 type WorkflowType = {
   id: string;
@@ -44,33 +48,42 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [templateBusy, setTemplateBusy] = useState<string | null>(null);
+
+  const [error, setError] = useState<string | null>(null);
+
+  const handleTemplate = async (templateId: string) => {
+    setTemplateBusy(templateId);
+    setError(null);
+    const result = await attempt(() => createWorkflowFromTemplate(templateId));
+    setTemplateBusy(null);
+    if (!result.ok) return setError(result.error);
+    if (result.data) router.push(`/workflow/${result.data.workflowId}`);
+  };
 
   const handleCreate = async () => {
     setIsCreating(true);
-    try {
-      const id = await createWorkflow("Untitled Workflow");
-      router.push(`/workflow/${id}`);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsCreating(false);
-    }
+    setError(null);
+    const id = await attempt(() => createWorkflow("Untitled Workflow"));
+    setIsCreating(false);
+    if (typeof id !== "string") return setError(id.error);
+    router.push(`/workflow/${id}`);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm("Are you sure you want to delete this workflow?")) {
       setDeletingId(id);
-      try {
-        await deleteWorkflow(id);
-      } finally {
-        setDeletingId(null);
-      }
+      const failed = await attempt(() => deleteWorkflow(id));
+      setDeletingId(null);
+      setError(failed ? failed.error : null);
     }
   };
 
   const submitRename = async (id: string) => {
     if (editName.trim()) {
-      await renameWorkflow(id, editName.trim());
+      const failed = await attempt(() => renameWorkflow(id, editName.trim()));
+      setError(failed ? failed.error : null);
+      if (failed) return; // the new name stays in the box
     }
     setEditingId(null);
   };
@@ -78,17 +91,47 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
   return (
     <div className="space-y-6">
       {/* Toolbar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-500">{initialWorkflows.length} workflow{initialWorkflows.length !== 1 ? 's' : ''}</p>
-        {canEdit && <button
+        {canEdit && <div className="flex items-center gap-2">
+        <div className="relative group">
+          <button
+            type="button"
+            disabled={templateBusy !== null}
+            className="flex items-center gap-2 border border-zinc-700 text-zinc-300 hover:text-white hover:border-pink-500/60 px-4 py-2 rounded-lg font-medium text-sm transition-all disabled:opacity-50"
+          >
+            {templateBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LayoutTemplate className="w-4 h-4" />}
+            From template
+          </button>
+          <div className="absolute left-0 top-full pt-2 hidden sm:left-auto sm:right-0 group-hover:block group-focus-within:block z-20">
+            <div className="w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-xl">
+              {WORKFLOW_TEMPLATES.map((template) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => handleTemplate(template.id)}
+                  disabled={templateBusy !== null}
+                  className="w-full rounded-lg px-3 py-2 text-left hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  <span className="block text-sm font-medium text-zinc-100">{template.name}</span>
+                  <span className="block text-xs text-zinc-500">{template.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <button
           onClick={handleCreate}
           disabled={isCreating}
           className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-lg shadow-purple-900/30 disabled:opacity-50"
         >
           {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
           New Workflow
-        </button>}
+        </button>
+        </div>}
       </div>
+
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
       {/* Empty state */}
       {initialWorkflows.length === 0 && (
@@ -132,11 +175,12 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
 
                   {/* Actions — viewers are read-only (the server enforces this too) */}
                   {canEdit && <div
-                    className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
                       onClick={() => { setEditingId(wf.id); setEditName(wf.name); }}
+                      aria-label="Rename"
                       className="p-1.5 text-zinc-500 hover:text-zinc-200 rounded-md hover:bg-zinc-800 transition-colors"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -144,6 +188,7 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
                     <button
                       onClick={() => handleDelete(wf.id)}
                       disabled={deletingId === wf.id}
+                      aria-label="Delete"
                       className="p-1.5 text-zinc-500 hover:text-red-400 rounded-md hover:bg-red-900/20 transition-colors"
                     >
                       {deletingId === wf.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
@@ -172,9 +217,9 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
                 <div className="mt-4 flex items-center justify-between">
                   <div className="flex flex-col gap-1.5">
                     {lastRun && <StatusBadge status={lastRun.status} />}
-                    <p suppressHydrationWarning className="text-[10px] text-zinc-600">
+                    <p className="text-[10px] text-zinc-600">
                       <Clock className="w-2.5 h-2.5 inline mr-1" />
-                      {new Date(wf.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      <LocalTime iso={wf.updatedAt} style="date" />
                     </p>
                   </div>
 

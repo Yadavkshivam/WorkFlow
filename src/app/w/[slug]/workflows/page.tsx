@@ -4,7 +4,8 @@ import { WorkflowList } from "./_components/WorkflowList";
 import { seedSampleWorkflow } from "@/actions/workflow";
 import { unstable_noStore as noStore } from "next/cache";
 import { Sparkles } from "lucide-react";
-import { requireWorkspace } from "@/lib/auth/workspace";
+import { pageAccess } from "@/lib/auth/page-access";
+import { AccessNotice } from "@/components/workspace/AccessNotice";
 import { hasRole } from "@/lib/auth/roles";
 import type { WorkspaceRole } from "@prisma/client";
 
@@ -61,7 +62,7 @@ async function WorkflowContent({ workspaceId, role }: { workspaceId: string; rol
       </div>
 
       {/* Workflow list */}
-      <div className="max-w-6xl mx-auto px-8 py-10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10">
         <WorkflowList initialWorkflows={workflows} canEdit={hasRole(role, "OPERATOR")} />
       </div>
     </>
@@ -71,7 +72,7 @@ async function WorkflowContent({ workspaceId, role }: { workspaceId: string; rol
 // ── Loading skeleton ──────────────────────────────────────────────────────
 function WorkflowSkeleton() {
   return (
-    <div className="max-w-6xl mx-auto px-8 py-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {[...Array(3)].map((_, i) => (
           <div
@@ -94,16 +95,18 @@ function WorkflowSkeleton() {
 // ── Page shell renders instantly, data streams in ─────────────────────────
 export default async function WorkflowsPage() {
   noStore();
-  const { workspace, role } = await requireWorkspace("VIEWER");
+  const { ctx, problem } = await pageAccess();
+  if (problem) return <AccessNotice problem={problem} />;
+  const { workspace, role } = ctx;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       {/* Hero header — renders immediately, no DB dependency */}
       <div className="relative overflow-hidden border-b border-zinc-800/60">
         <div className="absolute inset-0 bg-gradient-to-br from-purple-900/30 via-zinc-950 to-indigo-900/20 pointer-events-none" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[200px] bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative max-w-6xl mx-auto px-8 py-10">
+        <div className="relative max-w-6xl mx-auto px-4 sm:px-8 py-10">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-7 h-7 rounded-lg bg-purple-600 flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-white" />

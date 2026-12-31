@@ -1,17 +1,17 @@
 # NextFlow
 
-**Invoice checks and lead follow-up for small finance and sales teams. AI does the typing; a person approves every step.**
+**Describe the task you keep repeating and get your own tool for it, on the website and inside Chrome.**
 
-NextFlow is a multi-workspace web app with two modules that share one foundation (sign-in, workspaces, roles, approvals, audit log, billing):
+People say in plain words what they have and what they want back. NextFlow builds a form and the steps behind it; they try it on something real, correct it in words and publish it. AI only reads and writes: numbers are worked out exactly in code (the **Calculate** step), and any tool can wait for a person's approval. Published tools run on the website, in the [Chrome extension](chrome-extension/README.md) (right-click text or a picture, insert the answer into the page), through an API, on a schedule and over MCP. Every tool is a workflow that can be opened on the visual **canvas** (React Flow).
+
+Two ready-made modules share the same foundation (sign-in, workspaces, roles, approvals, audit log, billing):
 
 | Module | What it does |
 | --- | --- |
 | **Invoices & Purchase** | Upload invoice PDFs or photos. AI extracts the fields, code checks them (totals, duplicates, purchase-order mismatches), a reviewer fixes what's flagged, then approves and exports to CSV. |
 | **Lead Follow-up** | Capture leads from a hosted form, a signed webhook or by hand. AI scores each lead against your ideal customer and drafts a personal follow-up that you approve and send from your own mailbox. Reminders keep leads from going cold. |
 
-It also still includes the original visual **workflow canvas** (React Flow) for LLM automations, now scoped to workspaces.
-
-> Nothing is paid, posted or emailed to a lead without a person deciding. The app never sends email to leads.
+> The modules never pay, post or email a lead without a person deciding. The app never sends email to leads.
 
 ## Features
 
@@ -83,6 +83,9 @@ Uploaded files go to `.data/storage` locally. Jobs run right after the response;
 | `npm test` | Unit tests; database tests run only when `TEST_DATABASE_URL` is set |
 | `npm run db:migrate` | Apply Prisma migrations (`prisma migrate deploy`) |
 | `npm run check:env` | Report missing or invalid production settings (never prints secrets) |
+| `npm run check:ai` | Try the AI key with one real text and one real photo |
+| `npm run test:extension` | Test the Chrome extension in a real Chromium |
+| `npm run extension:zip` | Make the extension's zip for the Chrome Web Store, for the address in `APP_URL` |
 
 ### Tests
 
@@ -118,6 +121,11 @@ Business rules live in `modules/` as plain functions so the UI, API routes, jobs
 
 ## Documentation
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): system diagram, request flow, code layout; decisions in [docs/adr/](docs/adr/)
+- [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md): how workspaces are kept apart, and how it is tested
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md), [docs/SSO.md](docs/SSO.md)
+- Demo data: `npm run seed:demo -- --user <your Clerk user id>` (local database, mock AI)
+- Quality: `npm test` (unit + integration), `npm run test:e2e` (browser + accessibility), `npm run eval:extraction` (AI accuracy), `scripts/load/` (k6)
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): production setup for Vercel, Neon, Clerk, R2, Stripe and the rest, plus a post-deploy smoke test and rollback
 - [docs/LAUNCH.md](docs/LAUNCH.md): go-live checklist, known limits, launch copy
 - [docs/DAY1_WORKSPACES.md](docs/DAY1_WORKSPACES.md): workspaces, roles and migrations
@@ -140,4 +148,4 @@ Report security issues privately to the maintainer rather than in a public issue
 
 ## Status
 
-Feature-complete for a first paid beta. Not built yet: invoice and lead nodes on the workflow canvas, lead CSV import, a notification bell, in-app workspace data export and deletion, per-plan seat enforcement, and built-in error tracking. See [docs/LAUNCH.md](docs/LAUNCH.md).
+Feature-complete for a first paid beta. Not built yet: invoice nodes on the workflow canvas (invoices enter through the upload pipeline), lead CSV import and a notification bell. See [docs/LAUNCH.md](docs/LAUNCH.md).
