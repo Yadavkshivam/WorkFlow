@@ -22,7 +22,7 @@ export function DataControls({ slug, personal, retentionDays }: { slug: string; 
     <div className="space-y-6">
       <div>
         <h3 className="text-sm font-semibold text-zinc-200">Export all data</h3>
-        <p className="mt-1 text-sm text-zinc-400">One JSON file with invoices, purchase orders, leads, workflows, apps, usage and the activity log. Secrets are left out; invoice files are downloaded from each invoice.</p>
+        <p className="mt-1 text-sm text-zinc-400">One JSON file with invoices, purchase orders, leads, workflows, apps, usage and the activity log. Secrets are left out, also what HTTP steps send: their headers, bodies and full addresses are replaced by dots. To move a workflow with them, use Export JSON on its canvas. Invoice files are downloaded from each invoice.</p>
         <a href="/api/workspace/export" className="mt-3 inline-block rounded-md border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:border-zinc-500">Download export</a>
       </div>
 

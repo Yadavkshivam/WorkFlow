@@ -5,6 +5,7 @@ import { recordAudit } from '@/lib/audit';
 import { InputError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { getStorage } from '@/integrations/storage';
+import { maskDefinition, maskSecrets } from '@/lib/execution/mask-secrets';
 import { cancelWorkspaceSubscription } from '@/modules/billing/stripe';
 
 export const DELETION_RETENTION_DAYS = 30;
@@ -12,7 +13,7 @@ export const DELETION_RETENTION_DAYS = 30;
 /**
  * Everything the workspace owns, as JSON, for a data-portability request.
  * Left out on purpose: secrets (API key hashes, encrypted webhook secrets,
- * Stripe ids), idempotency records and file bytes (documents are listed with
+ * Stripe ids, what is in the headers, addresses and bodies of HTTP steps), idempotency records and file bytes (documents are listed with
  * their metadata; files can be downloaded from each invoice).
  */
 export async function exportWorkspaceData(ctx: WorkspaceContext) {
@@ -55,7 +56,11 @@ export async function exportWorkspaceData(ctx: WorkspaceContext) {
     exportedAt: new Date().toISOString(),
     workspace,
     members, usage, auditLog,
-    workflows, workflowRuns, apps, appVersions, appRecords, appTestCases, reviews,
+    workflows: workflows.map((workflow) => ({ ...workflow, nodes: maskSecrets(workflow.nodes) })),
+    workflowRuns: workflowRuns.map((run) => ({ ...run, definition: maskDefinition(run.definition) })),
+    apps,
+    appVersions: appVersions.map((version) => ({ ...version, nodes: maskSecrets(version.nodes) })),
+    appRecords, appTestCases, reviews,
     documents, invoices, invoiceLines, duplicateFlags, purchaseOrders, purchaseOrderLines, invoiceExports,
     leadSources, leads, leadEvents, followUpDrafts, reminders,
     apiKeys, jobFailures,

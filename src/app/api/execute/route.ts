@@ -7,6 +7,8 @@ import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
 import type { Edge, Node } from '@xyflow/react';
 import { asJson } from '@/lib/json';
+import { hasRole } from '@/lib/auth/roles';
+import { maskSecrets } from '@/lib/execution/mask-secrets';
 
 // Allow large request bodies (images as Base64 can be several MB)
 export const maxDuration = 60;
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   try {
-    const { workspace } = await requireWorkspace('VIEWER');
+    const { workspace, role } = await requireWorkspace('VIEWER');
 
     const url = new URL(req.url);
     const runId = url.searchParams.get('runId');
@@ -100,7 +102,9 @@ export async function GET(req: Request) {
 
     // Prefer the graph this run executed; fall back for runs created before snapshots existed.
     const definition = (run.definition ?? null) as { nodes?: unknown; edges?: unknown } | null;
-    const baseNodes = definition?.nodes ?? run.workflow.nodes;
+    const savedNodes = definition?.nodes ?? run.workflow.nodes;
+    // Who may not change a workflow doesn't get the keys in it.
+    const baseNodes = hasRole(role, 'OPERATOR') ? savedNodes : maskSecrets(savedNodes);
     const baseEdges = definition?.edges ?? run.workflow.edges;
 
     return NextResponse.json({

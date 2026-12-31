@@ -64,6 +64,7 @@ across modules.
 | I2 | Internal error details leak to callers | All routes | `errorResponse` returns generic 500s and logs details server-side; logger redacts secret-looking fields; Sentry sends no bodies or cookies | Mitigated |
 | I3 | Invoice files fetched without permission | R2 | Private bucket; short-lived presigned URLs created only after a role check | Mitigated |
 | I4 | Keys inside HTTP steps reach the browser through the extension's Create screen | `/api/public/builder` | The graph never leaves the server (`viewForExtension`); undo is kept with the workflow | Mitigated |
+| I5 | Keys inside HTTP steps reach people who may only look (Viewers), or somebody who is handed the data export | Canvas page, `GET /api/execute`, run history, `/api/workspace/export` | Headers, bodies and full addresses are replaced on the server (`src/lib/execution/mask-secrets.ts`); error messages of runs don't repeat the address. People who may edit a workflow see its keys | Mitigated |
 | D1 | Lead-form spam fills the plan's lead quota | `/api/public/forms` | Per-IP and per-form limits, honeypot, body size cap | Partly; see R1 |
 | D2 | Expensive AI work triggered in bulk | App runs, MCP | Per-key rate limits; monthly AI-action caps per plan | Mitigated |
 | D3 | Rate limits bypassed by spreading requests across server instances | All limited routes | Production refuses to start without the shared Upstash limiter (unless explicitly single-instance) | Mitigated |

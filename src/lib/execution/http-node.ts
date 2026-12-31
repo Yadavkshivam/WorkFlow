@@ -73,7 +73,8 @@ export async function assertPublicUrl(raw: string) {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`HTTP request: "${raw.slice(0, 100)}" is not a valid URL.`);
+    // The address stays out of the message: everyone who can see runs reads it, and it can hold a key.
+    throw new Error('HTTP request: the address is not a valid URL. It has to start with https://.');
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('HTTP request: only http and https URLs are allowed.');
   if (url.username || url.password) throw new Error('HTTP request: put credentials in a header, not in the URL.');

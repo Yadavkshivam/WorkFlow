@@ -13,6 +13,8 @@ export async function getWorkflowRuns(workflowId: string) {
     },
     orderBy: {
       startedAt: 'desc'
-    }
+    },
+    // The copy of the steps and the saved state stay on the server: they can hold keys of other services.
+    omit: { definition: true, state: true },
   });
 }

@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { getActiveWorkspace } from "@/lib/auth/workspace";
+import { hasRole } from "@/lib/auth/roles";
+import { maskSecrets } from "@/lib/execution/mask-secrets";
 import { redirect } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import CanvasWrapper from "./_components/Canvas";
@@ -41,7 +43,7 @@ function CanvasSkeleton() {
 }
 
 // ── Async canvas loader — streams in after DB responds ────────────────────
-async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; workspaceId: string; backHref: string }) {
+async function WorkflowCanvas({ id, workspaceId, backHref, canEdit }: { id: string; workspaceId: string; backHref: string; canEdit: boolean }) {
   noStore();
   const workflow = await db.workflow.findFirst({
     where: { id, workspaceId },
@@ -68,7 +70,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
     ? { nodes: repairedSample!.nodes, edges: repairedSample!.edges, changed: true }
     : normalizeWorkflowGraph(savedNodes as any, savedEdges as any);
 
-  if (normalizedGraph.changed) {
+  if (normalizedGraph.changed && canEdit) {
     // Tidying up is no change of the workflow, so its revision stays; and it
     // must not undo one that was made since it was read.
     await db.workflow.updateMany({
@@ -88,9 +90,8 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
         select: { nodeDetails: true, outputs: true },
       })
     : null;
-  const displayNodes = latestRun
-    ? overlayRunOnNodes(normalizedGraph.nodes, latestRun.nodeDetails, latestRun.outputs)
-    : normalizedGraph.nodes;
+  const steps = canEdit ? normalizedGraph.nodes : maskSecrets(normalizedGraph.nodes);
+  const displayNodes = latestRun ? overlayRunOnNodes(steps, latestRun.nodeDetails, latestRun.outputs) : steps;
 
   return (
     <>
@@ -101,6 +102,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
           initialNodes={displayNodes as typeof normalizedGraph.nodes}
           initialEdges={normalizedGraph.edges}
           revision={workflow.revision}
+          canEdit={canEdit}
           activeRun={workflow.runs.find((run) => run.source === "canvas" && run.status === "running")?.id ?? null}
         />
       </div>
@@ -118,7 +120,7 @@ export default async function WorkflowPage({
 }) {
   noStore();
   const { id } = await params;
-  const { workspace } = await getActiveWorkspace();
+  const { workspace, role } = await getActiveWorkspace();
   const backHref = `/w/${workspace.slug}/workflows`;
 
   // Fetch only name for the header — fast single-field query
@@ -149,7 +151,7 @@ export default async function WorkflowPage({
 
       {/* Canvas + sidebar stream in after full workflow fetch */}
       <Suspense fallback={<CanvasSkeleton />}>
-        <WorkflowCanvas id={id} workspaceId={workspace.id} backHref={backHref} />
+        <WorkflowCanvas id={id} workspaceId={workspace.id} backHref={backHref} canEdit={hasRole(role, "OPERATOR")} />
       </Suspense>
     </div>
   );

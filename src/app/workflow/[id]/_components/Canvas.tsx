@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ReactFlow, MiniMap, Controls, Background, Panel, ReactFlowProvider, ConnectionLineType, type Edge, type Node } from '@xyflow/react';
+import { useEffect, useState, type ComponentType } from 'react';
+import { ReactFlow, MiniMap, Controls, Background, Panel, ReactFlowProvider, ConnectionLineType, type Edge, type Node, type NodeTypes } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/workflowStore';
 import { isEmptyCanvas } from '@/modules/apps/assistant-spec';
@@ -44,16 +44,27 @@ const nodeTypes = {
   createLeadNode: CreateLeadNode,
 };
 
+// For people who may only look: a disabled fieldset turns off everything in it.
+const readOnlyNodeTypes: NodeTypes = Object.fromEntries(
+  Object.entries(nodeTypes as Record<string, ComponentType<any>>).map(([type, Step]) => [
+    type,
+    function ReadOnlyStep(props: any) {
+      return <fieldset disabled className="contents"><Step {...props} /></fieldset>;
+    },
+  ])
+);
+
 interface FlowCanvasProps {
   workflowId: string;
   workflowName?: string;
   initialNodes: Node[];
   initialEdges: Edge[];
   revision: string; // of these nodes and edges
+  canEdit?: boolean; // Operators and up; others look at it
   activeRun?: string | null; // a run started here that is still going
 }
 
-function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges, revision, activeRun }: FlowCanvasProps) {
+function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges, revision, canEdit = true, activeRun }: FlowCanvasProps) {
   const {
     nodes, edges, past, future,
     onNodesChange, onEdgesChange, onConnect,
@@ -64,7 +75,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
   const [savedOk, setSavedOk] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   // The assistant opens by itself on a new, empty workflow.
-  const [assistantOpen, setAssistantOpen] = useState(() => isEmptyCanvas(initialNodes ?? []));
+  const [assistantOpen, setAssistantOpen] = useState(() => canEdit && isEmptyCanvas(initialNodes ?? []));
   const [ready, setReady] = useState(false);
 
   const flashSaved = (ms = 2000) => {
@@ -86,9 +97,9 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
 
   const { isExecuting, notice, runWorkflow } = useWorkflowRun({ workflowId, activeRun, ready });
   const { status, save, keepMine, loadTheirs } = useAutosave({
-    workflowId, revision, nodes, edges, ready, restore: (graph) => initializeWorkflow(graph.nodes, graph.edges), onSaved: () => flashSaved(1200),
+    workflowId, revision, nodes, edges, ready: ready && canEdit, restore: (graph) => initializeWorkflow(graph.nodes, graph.edges), onSaved: () => flashSaved(1200),
   });
-  useCanvasShortcuts({ undo, redo, deleteSelection });
+  useCanvasShortcuts({ enabled: canEdit, undo, redo, deleteSelection });
   const { fileInputRef, exportJson, openFilePicker, importFile } = useWorkflowTransfer({ workflowId, nodes, edges, replaceGraph });
 
   const handleSave = async () => {
@@ -96,6 +107,9 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
   };
 
   const selectedNodeIds = nodes.filter((node) => node.selected).map((node) => node.id);
+
+  // Drawn once its steps are there: fitView looks at the first ones it gets.
+  if (!ready) return <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950" />;
 
   return (
     <div className="w-full h-full relative bg-zinc-50 dark:bg-zinc-950">
@@ -105,10 +119,14 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        nodeTypes={nodeTypes}
+        nodeTypes={canEdit ? nodeTypes : readOnlyNodeTypes}
+        nodesDraggable={canEdit}
+        nodesConnectable={canEdit}
         deleteKeyCode={null}
         connectionLineType={ConnectionLineType.SmoothStep}
         fitView
+        fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
+        minZoom={0.1}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={16} size={1} color="#a1a1aa" />
@@ -116,7 +134,12 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
         <Controls className="!bottom-6 !left-6" showInteractive={false} />
 
         <Panel position="top-right" className="!mt-20 max-w-[calc(100%-2rem)] xl:!mt-4 xl:max-w-[calc(100%-22rem)]">
-          <CanvasToolbar
+          {!canEdit && (
+            <p role="note" className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 shadow-md dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              You can look at this workflow. Your role can&apos;t change or run it; ask an Admin for access.
+            </p>
+          )}
+          {canEdit && <CanvasToolbar
             assistantOpen={assistantOpen}
             onToggleAssistant={() => setAssistantOpen((open) => !open)}
             isSaving={status.state === 'saving'}
@@ -136,7 +159,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
             onRunSelected={() => runWorkflow(selectedNodeIds.length === 1 ? 'single' : 'partial', selectedNodeIds)}
             onRun={() => runWorkflow('full', selectedNodeIds)}
             onPublish={() => setPublishOpen(true)}
-          />
+          />}
           <div className="mt-2 flex flex-col items-end gap-2">
             <SaveNotice status={status} onSave={handleSave} onKeepMine={keepMine} onLoadTheirs={loadTheirs} />
             {notice && <p role="alert" className="max-w-lg rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 shadow-lg dark:border-amber-500/40 dark:bg-amber-950 dark:text-amber-100">{notice}</p>}
@@ -144,9 +167,11 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
           <input ref={fileInputRef} type="file" accept="application/json,.json" className="hidden" onChange={importFile} />
         </Panel>
 
-        <Panel position="bottom-center" className="mb-6">
-          <AddNodeMenu />
-        </Panel>
+        {canEdit && (
+          <Panel position="bottom-center" className="mb-6">
+            <AddNodeMenu />
+          </Panel>
+        )}
       </ReactFlow>
       {assistantOpen && (
         <AssistantPanel workflowId={workflowId} workflowName={workflowName} disabled={isExecuting} onClose={() => setAssistantOpen(false)} />

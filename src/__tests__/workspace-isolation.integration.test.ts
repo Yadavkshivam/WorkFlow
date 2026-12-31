@@ -191,6 +191,27 @@ describeDb('workspace isolation', () => {
     await expect(getWorkflowRuns(teamWorkflow.id)).resolves.toEqual(expect.any(Array));
   });
 
+  it('keeps the keys of HTTP steps from viewers, also in runs (BUG-18)', async () => {
+    actAs('user_dave', { ...ACME, orgRole: 'org:admin' });
+    const id = await createWorkflow('With a key');
+    const nodes = [{ id: 'h', type: 'httpNode', position: { x: 0, y: 0 }, data: { method: 'GET', url: 'http://127.0.0.1:1/?token=SUPERSECRET', headers: 'Authorization: Bearer SUPERSECRET' } }];
+    expect((await saveCanvas(id, nodes, [])).status).toBe(200);
+    const { runId } = await (await executeWorkflow(executeRequest(id, nodes, []))).json();
+    await waitForRun(runId);
+    const read = async () => {
+      const response = await getRun(new Request(`http://localhost/api/execute?runId=${runId}`));
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    expect(await read()).toContain('Bearer SUPERSECRET'); // who may change it needs it
+
+    actAs('user_frank', { ...ACME, orgRole: 'org:viewer' });
+    const seen = await read();
+    expect(seen).not.toContain('SUPERSECRET');
+    expect(JSON.parse(seen).workflow.nodes[0].data).toEqual(expect.objectContaining({ method: 'GET', headers: 'Authorization: ••••••', executionStatus: 'failed' }));
+    expect(JSON.stringify(await getWorkflowRuns(id))).not.toContain('SUPERSECRET');
+  });
+
   it('records an audit entry when a workflow is deleted', async () => {
     actAs('user_dave', { ...ACME, orgRole: 'org:admin' });
     const id = await createWorkflow('To delete');

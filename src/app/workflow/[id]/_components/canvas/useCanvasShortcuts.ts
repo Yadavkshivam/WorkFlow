@@ -3,8 +3,9 @@
 import { useEffect } from 'react';
 
 /** ⌘Z / ⇧⌘Z for undo/redo and Delete/Backspace for the selection, outside text fields. */
-export function useCanvasShortcuts({ undo, redo, deleteSelection }: { undo: () => void; redo: () => void; deleteSelection: () => void }) {
+export function useCanvasShortcuts({ enabled = true, undo, redo, deleteSelection }: { enabled?: boolean; undo: () => void; redo: () => void; deleteSelection: () => void }) {
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
@@ -22,5 +23,5 @@ export function useCanvasShortcuts({ undo, redo, deleteSelection }: { undo: () =
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelection, redo, undo]);
+  }, [enabled, deleteSelection, redo, undo]);
 }

@@ -60,6 +60,22 @@ describeDb('workspace lifecycle', () => {
     expect(await db.auditLog.count({ where: { workspaceId: workspace.id, action: 'workspace.exported' } })).toBe(1);
   });
 
+  it('leaves the keys of HTTP steps out of every copy of the steps (BUG-21)', async () => {
+    personal('user_exp');
+    const { workspace } = await getActiveWorkspace();
+    const nodes = [{ id: 'h', type: 'httpNode', position: { x: 0, y: 0 }, data: { method: 'POST', url: 'https://api.example.com/x?token=SUPERSECRET', headers: 'Authorization: Bearer SUPERSECRET', body: '{"key":"SUPERSECRET"}' } }];
+    const owned = { workspaceId: workspace.id, userId: 'user_exp' };
+    const workflow = await db.workflow.create({ data: { ...owned, name: 'Sender', nodes, edges: [], undo: { nodes, edges: [] } } });
+    await db.workflowApp.create({ data: { workspaceId: workspace.id, workflowId: workflow.id, slug: 'sender', name: 'Sender', createdById: 'user_exp', versions: { create: { workspaceId: workspace.id, version: 1, nodes, edges: [], inputSchema: [], publishedById: 'user_exp' } } } });
+    await db.workflowRun.create({ data: { ...owned, workflowId: workflow.id, status: 'success', scope: 'full', definition: { nodes, edges: [] } } });
+
+    const text = await (await exportRoute()).text();
+    expect(text).not.toContain('SUPERSECRET');
+    const body = JSON.parse(text);
+    const safe = expect.objectContaining({ id: 'h', data: expect.objectContaining({ method: 'POST', url: 'https://api.example.com/••••••', headers: 'Authorization: ••••••' }) });
+    expect([body.workflows[0].nodes, body.appVersions[0].nodes, body.workflowRuns[0].definition.nodes]).toEqual([[safe], [safe], [safe]]);
+  });
+
   it('only lets owners export', async () => {
     inOrg('user_admin', 'org:admin');
     expect((await exportRoute()).status).toBe(403);
