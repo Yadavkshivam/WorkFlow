@@ -20,8 +20,8 @@ export default async function LeadSettingsPage() {
   });
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
-      <div className="border-b border-zinc-800/60 px-8 py-6 flex items-center gap-4">
+    <div className="min-h-full bg-zinc-950 text-white">
+      <div className="border-b border-zinc-800/60 px-4 sm:px-8 py-6 flex items-center gap-4">
         <Link href={`/w/${workspace.slug}/leads`} className="text-zinc-500 hover:text-white" aria-label="Back to leads">
           <ArrowLeft className="w-5 h-5" />
         </Link>
@@ -30,7 +30,7 @@ export default async function LeadSettingsPage() {
           <p className="text-xs text-zinc-500 mt-1">Where leads come from, and the context the AI uses to score them and draft follow-ups.</p>
         </div>
       </div>
-      <div className="px-8 py-8 max-w-4xl space-y-10">
+      <div className="px-4 sm:px-8 py-8 max-w-4xl space-y-10">
         <section>
           <h2 className="text-lg font-semibold mb-3">Sources</h2>
           <LeadSourcesManager

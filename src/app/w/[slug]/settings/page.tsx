@@ -28,9 +28,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const organizationsEnabled = process.env.NEXT_PUBLIC_CLERK_ORGANIZATIONS_ENABLED === "true";
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <PageHeader title="Settings" />
-      <div className="px-8 py-8 max-w-5xl space-y-10">
+      <div className="px-4 sm:px-8 py-8 max-w-5xl space-y-10">
         <section>
           <h2 className="text-lg font-semibold">Workspace</h2>
           <dl className="mt-3 grid grid-cols-[160px_1fr] gap-y-2 text-sm">
@@ -79,24 +79,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
         <section>
           <h2 className="text-lg font-semibold">Members</h2>
-          <table className="mt-3 w-full text-sm">
-            <thead className="text-left text-zinc-500">
-              <tr className="border-b border-zinc-800">
-                <th className="py-2 pr-4 font-medium">User</th>
-                <th className="py-2 pr-4 font-medium">Role</th>
-                <th className="py-2 font-medium">Joined</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((member) => (
-                <tr key={member.id} className="border-b border-zinc-900 text-zinc-300">
-                  <td className="py-2 pr-4 font-mono text-xs">{member.clerkUserId}</td>
-                  <td className="py-2 pr-4">{member.role.toLowerCase()}</td>
-                  <td className="py-2">{member.createdAt.toISOString().slice(0, 10)}</td>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-zinc-500">
+                <tr className="border-b border-zinc-800">
+                  <th className="py-2 pr-4 font-medium">User</th>
+                  <th className="py-2 pr-4 font-medium">Role</th>
+                  <th className="py-2 font-medium">Joined</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr key={member.id} className="border-b border-zinc-900 text-zinc-300">
+                    <td className="py-2 pr-4 font-mono text-xs">{member.clerkUserId}</td>
+                    <td className="py-2 pr-4">{member.role.toLowerCase()}</td>
+                    <td className="py-2">{member.createdAt.toISOString().slice(0, 10)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {!isOrgWorkspace ? (
             <p className="mt-3 text-sm text-zinc-500">
               {organizationsEnabled

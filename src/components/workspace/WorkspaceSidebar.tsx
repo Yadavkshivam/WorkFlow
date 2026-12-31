@@ -31,29 +31,32 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+export type WorkspaceSidebarProps = {
+  slug: string;
+  workspaceName: string;
+  role: string;
+  organizationsEnabled: boolean;
+  apps?: { slug: string; name: string; icon: string }[];
+};
+
+/** What is in the menu. WorkspaceShell puts it beside the page, or in a drawer on small screens. */
 export function WorkspaceSidebar({
   slug,
   workspaceName,
   role,
   organizationsEnabled,
   apps = [],
-}: {
-  slug: string;
-  workspaceName: string;
-  role: string;
-  organizationsEnabled: boolean;
-  apps?: { slug: string; name: string; icon: string }[];
-}) {
+}: WorkspaceSidebarProps) {
   const pathname = usePathname();
   const base = `/w/${slug}`;
 
   return (
-    <aside className="w-64 shrink-0 flex flex-col border-r border-zinc-800 bg-zinc-900">
+    <>
       <div className="p-6 flex items-center gap-2">
         <div className="w-8 h-8 bg-white rounded-md flex items-center justify-center">
           <LayoutGrid className="w-5 h-5 text-black" />
         </div>
-        <h1 className="text-xl font-bold text-white tracking-tight">NextFlow</h1>
+        <p className="text-xl font-bold text-white tracking-tight">NextFlow</p>
       </div>
 
       <div className="px-4 pb-4">
@@ -79,6 +82,7 @@ export function WorkspaceSidebar({
             <Link
               key={label}
               href={target}
+              aria-current={active ? "page" : undefined}
               className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
                 active
                   ? "bg-zinc-800 text-white"
@@ -110,6 +114,7 @@ export function WorkspaceSidebar({
                 <Link
                   key={app.slug}
                   href={target}
+                  aria-current={active ? "page" : undefined}
                   className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
                     active ? "bg-pink-500/15 text-pink-200" : "text-zinc-400 hover:text-white hover:bg-zinc-800/60"
                   }`}
@@ -127,6 +132,6 @@ export function WorkspaceSidebar({
         <UserButton />
         <span className="text-sm font-medium text-zinc-300">My Account</span>
       </div>
-    </aside>
+    </>
   );
 }

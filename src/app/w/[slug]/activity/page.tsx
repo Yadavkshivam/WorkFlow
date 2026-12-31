@@ -28,9 +28,9 @@ export default async function ActivityPage() {
   });
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <PageHeader title="Activity" description="Sensitive actions in this workspace, newest first." />
-      <div className="px-8 py-8 max-w-5xl">
+      <div className="px-4 sm:px-8 py-8 max-w-5xl">
         {canExport && (
           <form method="get" action="/api/audit-log/export" className="mb-6 flex flex-wrap items-end gap-3 text-sm">
             <label className="flex flex-col gap-1 text-zinc-400">
@@ -72,26 +72,28 @@ export default async function ActivityPage() {
         {entries.length === 0 ? (
           <EmptyState>No activity yet. Deletes, approvals, exports and member changes appear here.</EmptyState>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-zinc-500">
-              <tr className="border-b border-zinc-800">
-                <th className="py-2 pr-4 font-medium">When (UTC)</th>
-                <th className="py-2 pr-4 font-medium">Action</th>
-                <th className="py-2 pr-4 font-medium">Target</th>
-                <th className="py-2 font-medium">Actor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr key={entry.id} className="border-b border-zinc-900 text-zinc-300">
-                  <td className="py-2 pr-4 whitespace-nowrap">{entry.createdAt.toISOString().replace("T", " ").slice(0, 16)}</td>
-                  <td className="py-2 pr-4 font-mono text-xs">{entry.action}</td>
-                  <td className="py-2 pr-4">{entry.targetType}{entry.targetId ? ` · ${entry.targetId}` : ""}</td>
-                  <td className="py-2 font-mono text-xs text-zinc-500">{entry.actorId}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-zinc-500">
+                <tr className="border-b border-zinc-800">
+                  <th className="py-2 pr-4 font-medium">When (UTC)</th>
+                  <th className="py-2 pr-4 font-medium">Action</th>
+                  <th className="py-2 pr-4 font-medium">Target</th>
+                  <th className="py-2 font-medium">Actor</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr key={entry.id} className="border-b border-zinc-900 text-zinc-300">
+                    <td className="py-2 pr-4 whitespace-nowrap">{entry.createdAt.toISOString().replace("T", " ").slice(0, 16)}</td>
+                    <td className="py-2 pr-4 font-mono text-xs">{entry.action}</td>
+                    <td className="py-2 pr-4">{entry.targetType}{entry.targetId ? ` · ${entry.targetId}` : ""}</td>
+                    <td className="py-2 font-mono text-xs text-zinc-500">{entry.actorId}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

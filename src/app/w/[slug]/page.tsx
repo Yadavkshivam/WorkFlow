@@ -21,12 +21,12 @@ export default async function WorkspaceOverviewPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <PageHeader
         title={workspace.name}
         description={`${memberCount} member${memberCount === 1 ? "" : "s"} · ${workspace.plan} plan · you are ${role.toLowerCase()}`}
       />
-      <div className="px-8 py-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-6xl">
+      <div className="px-4 sm:px-8 py-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-6xl">
         {modules.map((module) => (
           <Link
             key={module.title}

@@ -71,9 +71,9 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
   const memberOptions = members.map((member) => ({ userId: member.userId, name: member.name }));
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={lead.qualificationStatus === "PENDING"} />
-      <div className="border-b border-zinc-800/60 px-8 py-6 flex flex-wrap items-center gap-4">
+      <div className="border-b border-zinc-800/60 px-4 sm:px-8 py-6 flex flex-wrap items-center gap-4">
         <Link href={`/w/${workspace.slug}/leads`} className="text-zinc-500 hover:text-white" aria-label="Back to leads">
           <ArrowLeft className="w-5 h-5" />
         </Link>
@@ -97,7 +97,7 @@ export default async function LeadPage({ params }: { params: Promise<{ slug: str
         />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 px-8 py-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 px-4 sm:px-8 py-6">
         <div className="space-y-6">
           <section className="rounded-xl border border-zinc-800 p-4">
             <h2 className="text-sm font-semibold mb-3">Qualification</h2>

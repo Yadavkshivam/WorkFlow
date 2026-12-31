@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Create' };
 export default async function CreatePage({ searchParams }: { searchParams: Promise<{ workflow?: string | string[] }> }) {
   const { workspace, role } = await requireWorkspace('VIEWER');
   if (!hasRole(role, 'OPERATOR')) {
-    return <p className="mx-auto max-w-3xl px-8 py-10 text-zinc-400">Your role can use published apps but not create them. Ask an Admin for access.</p>;
+    return <p className="mx-auto max-w-3xl px-4 sm:px-8 py-10 text-zinc-400">Your role can use published apps but not create them. Ask an Admin for access.</p>;
   }
 
   const { workflow } = await searchParams;

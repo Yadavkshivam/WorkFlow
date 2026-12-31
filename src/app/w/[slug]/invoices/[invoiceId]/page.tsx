@@ -73,9 +73,9 @@ export default async function InvoiceReviewPage({ params }: { params: Promise<{ 
   const lineMatches = po ? matchLines(invoice.lines, po.lines) : [];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={processing} />
-      <div className="border-b border-zinc-800/60 px-8 py-6 flex flex-wrap items-center gap-4">
+      <div className="border-b border-zinc-800/60 px-4 sm:px-8 py-6 flex flex-wrap items-center gap-4">
         <Link href={base} className="text-zinc-500 hover:text-white" aria-label="Back to invoices">
           <ArrowLeft className="w-5 h-5" />
         </Link>
@@ -92,7 +92,7 @@ export default async function InvoiceReviewPage({ params }: { params: Promise<{ 
         <StatusChip status={invoice.status} />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 px-8 py-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 px-4 sm:px-8 py-6">
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden min-h-[70vh]">
           {invoice.document.mimeType === "application/pdf" ? (
             <iframe src={documentUrl} title="Invoice document" className="w-full h-[80vh] bg-white" />
@@ -206,34 +206,36 @@ export default async function InvoiceReviewPage({ params }: { params: Promise<{ 
               <p className="text-xs text-zinc-500 mb-3">
                 {po.vendorName} · {po.currency} {po.total.toFixed(2)} · tolerance per unit price: 2% or 1.00, whichever is smaller
               </p>
-              <table className="w-full text-xs">
-                <thead className="text-left text-zinc-500">
-                  <tr>
-                    <th className="pb-1 pr-2 font-medium">Invoice line</th>
-                    <th className="pb-1 pr-2 font-medium">PO line</th>
-                    <th className="pb-1 pr-2 font-medium text-right">Qty (inv / PO)</th>
-                    <th className="pb-1 font-medium text-right">Unit price (inv / PO)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lineMatches.map((match) => {
-                    const qtyOver = match.quantityDiff?.gt(0);
-                    const priceOff = match.unitPriceDiff && match.poLine?.unitPrice && match.unitPriceDiff.abs().gt(poTolerance(match.poLine.unitPrice));
-                    return (
-                      <tr key={match.invoiceLine.position} className="border-t border-zinc-900">
-                        <td className="py-1.5 pr-2">{match.invoiceLine.position + 1}. {match.invoiceLine.description}</td>
-                        <td className={`py-1.5 pr-2 ${match.poLine ? "" : "text-amber-300"}`}>{match.poLine?.description ?? "No matching PO line"}</td>
-                        <td className={`py-1.5 pr-2 text-right font-mono ${qtyOver ? "text-red-300" : ""}`}>
-                          {match.invoiceLine.quantity?.toString() ?? "—"} / {match.poLine?.quantity?.toString() ?? "—"}
-                        </td>
-                        <td className={`py-1.5 text-right font-mono ${priceOff ? "text-red-300" : ""}`}>
-                          {match.invoiceLine.unitPrice?.toFixed(2) ?? "—"} / {match.poLine?.unitPrice?.toFixed(2) ?? "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-left text-zinc-500">
+                    <tr>
+                      <th className="pb-1 pr-2 font-medium">Invoice line</th>
+                      <th className="pb-1 pr-2 font-medium">PO line</th>
+                      <th className="pb-1 pr-2 font-medium text-right">Qty (inv / PO)</th>
+                      <th className="pb-1 font-medium text-right">Unit price (inv / PO)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lineMatches.map((match) => {
+                      const qtyOver = match.quantityDiff?.gt(0);
+                      const priceOff = match.unitPriceDiff && match.poLine?.unitPrice && match.unitPriceDiff.abs().gt(poTolerance(match.poLine.unitPrice));
+                      return (
+                        <tr key={match.invoiceLine.position} className="border-t border-zinc-900">
+                          <td className="py-1.5 pr-2">{match.invoiceLine.position + 1}. {match.invoiceLine.description}</td>
+                          <td className={`py-1.5 pr-2 ${match.poLine ? "" : "text-amber-300"}`}>{match.poLine?.description ?? "No matching PO line"}</td>
+                          <td className={`py-1.5 pr-2 text-right font-mono ${qtyOver ? "text-red-300" : ""}`}>
+                            {match.invoiceLine.quantity?.toString() ?? "—"} / {match.poLine?.quantity?.toString() ?? "—"}
+                          </td>
+                          <td className={`py-1.5 text-right font-mono ${priceOff ? "text-red-300" : ""}`}>
+                            {match.invoiceLine.unitPrice?.toFixed(2) ?? "—"} / {match.poLine?.unitPrice?.toFixed(2) ?? "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : null}
         </section>

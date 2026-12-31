@@ -47,10 +47,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const pending = leads.some((lead) => lead.qualificationStatus === "PENDING");
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={pending} />
       <PageHeader title="Leads" description="Capture, qualify and follow up. Drag a card to change its stage." />
-      <div className="px-8 py-8 space-y-6">
+      <div className="px-4 sm:px-8 py-8 space-y-6">
         <div className="flex flex-wrap items-center gap-2">
           <Link href={params.mine === "1" ? base : `${base}?mine=1`} className={`px-3 py-1.5 rounded-full text-xs border ${params.mine === "1" ? "border-white text-white" : "border-zinc-700 text-zinc-400 hover:text-white"}`}>
             My leads

@@ -6,7 +6,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import CanvasWrapper from "./_components/Canvas";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { HistoryPanel } from "./_components/HistoryPanel";
+import { HistorySidebar } from "./_components/HistorySidebar";
 import { normalizeWorkflowGraph } from "@/lib/workflow-normalize";
 import { overlayRunOnNodes } from "@/lib/execution/run-view";
 import { buildSampleWorkflowGraph, isBrokenSampleWorkflow } from "@/lib/sample-workflow";
@@ -92,7 +92,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
 
   return (
     <>
-      <div className="flex-1 relative">
+      <div className="flex-1 min-w-0 relative">
         <CanvasWrapper
           workflowId={workflow.id}
           workflowName={workflow.name}
@@ -101,14 +101,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
         />
       </div>
 
-      <aside className="w-80 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-col z-10">
-        <div className="p-4 border-b border-zinc-200 dark:border-zinc-800">
-          <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">
-            Workflow History
-          </h2>
-        </div>
-        <HistoryPanel runs={workflow.runs} />
-      </aside>
+      <HistorySidebar runs={workflow.runs} />
     </>
   );
 }
@@ -135,16 +128,17 @@ export default async function WorkflowPage({
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden">
+    <div className="flex h-dvh w-full overflow-hidden">
       {/* Nav header — renders instantly using the fast meta query */}
       <div className="absolute top-4 left-4 z-10 flex items-center gap-4 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-sm">
         <Link
           href={backHref}
+          aria-label="Back to Workflows"
           className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
         </Link>
-        <span className="max-w-[15rem] truncate font-semibold text-zinc-900 dark:text-zinc-100" title={workflowMeta.name}>
+        <span className="max-w-[38vw] sm:max-w-[15rem] truncate font-semibold text-zinc-900 dark:text-zinc-100" title={workflowMeta.name}>
           {workflowMeta.name}
         </span>
       </div>

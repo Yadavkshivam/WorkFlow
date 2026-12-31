@@ -359,7 +359,7 @@ export function AppRunner({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10 text-white">
+    <div className="mx-auto max-w-6xl px-4 sm:px-8 py-10 text-white">
       <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-pink-500/30 bg-pink-500/15">

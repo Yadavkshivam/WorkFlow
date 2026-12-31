@@ -90,7 +90,7 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
   return (
     <div className="space-y-6">
       {/* Toolbar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-500">{initialWorkflows.length} workflow{initialWorkflows.length !== 1 ? 's' : ''}</p>
         {canEdit && <div className="flex items-center gap-2">
         <div className="relative group">
@@ -102,8 +102,8 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
             {templateBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LayoutTemplate className="w-4 h-4" />}
             From template
           </button>
-          <div className="absolute right-0 top-full pt-2 hidden group-hover:block group-focus-within:block z-20">
-            <div className="w-80 rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-xl">
+          <div className="absolute left-0 top-full pt-2 hidden sm:left-auto sm:right-0 group-hover:block group-focus-within:block z-20">
+            <div className="w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-xl">
               {WORKFLOW_TEMPLATES.map((template) => (
                 <button
                   key={template.id}
@@ -174,11 +174,12 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
 
                   {/* Actions — viewers are read-only (the server enforces this too) */}
                   {canEdit && <div
-                    className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
                       onClick={() => { setEditingId(wf.id); setEditName(wf.name); }}
+                      aria-label={`Rename ${wf.name}`}
                       className="p-1.5 text-zinc-500 hover:text-zinc-200 rounded-md hover:bg-zinc-800 transition-colors"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -186,6 +187,7 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
                     <button
                       onClick={() => handleDelete(wf.id)}
                       disabled={deletingId === wf.id}
+                      aria-label={`Delete ${wf.name}`}
                       className="p-1.5 text-zinc-500 hover:text-red-400 rounded-md hover:bg-red-900/20 transition-colors"
                     >
                       {deletingId === wf.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}

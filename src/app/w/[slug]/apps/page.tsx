@@ -14,7 +14,7 @@ export default async function AppsPage() {
   const base = `/w/${workspace.slug}`;
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10 text-white">
+    <div className="mx-auto max-w-6xl px-4 sm:px-8 py-10 text-white">
       <h1 className="text-3xl font-bold tracking-tight">Apps</h1>
       <p className="mt-2 max-w-2xl text-sm text-zinc-400">
         Workflows published as tools for the whole workspace. People fill in a form and get the result; they never need the canvas.

@@ -109,7 +109,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges 
   const selectedNodeIds = nodes.filter((node) => node.selected).map((node) => node.id);
 
   return (
-    <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
+    <div className="w-full h-full relative bg-zinc-50 dark:bg-zinc-950">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -123,10 +123,10 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges 
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={16} size={1} color="#a1a1aa" />
-        <MiniMap className="!bottom-6 !right-6 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-sm" />
+        <MiniMap className="max-lg:hidden !bottom-6 !right-6 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-sm" />
         <Controls className="!bottom-6 !left-6" showInteractive={false} />
 
-        <Panel position="top-right" className="m-4 max-w-[calc(100%-22rem)]">
+        <Panel position="top-right" className="!mt-20 max-w-[calc(100%-2rem)] xl:!mt-4 xl:max-w-[calc(100%-22rem)]">
           <CanvasToolbar
             assistantOpen={assistantOpen}
             onToggleAssistant={() => setAssistantOpen((open) => !open)}

@@ -143,7 +143,7 @@ export function AssistantPanel({
   };
 
   return (
-    <div className="absolute left-4 top-28 bottom-24 z-20 flex w-96 flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="absolute left-4 top-20 bottom-24 z-20 flex w-96 max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <span className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-zinc-100">
           <Sparkles className="h-4 w-4 text-pink-500" /> AI Assistant

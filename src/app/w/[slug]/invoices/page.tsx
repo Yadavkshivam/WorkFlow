@@ -72,10 +72,10 @@ export default async function InvoicesPage({
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white">
+    <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={processing} />
       <PageHeader title="Invoices" description="Upload invoices, review what the AI extracted, and fix exceptions before approval." />
-      <div className="px-8 py-8 max-w-6xl space-y-6">
+      <div className="px-4 sm:px-8 py-8 max-w-6xl space-y-6">
         {canEdit ? <InvoiceUploader slug={workspace.slug} /> : null}
         {canEdit ? <ExportButton slug={workspace.slug} approvedCount={approvedCount} /> : null}
 
@@ -111,50 +111,52 @@ export default async function InvoicesPage({
         {rows.length === 0 ? (
           <EmptyState>{params.q || params.status || params.exceptions ? "No invoices match these filters." : "No invoices yet. Upload one above to get started."}</EmptyState>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-zinc-500">
-              <tr className="border-b border-zinc-800">
-                <th className="py-2 pr-4 font-medium">Vendor</th>
-                <th className="py-2 pr-4 font-medium">Invoice #</th>
-                <th className="py-2 pr-4 font-medium">Date</th>
-                <th className="py-2 pr-4 font-medium text-right">Total</th>
-                <th className="py-2 pr-4 font-medium">Status</th>
-                <th className="py-2 pr-4 font-medium">Exceptions</th>
-                <th className="py-2 font-medium">Uploaded</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-b border-zinc-900 text-zinc-300 hover:bg-zinc-900/60">
-                  <td className="py-2 pr-4">
-                    <Link href={`${base}/${row.id}`} className="text-white hover:underline">
-                      {row.vendorName ?? <span className="text-zinc-500">{row.document.fileName}</span>}
-                    </Link>
-                  </td>
-                  <td className="py-2 pr-4 font-mono text-xs">{row.invoiceNumber ?? "—"}</td>
-                  <td className="py-2 pr-4 whitespace-nowrap">{formatDate(row.invoiceDate) || "—"}</td>
-                  <td className="py-2 pr-4 text-right font-mono text-xs whitespace-nowrap">
-                    {row.total ? `${row.currency ?? ""} ${row.total.toFixed(2)}` : "—"}
-                  </td>
-                  <td className="py-2 pr-4"><StatusChip status={row.status} /></td>
-                  <td className="py-2 pr-4 text-xs">
-                    {row.status === "FAILED" ? (
-                      <span className="text-red-300">{row.extractionError ?? "Extraction failed"}</span>
-                    ) : row.errors > 0 ? (
-                      <span className="text-red-300">{row.errors} error{row.errors === 1 ? "" : "s"}</span>
-                    ) : row.warnings > 0 ? (
-                      <span className="text-amber-300">{row.warnings} warning{row.warnings === 1 ? "" : "s"}</span>
-                    ) : row.status === "NEEDS_REVIEW" ? (
-                      <span className="text-emerald-300">None</span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="py-2 whitespace-nowrap text-xs text-zinc-500">{row.createdAt.toISOString().slice(0, 10)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-zinc-500">
+                <tr className="border-b border-zinc-800">
+                  <th className="py-2 pr-4 font-medium">Vendor</th>
+                  <th className="py-2 pr-4 font-medium">Invoice #</th>
+                  <th className="py-2 pr-4 font-medium">Date</th>
+                  <th className="py-2 pr-4 font-medium text-right">Total</th>
+                  <th className="py-2 pr-4 font-medium">Status</th>
+                  <th className="py-2 pr-4 font-medium">Exceptions</th>
+                  <th className="py-2 font-medium">Uploaded</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id} className="border-b border-zinc-900 text-zinc-300 hover:bg-zinc-900/60">
+                    <td className="py-2 pr-4">
+                      <Link href={`${base}/${row.id}`} className="text-white hover:underline">
+                        {row.vendorName ?? <span className="text-zinc-500">{row.document.fileName}</span>}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-4 font-mono text-xs">{row.invoiceNumber ?? "—"}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap">{formatDate(row.invoiceDate) || "—"}</td>
+                    <td className="py-2 pr-4 text-right font-mono text-xs whitespace-nowrap">
+                      {row.total ? `${row.currency ?? ""} ${row.total.toFixed(2)}` : "—"}
+                    </td>
+                    <td className="py-2 pr-4"><StatusChip status={row.status} /></td>
+                    <td className="py-2 pr-4 text-xs">
+                      {row.status === "FAILED" ? (
+                        <span className="text-red-300">{row.extractionError ?? "Extraction failed"}</span>
+                      ) : row.errors > 0 ? (
+                        <span className="text-red-300">{row.errors} error{row.errors === 1 ? "" : "s"}</span>
+                      ) : row.warnings > 0 ? (
+                        <span className="text-amber-300">{row.warnings} warning{row.warnings === 1 ? "" : "s"}</span>
+                      ) : row.status === "NEEDS_REVIEW" ? (
+                        <span className="text-emerald-300">None</span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="py-2 whitespace-nowrap text-xs text-zinc-500">{row.createdAt.toISOString().slice(0, 10)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
