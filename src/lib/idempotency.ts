@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { asJson } from '@/lib/json';
 
 // Idempotency-Key support for public write APIs (same contract as Stripe's):
 // - First request with a key runs normally; its response is stored for 24 h.
@@ -90,7 +91,7 @@ export async function withIdempotency(
   } else {
     await db.idempotencyKey.update({
       where,
-      data: { responseStatus: result.status, responseBody: result.body == null ? Prisma.JsonNull : (result.body as Prisma.InputJsonValue) },
+      data: { responseStatus: result.status, responseBody: result.body == null ? Prisma.JsonNull : asJson(result.body) },
     });
   }
   return json(result.status, result.body);

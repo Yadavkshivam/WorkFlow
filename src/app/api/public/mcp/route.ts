@@ -4,6 +4,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import { authenticateApiKey } from '@/modules/apps/api-keys';
 import { handleMcpMessage } from '@/modules/apps/mcp';
 import { readBodyLimited } from '@/lib/request-body';
+import { parseJson } from '@/lib/json';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     }
     let body: unknown = null;
     try {
-      body = JSON.parse(text);
+      body = parseJson(text);
     } catch {
       body = null;
     }

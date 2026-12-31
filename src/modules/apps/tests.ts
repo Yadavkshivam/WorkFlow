@@ -10,6 +10,7 @@ import { parseInputSchema, resultFromRun } from './graph';
 import { publishApp, startAppRunAs, type PublishSettings } from './service';
 import { checkAll, expectationSchema, type Expectation } from './test-checks';
 import { asRecord } from '@/lib/execution/node-data';
+import { asJson } from '@/lib/json';
 
 // Test cases ("evals") for a published app: saved inputs plus checks on the
 // result. Test runs approve human reviews automatically and skip side effects
@@ -42,8 +43,8 @@ export async function createTestCase(ctx: { workspaceId: string; userId: string 
       workspaceId: ctx.workspaceId,
       appId,
       name: parsed.name,
-      inputs: validation.values as Prisma.InputJsonValue,
-      expectations: parsed.expectations as Prisma.InputJsonValue,
+      inputs: asJson(validation.values),
+      expectations: asJson(parsed.expectations),
       createdById: ctx.userId,
     },
     select: { id: true },
@@ -124,7 +125,7 @@ export async function listTestCases(workspaceId: string, appId: string) {
         lastStatus = 'failed';
         lastDetails = { error: failed?.error ?? `The run ended with status "${run.status}".` };
       }
-      await db.appTestCase.update({ where: { id: testCase.id }, data: { lastStatus, lastDetails: lastDetails as Prisma.InputJsonValue } });
+      await db.appTestCase.update({ where: { id: testCase.id }, data: { lastStatus, lastDetails: asJson(lastDetails) } });
       testCase.lastStatus = lastStatus;
       testCase.lastDetails = lastDetails as Prisma.JsonValue;
     }

@@ -1,6 +1,7 @@
 import 'server-only';
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { asJson } from '@/lib/json';
 
 const MAX_RECORD_BYTES = 200_000;
 
@@ -22,7 +23,7 @@ export async function saveAppRecord(input: {
   collection: string;
   data: Record<string, unknown>;
 }) {
-  const data = compact(input.data) as Prisma.InputJsonValue;
+  const data = asJson(compact(input.data));
   if (JSON.stringify(data).length > MAX_RECORD_BYTES) throw new Error('Save record: the value is larger than 200 KB.');
   // A resumed or retried run must not save the same step's record twice.
   const existingFor = () =>

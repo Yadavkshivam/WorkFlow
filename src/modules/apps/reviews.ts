@@ -1,10 +1,10 @@
 import 'server-only';
-import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
 import { dispatchOrMarkFailed } from '@/lib/execution/runner';
+import { asJson } from '@/lib/json';
 
 export const reviewDecisionSchema = z.object({
   approved: z.boolean(),
@@ -79,7 +79,7 @@ export async function decideReview(
         decidedById: ctx.userId,
         decidedAt: new Date(),
         note: decision.note || null,
-        ...(edited ? { value: decision.value as Prisma.InputJsonValue } : {}),
+        ...(edited ? { value: asJson(decision.value) } : {}),
       },
     });
     if (count === 0) throw new ConflictError('This review was already decided.');

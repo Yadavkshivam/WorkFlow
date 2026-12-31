@@ -9,6 +9,7 @@ import {
   type InvoiceException,
 } from './checks';
 import { documentNumberKey } from './normalize';
+import { asJson } from '@/lib/json';
 
 const DUPLICATE_REASON_LABEL = {
   SAME_NUMBER: 'same vendor and invoice number',
@@ -122,7 +123,7 @@ export async function runInvoiceChecksIn(tx: Prisma.TransactionClient, invoiceId
 
   await tx.invoice.updateMany({
     where: { id: invoiceId, workspaceId },
-    data: { exceptions: exceptions as unknown as Prisma.InputJsonValue, purchaseOrderId: poMatch.purchaseOrderId },
+    data: { exceptions: asJson(exceptions), purchaseOrderId: poMatch.purchaseOrderId },
   });
 
   return { exceptions, poMatch };

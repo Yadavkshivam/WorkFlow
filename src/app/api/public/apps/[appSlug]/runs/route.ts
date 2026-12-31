@@ -8,6 +8,7 @@ import { startAppRunAs } from '@/modules/apps/service';
 import { withIdempotency } from '@/lib/idempotency';
 import { asRecord } from '@/lib/execution/node-data';
 import { readBodyLimited } from '@/lib/request-body';
+import { parseJson } from '@/lib/json';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -39,7 +40,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ appSlug
     if (text === null) return NextResponse.json({ error: 'Body too large' }, { status: 413 });
     let body: unknown = {};
     try {
-      body = text ? JSON.parse(text) : {};
+      body = text ? parseJson(text) : {};
     } catch {
       return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 });
     }

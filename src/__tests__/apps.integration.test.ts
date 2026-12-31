@@ -291,14 +291,20 @@ describeDb('published workflow apps', () => {
     const review = paused.reviews[0];
     expect(review.instructions).toContain('Vendor is Acme');
     expect(Object.keys(review.value).sort()).toEqual(['currency', 'date', 'document_number', 'total', 'vendor']);
+    // In the order of the design, through the review, the result and the record (BUG-8).
+    const designed = ['vendor', 'document_number', 'date', 'currency', 'total'];
+    expect(Object.keys(review.value)).toEqual(designed);
+    expect(Object.keys(paused.inputs)).toEqual(['document', 'notes']);
 
     await decideReview(review.id, { approved: true, value: { ...review.value, vendor: 'Acme Ltd' } });
     const finished = await waitForRun(paused.id);
     expect(finished.status).toBe('success');
     expect(finished.result.vendor).toBe('Acme Ltd');
+    expect(Object.keys(finished.result)).toEqual(designed);
 
     const records = ok(await loadAppRecords(docAppId));
     expect(records).toEqual([expect.objectContaining({ collection: 'documents', data: expect.objectContaining({ vendor: 'Acme Ltd' }) })]);
+    expect(Object.keys(records[0].data as object)).toEqual(designed);
   });
 
   it('runs test cases after publish without side effects', async () => {
@@ -472,6 +478,13 @@ describeDb('published workflow apps', () => {
     delete process.env.APP_URL;
     expect(accepted.status).toBe(202);
     const { runId, statusUrl } = await accepted.json();
+    // Characters the database can't store are left out, and never a server error (BUG-9).
+    const odd = await call(apiKey, { ...inputs, candidate: 'A\u0000da', resume: `${'x'.repeat(239)}😀` });
+    expect(odd.status).toBe(202);
+    const oddRun = await waitForRun((await odd.json()).runId);
+    expect([oddRun.status, oddRun.inputs.candidate]).toEqual(['success', 'Ada']);
+    const nowhere = await publicRun(new Request('http://localhost', { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: '{}' }), params({ appSlug: 'a\u0000' }));
+    expect([nowhere.status, (await nowhere.json()).error]).toEqual([422, expect.stringContaining("can't be stored")]);
     // The server listens on http://localhost here; people reach it at APP_URL.
     expect(statusUrl).toBe(`https://app.example.com/api/public/apps/runs/${runId}`);
 

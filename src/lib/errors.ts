@@ -32,3 +32,14 @@ export class ForbiddenError extends Error {
     super(message);
   }
 }
+
+/**
+ * Postgres refused a text: a NUL character, or JSON with half of a character.
+ * What comes in is cleaned (lib/json.ts); this is for the rest, such as an
+ * address with %00 in it. Trying again never helps, so it is no server error.
+ */
+export function isUnstorableText(error: unknown) {
+  const cause = error instanceof Error ? (error.cause as { originalCode?: unknown } | undefined) : undefined;
+  return ['22021', '22P05'].includes(String(cause?.originalCode));
+}
+export const UNSTORABLE_TEXT = 'There is a character in it that can\'t be stored. Remove invisible characters and try again.';

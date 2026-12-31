@@ -126,6 +126,7 @@ describeDb('creating tools from the Chrome extension', () => {
     expect(published.view.published).toEqual({ slug: 'rewriter', name: 'Rewriter', apiEnabled: false });
     expect((await answer(await publicApps(get(key)))).apps).toEqual([expect.objectContaining({ slug: 'rewriter', workflowId })]);
     expect((await answer(await publish(key, workflowId, { name: ' ' }), 422)).error).toBe('Give the app a name.');
+    expect((await answer(await publish(key, workflowId, { name: 'Re\u0000writer' }))).view.published.name).toBe('Rewriter'); // BUG-9
   });
 
   it('asks before changing a form people use, and keeps what else was chosen for the tool', async () => {

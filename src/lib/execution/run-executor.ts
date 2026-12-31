@@ -1,5 +1,4 @@
 import 'server-only';
-import type { Prisma } from '@prisma/client';
 import type { Edge, Node } from '@xyflow/react';
 import { db } from '@/lib/db';
 import {
@@ -9,6 +8,7 @@ import {
   type ReviewDecision,
   type RunState,
 } from '@/lib/execution/engine';
+import { asJson } from '@/lib/json';
 
 // Executes a WorkflowRun row. Kept free of Next.js imports so the Trigger.dev
 // task can use it too. All progress lives on the run row; the saved workflow
@@ -44,10 +44,6 @@ const HEARTBEAT_MS = 60_000;
 const LONGEST_STEP_MS = 2 * 60 * 60_000;
 
 const SKIPPED = { status: 'skipped' as const, waiting: [], error: undefined };
-
-function json(value: unknown) {
-  return value as Prisma.InputJsonValue;
-}
 
 export async function executeRun(payload: ExecuteRunPayload, { heartbeatMs = HEARTBEAT_MS, longestStepMs = LONGEST_STEP_MS } = {}) {
   const runWhere = { id: payload.runId, workspaceId: payload.workspaceId, workflowId: payload.workflowId };
@@ -89,8 +85,8 @@ export async function executeRun(payload: ExecuteRunPayload, { heartbeatMs = HEA
       where: ownRun,
       data: {
         status,
-        nodeDetails: json(details),
-        ...(state ? { state: json(state), outputs: json(serializeOutputs(new Map(Object.entries(state.outputs)))) } : {}),
+        nodeDetails: asJson(details),
+        ...(state ? { state: asJson(state), outputs: asJson(serializeOutputs(new Map(Object.entries(state.outputs)))) } : {}),
         completedAt: done && status !== 'waiting' ? new Date() : null,
         duration: done ? Date.now() - startedAt : null,
       },
@@ -140,7 +136,7 @@ export async function executeRun(payload: ExecuteRunPayload, { heartbeatMs = HEA
             nodeId: item.nodeId,
             title: item.title.slice(0, 200),
             instructions: item.instructions.slice(0, 2_000) || null,
-            value: json(item.value ?? null),
+            value: asJson(item.value ?? null),
           })),
           skipDuplicates: true,
         });

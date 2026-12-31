@@ -8,6 +8,7 @@ import { validateInputs } from './fields';
 import { parseInputSchema } from './graph';
 import { startAppRunAs } from './service';
 import { logger } from '@/lib/logger';
+import { asJson } from '@/lib/json';
 
 export const SCHEDULE_INTERVALS = ['hourly', 'daily', 'weekly'] as const;
 export type ScheduleInterval = (typeof SCHEDULE_INTERVALS)[number];
@@ -56,7 +57,7 @@ export async function updateTriggerSettings(ctx: { workspaceId: string; userId: 
   if (settings.scheduleInterval) {
     const validation = validateInputs(parseInputSchema(app.currentVersion.inputSchema), settings.scheduleInputs);
     if (!validation.ok) return { ok: false as const, fieldErrors: validation.fieldErrors };
-    scheduleInputs = validation.values as Prisma.InputJsonValue;
+    scheduleInputs = asJson(validation.values);
   }
 
   const keepTiming = settings.scheduleInterval && settings.scheduleInterval === app.scheduleInterval && app.nextScheduledAt;

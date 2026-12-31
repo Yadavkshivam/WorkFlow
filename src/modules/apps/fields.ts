@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { asRecord } from '@/lib/execution/node-data';
+import { storable } from '@/lib/json';
 
 // One input definition, four uses: the Request Inputs node on the canvas, the
 // generated form of a published app, server-side validation of a run, and the
@@ -220,9 +221,7 @@ export type ValidationResult =
 // Validates submitted values against the published fields. Unknown keys are
 // dropped; values come back typed (numbers, booleans, string lists).
 export function validateInputs(fields: PublishedField[], submitted: unknown): ValidationResult {
-  const source = submitted && typeof submitted === 'object' && !Array.isArray(submitted)
-    ? (submitted as Record<string, unknown>)
-    : {};
+  const source = storable(asRecord(submitted));
   const values: InputValues = {};
   const fieldErrors: Record<string, string> = {};
 

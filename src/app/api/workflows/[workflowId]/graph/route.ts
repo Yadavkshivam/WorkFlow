@@ -3,6 +3,7 @@ import { requireWorkspace } from '@/lib/auth/workspace';
 import { errorResponse } from '@/lib/api-errors';
 import { readBodyLimited } from '@/lib/request-body';
 import { saveGraph, saveGraphSchema } from '@/modules/workflows/graph';
+import { parseJson } from '@/lib/json';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +20,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ workflow
     if (text === null) return NextResponse.json({ error: 'This workflow is too large to save. Remove large test files.' }, { status: 413 });
     let body: unknown = null;
     try {
-      body = JSON.parse(text);
+      body = parseJson(text);
     } catch {
       return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 });
     }

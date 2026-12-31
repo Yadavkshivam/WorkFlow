@@ -6,6 +6,8 @@ import { findActiveSource } from '@/modules/leads/sources';
 import { QuotaExceededError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { readBodyLimited } from '@/lib/request-body';
+import { parseJson } from '@/lib/json';
+import { asRecord } from '@/lib/execution/node-data';
 
 export const runtime = 'nodejs';
 
@@ -26,7 +28,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
 
   let body: Record<string, unknown>;
   try {
-    body = JSON.parse(raw);
+    body = asRecord(parseJson(raw)); // null and lists are refused below
   } catch {
     return NextResponse.json({ error: 'Invalid submission.' }, { status: 400 });
   }

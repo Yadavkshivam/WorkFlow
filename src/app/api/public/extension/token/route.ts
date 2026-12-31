@@ -3,6 +3,7 @@ import { errorResponse } from '@/lib/api-errors';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { readBodyLimited } from '@/lib/request-body';
 import { exchangeCode, exchangeSchema } from '@/modules/apps/chrome';
+import { parseJson } from '@/lib/json';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     if (text === null) return refused(413, 'Request too large');
     let body: unknown = null;
     try {
-      body = JSON.parse(text);
+      body = parseJson(text);
     } catch {
       // Refused below, like any other body that is not a request.
     }

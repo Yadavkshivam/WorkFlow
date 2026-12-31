@@ -8,6 +8,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import { readBodyLimited } from '@/lib/request-body';
 import { ExtractionError } from '@/integrations/ai/errors';
 import { authenticateApiKey } from '@/modules/apps/api-keys';
+import { parseJson } from '@/lib/json';
 
 // The guided "Create" screen for the Chrome extension. The same modules as the
 // website's, with the same roles and limits; only for people who connected
@@ -61,7 +62,7 @@ export async function builderPost(
     if (text === null) return refused(413, 'Request too large');
     let body: unknown;
     try {
-      body = text ? JSON.parse(text) : {};
+      body = text ? parseJson(text) : {};
     } catch {
       return refused(400, 'Body must be JSON');
     }

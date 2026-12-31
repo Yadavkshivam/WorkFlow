@@ -8,6 +8,7 @@ import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyWebhookSignature } from '@/mo
 import { QuotaExceededError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { withIdempotency } from '@/lib/idempotency';
+import { parseJson } from '@/lib/json';
 
 export const runtime = 'nodejs';
 
@@ -47,7 +48,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ publicI
 
   let body: unknown;
   try {
-    body = JSON.parse(raw);
+    body = parseJson(raw);
   } catch {
     return NextResponse.json({ error: 'Body must be JSON.' }, { status: 400 });
   }
