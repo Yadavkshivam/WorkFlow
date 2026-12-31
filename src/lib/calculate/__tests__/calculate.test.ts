@@ -180,6 +180,34 @@ describe('attacks', () => {
     expect(calculationProblems([{ name: '__branch', formula: '1' }])).toHaveLength(1);
   });
 
+  // R-1: each of these passed every check on its own, and took the server down.
+  it('refuses lists that grow from line to line, and lists used too often, quickly', () => {
+    const started = Date.now();
+    const times = (what: string, count: number) => Array(count).fill(what).join(',');
+    const run = (formulas: string[], a: unknown) => () => calculate(formulas.map((formula, i) => ({ name: `p${i}`, formula })), { connected: [{ name: 'a', value: a }], inputs: {} });
+    const chain = (names: string[]) => names.map((name) => `positives(${times(name, 50)})`);
+    expect(run(chain(['a', 'p0', 'p1', 'p2']), Array(100).fill('1'))).toThrow('“p1”: This step works with too many numbers');
+    expect(run(chain(['a']).concat(`negatives(${times('p0', 50)})`), Array(100).fill('-1'))).not.toThrow(); // nothing in it
+    expect(run([`negatives(${times('a', 50)})`], Array(101).fill('-1'))).toThrow('more than 5000');
+
+    const long = Array(5_000).fill('123456789012345678901234567.891');
+    for (const formula of [`sum(${times('a', 50)})`, `count(${times('a', 50)})`, times('a', 40).split(',').map((name) => `sum(${name})`).join('+'), `max(${times('a', 50)})`]) expect(run([formula], long)).toThrow('too many numbers');
+    // Two hundred uses, spread over the calculations of one step.
+    expect(run(Array(4).fill(`max(${times('a', 50)})`), long)).toThrow('too many numbers');
+    expect(run(Array(20).fill(`sum(${times('a', 10)})`), long)).toThrow('“p2”: This step works with too many numbers');
+    // Results that are lists count too.
+    expect(run(Array(20).fill('positives(a)'), long)).toThrow('too many numbers');
+    expect(run(['sum(a)', 'average(a)', 'count(a)', 'min(a)', 'max(a)', 'sum(positives(a)) - sum(negatives(a))'], long)()).toEqual(expect.objectContaining({ results: expect.objectContaining({ p2: 5_000 }) }));
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it('reads a list once, however often it is used', () => {
+    let reads = 0;
+    const numbers = new Proxy(['1', '2'], { get: (target, key) => ((reads += key === '0' ? 1 : 0), Reflect.get(target, key)) });
+    const { results } = calculate([{ name: 'x', formula: 'sum(a) + sum(a, a) + max(a)' }], { connected: [{ name: 'a', value: numbers }], inputs: {} });
+    expect([results.x, reads]).toEqual([11, 1]);
+  });
+
   it('refuses very long, deep and large formulas quickly', () => {
     const started = Date.now();
     expect(fails('1+'.repeat(300))).toContain('too long');

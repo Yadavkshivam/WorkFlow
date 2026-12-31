@@ -1,5 +1,5 @@
 import { CalculationError, absolute, add, compare, divide, fromDigits, isWhole, multiply, negate, remainder, round, subtract, toPlain, type Num } from './fraction';
-import { percentOf, readItems, readNumber, toPlainCharacters } from './read-number';
+import { MAX_ITEMS, percentOf, readItems, readNumber, toPlainCharacters } from './read-number';
 
 // The formula language of the Calculate step, for example
 //   sum(numbers) - inputs.rent * 18%
@@ -256,11 +256,53 @@ function toCondition(value: Value): boolean {
   throw new CalculationError(`${value.kind === 'given' ? `“${value.name}”` : 'A number'} is not a yes/no value. Compare it with something, for example total > 100.`);
 }
 
-const itemsOf = (value: Value): Value[] => {
-  if (value.kind === 'list') return value.items.map((item) => ({ kind: 'number', value: item }));
-  if (value.kind === 'given') return readItems(value.value, value.name).map((item) => ({ kind: 'given', value: item, name: value.name }));
-  return [value];
-};
+/** How many numbers all lists of one Calculate step may hold together, each use counted. About a second of work. */
+export const MAX_WORK = 100_000;
+
+/**
+ * What one Calculate step has used so far. A formula of 500 characters can name
+ * a list 200 times, and each calculation can use the list made by the one
+ * before it, so a limit per list or per formula is not enough: 100 numbers
+ * would become 625 million in four lines.
+ */
+export class Work {
+  private left = MAX_WORK;
+  // Every given list is taken apart and read once, however often it is used.
+  private readonly items = new Map<unknown, unknown[]>();
+  private readonly numbers = new Map<unknown, Num[]>();
+
+  private spend(count: number) {
+    this.left -= count;
+    if (this.left < 0) throw new CalculationError(`This step works with too many numbers (at most ${MAX_WORK} in all its lists together). Use long lists fewer times.`);
+  }
+
+  private given(value: unknown, name: string) {
+    let items = this.items.get(value);
+    if (!items) this.items.set(value, (items = readItems(value, name)));
+    return items;
+  }
+
+  numbersOf(value: Value): Num[] {
+    if (value.kind === 'list') {
+      this.spend(value.items.length);
+      return value.items;
+    }
+    if (value.kind !== 'given') return [toNumber(value)];
+    const items = this.given(value.value, value.name);
+    this.spend(items.length);
+    let numbers = this.numbers.get(value.value);
+    if (!numbers) this.numbers.set(value.value, (numbers = items.map((item) => readNumber(item, value.name))));
+    return numbers;
+  }
+
+  countOf(value: Value): number {
+    if (value.kind === 'list') return value.items.length;
+    if (value.kind !== 'given') return 1;
+    const items = this.given(value.value, value.name);
+    this.spend(items.length);
+    return items.filter((item) => !isEmpty({ kind: 'given', value: item, name: value.name })).length;
+  }
+}
 
 const isEmpty = (value: Value) =>
   value.kind === 'list' ? value.items.length === 0
@@ -269,9 +311,13 @@ const isEmpty = (value: Value) =>
 const number = (value: Num): Value => ({ kind: 'number', value });
 const ZERO = fromDigits('0');
 
-function callFunction(name: FunctionName, args: Node[], lookup: Lookup): Value {
-  const value = (index: number) => evaluate(args[index], lookup);
-  const numbers = () => args.flatMap((arg) => itemsOf(evaluate(arg, lookup))).map(toNumber);
+function callFunction(name: FunctionName, args: Node[], lookup: Lookup, work: Work): Value {
+  const value = (index: number) => evaluate(args[index], lookup, work);
+  const numbers = () => args.flatMap((arg) => work.numbersOf(evaluate(arg, lookup, work)));
+  const list = (items: Num[]): Value => {
+    if (items.length > MAX_ITEMS) throw new CalculationError(`${name}() gives more than ${MAX_ITEMS} numbers.`);
+    return { kind: 'list', items };
+  };
   const some = () => {
     const list = numbers();
     if (list.length === 0) throw new CalculationError(`There are no numbers for ${name}().`);
@@ -281,7 +327,7 @@ function callFunction(name: FunctionName, args: Node[], lookup: Lookup): Value {
     case 'sum':
       return number(numbers().reduce(add, ZERO));
     case 'count':
-      return number(fromDigits(String(args.flatMap((arg) => itemsOf(evaluate(arg, lookup))).filter((item) => !isEmpty(item)).length)));
+      return number(fromDigits(String(args.reduce((total, arg) => total + work.countOf(evaluate(arg, lookup, work)), 0))));
     case 'average': {
       const list = some();
       return number(divide(list.reduce(add, ZERO), fromDigits(String(list.length))));
@@ -298,9 +344,9 @@ function callFunction(name: FunctionName, args: Node[], lookup: Lookup): Value {
       return number(round(toNumber(value(0)), Number(decimals.n)));
     }
     case 'positives':
-      return { kind: 'list', items: numbers().filter((item) => compare(item, ZERO) > 0) };
+      return list(numbers().filter((item) => compare(item, ZERO) > 0));
     case 'negatives':
-      return { kind: 'list', items: numbers().filter((item) => compare(item, ZERO) < 0) };
+      return list(numbers().filter((item) => compare(item, ZERO) < 0));
     case 'if':
       return toCondition(value(0)) ? value(1) : value(2);
     case 'ifempty': {
@@ -316,7 +362,7 @@ const COMPARISONS = new Map<string, (order: number) => boolean>([
 ]);
 const ARITHMETIC = new Map([['+', add], ['-', subtract], ['*', multiply], ['/', divide], ['%', remainder]]);
 
-export function evaluate(node: Node, lookup: Lookup): Value {
+export function evaluate(node: Node, lookup: Lookup, work: Work): Value {
   switch (node.type) {
     case 'number':
       return number(node.value);
@@ -325,21 +371,21 @@ export function evaluate(node: Node, lookup: Lookup): Value {
     case 'name':
       return lookup(node.path, node.text);
     case 'plus':
-      return number(toNumber(evaluate(node.of, lookup)));
+      return number(toNumber(evaluate(node.of, lookup, work)));
     case 'negate':
-      return number(negate(toNumber(evaluate(node.of, lookup))));
+      return number(negate(toNumber(evaluate(node.of, lookup, work))));
     case 'percent':
-      return number(percentOf(toNumber(evaluate(node.of, lookup))));
+      return number(percentOf(toNumber(evaluate(node.of, lookup, work))));
     case 'not':
-      return { kind: 'boolean', value: !toCondition(evaluate(node.of, lookup)) };
+      return { kind: 'boolean', value: !toCondition(evaluate(node.of, lookup, work)) };
     case 'call':
-      return callFunction(node.name, node.args, lookup);
+      return callFunction(node.name, node.args, lookup, work);
     case 'binary': {
-      const left = evaluate(node.left, lookup);
-      if (node.operator === 'and') return { kind: 'boolean', value: toCondition(left) && toCondition(evaluate(node.right, lookup)) };
-      if (node.operator === 'or') return { kind: 'boolean', value: toCondition(left) || toCondition(evaluate(node.right, lookup)) };
+      const left = evaluate(node.left, lookup, work);
+      if (node.operator === 'and') return { kind: 'boolean', value: toCondition(left) && toCondition(evaluate(node.right, lookup, work)) };
+      if (node.operator === 'or') return { kind: 'boolean', value: toCondition(left) || toCondition(evaluate(node.right, lookup, work)) };
       const a = toNumber(left);
-      const b = toNumber(evaluate(node.right, lookup));
+      const b = toNumber(evaluate(node.right, lookup, work));
       const test = COMPARISONS.get(node.operator);
       if (test) return { kind: 'boolean', value: test(compare(a, b)) };
       return number(ARITHMETIC.get(node.operator)!(a, b));
@@ -348,13 +394,13 @@ export function evaluate(node: Node, lookup: Lookup): Value {
 }
 
 /** A finished value for the result: a number (or text when a number would lose digits), yes/no, or a list. */
-export function plainValue(value: Value): number | string | boolean | (number | string)[] {
+export function plainValue(value: Value, work: Work): number | string | boolean | (number | string)[] {
   if (value.kind === 'given') {
     if (typeof value.value === 'boolean') return value.value;
-    if (Array.isArray(value.value)) return itemsOf(value).map(toNumber).map(toPlain);
+    if (Array.isArray(value.value)) return work.numbersOf(value).map(toPlain);
     return toPlain(toNumber(value));
   }
   if (value.kind === 'boolean') return value.value;
-  return value.kind === 'list' ? value.items.map(toPlain) : toPlain(value.value);
+  return value.kind === 'list' ? work.numbersOf(value).map(toPlain) : toPlain(value.value);
 }
 

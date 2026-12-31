@@ -1,5 +1,5 @@
 import { CalculationError } from './fraction';
-import { evaluate, parseFormula, plainValue, renameInFormula, type Formula, type Lookup, type Value } from './formula';
+import { evaluate, parseFormula, plainValue, renameInFormula, Work, type Formula, type Lookup, type Value } from './formula';
 import { asRecord } from '@/lib/execution/node-data';
 
 // The Calculate step: named formulas worked out in order. Used by the engine,
@@ -141,11 +141,12 @@ export function calculate(calculations: Calculation[], { connected, inputs }: So
     throw new CalculationError(unknown(rest.length && (head === 'Input' || head === 'Result') ? rest[0] : head, [...fields.keys(), ...done.keys()], Object.keys(inputs)));
   };
 
+  const work = new Work();
   const results: [string, unknown][] = [];
   for (const { name, formula } of calculations) {
     try {
-      const value = evaluate(parseFormula(formula).root, lookup);
-      results.push([name, plainValue(value)]);
+      const value = evaluate(parseFormula(formula).root, lookup, work);
+      results.push([name, plainValue(value, work)]);
       done.set(name, value);
     } catch (error) {
       if (error instanceof CalculationError) throw new CalculationError(about(name, error.message));
