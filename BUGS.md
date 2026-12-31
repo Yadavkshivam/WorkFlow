@@ -25,6 +25,8 @@ QA adds entries. Severity: Critical / High / Medium / Low. Status: Open / Fixed 
 | BUG-19 | Medium | 0.12, 7.5 (canvas) | Canvas changes made without a connection are never saved, and nobody is told | Open |
 | BUG-20 | Low | 7.5 (canvas) | One lost request or a reload during a run on the canvas: it stays on "Running" for ever | Open |
 | BUG-21 | Low | General (data export) | The data export says "Secrets are left out" but holds the keys of HTTP steps | Open |
+| BUG-22 | Low | 0.8 | `npm audit --omit=dev` finds 5 moderate problems again (one new advisory for `glob`) | Open |
+| BUG-23 | Low | 2.1, 6.1, 7.5 | A text that is cut in the middle of an emoji can't be run: "NextFlow is having a problem" | Open |
 
 ## BUG-1. On a phone the signed-in website is unusable: the menu takes 256 of 360 pixels
 
@@ -297,3 +299,29 @@ Expected: the header is left out or replaced, or the text says that such keys ar
 Actual: the JSON file has the full key in `workflows[].nodes` (and in published versions). Someone who trusts the text may pass the file on.
 
 Evidence: suite `60-regress.mjs` BUG-21, 2 of 2 runs (`GET /api/workspace/export` contains `SUPERSECRET`).
+
+## BUG-22. `npm audit --omit=dev` finds 5 moderate problems again (one new advisory for `glob`)
+
+Severity: Low. Phase: 0.8. Found: QA round 1, commit 3077a02.
+
+Steps: clean clone, `npm ci --legacy-peer-deps`, `npm audit --omit=dev`.
+
+Expected (0.8): "finds nothing".
+Actual: exit code 1, "5 moderate severity vulnerabilities", all from one advisory, GHSA-ph72-6qx5-m2gq, in `glob` 14.0.9: `@sentry/nextjs` 11.29.0 > `@sentry/bundler-plugins` > `glob`. The `minimatch` advisory of 0.8 is gone. The package is used while building, and CI only stops at "high", so the deployment is not blocked. `npm audit fix` offers only a downgrade of Sentry with breaking changes.
+
+Evidence: `docs/qa/logs/npm-audit.txt`; seen at 04:30 and at 06:08 on 31 December 2026. Whether a fixed `glob` fits Sentry was not tried.
+
+## BUG-23. A text that is cut in the middle of an emoji can't be run: "NextFlow is having a problem"
+
+Severity: Low. Phase: 2.1, 6.1, 7.5. Found: QA round 1, commit 3077a02.
+
+Steps, in the extension:
+1. Select 1,999 letters followed by an emoji and more text on a page. Choose a tool with a one-line text field (limit 2,000).
+2. The panel says that the end was left out. Press Run.
+
+Steps, on the website: give a file field a text file whose 2,000th character is an emoji. Run.
+
+Expected: the tool runs; the emoji is kept or left out whole.
+Actual: the panel tries for 14 seconds ("NextFlow is having a problem right now. Still trying…") and gives up: "Not started. NextFlow is having a problem and could not start it. Try again later." Trying later never helps, because the text itself is the cause. On the website the answer is 500. With the emoji one place earlier it works.
+
+Evidence: `docs/qa/evidence/bug-23-emoji-cut.png`; suite `60-regress.mjs` BUG-23; website 2 of 2 tries, and the plain request `{"inputs":{"v":"\ud800"}}` gives 500 too. Cause: `slice()` leaves half of the emoji, which Postgres refuses (`fillText` in `chrome-extension/form.js`, `inputsForHistory` in `src/modules/apps/fields.ts`; there are more `slice` calls like these). Related to BUG-9, but it happens without anyone doing something odd.

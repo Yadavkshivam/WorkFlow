@@ -1,0 +1,27 @@
+# npm audit report
+
+glob  10.4.0 - 15.0.3
+Severity: moderate
+Glob: includeChildMatches:false ignore pattern built from unescaped directory name leaks children and suppresses siblings - https://github.com/advisories/GHSA-ph72-6qx5-m2gq
+fix available via `npm audit fix --force`
+Will install @sentry/nextjs@10.76.1, which is a breaking change
+node_modules/@sentry/bundler-plugins/node_modules/glob
+  @sentry/bundler-plugins  *
+  Depends on vulnerable versions of glob
+  node_modules/@sentry/bundler-plugins
+    @sentry/cloudflare  >=11.22.0
+    Depends on vulnerable versions of @sentry/bundler-plugins
+    node_modules/@sentry/cloudflare
+      @sentry/nextjs  >=10.76.2
+      Depends on vulnerable versions of @sentry/bundler-plugins
+      Depends on vulnerable versions of @sentry/cloudflare
+      Depends on vulnerable versions of @sentry/node
+      node_modules/@sentry/nextjs
+    @sentry/node  >=11.0.0-alpha.0
+    Depends on vulnerable versions of @sentry/bundler-plugins
+    node_modules/@sentry/node
+
+5 moderate severity vulnerabilities
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
