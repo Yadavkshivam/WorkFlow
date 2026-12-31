@@ -31,7 +31,8 @@ function textOf(item: object, make: () => unknown) {
 }
 const dataText = (data: Record<string, unknown> = {}) => textOf(data, () => Object.entries(data).filter(([key]) => !RUN_DATA.has(key)));
 
-const plainNode = ({ selected: _s, dragging: _d, resizing: _r, measured: _m, ...node }: Node) => node;
+// How a run stands is not saved either: it would still say "running" later.
+const plainNode = ({ selected: _s, dragging: _d, resizing: _r, measured: _m, data: { executionStatus: _e, executionError: _x, ...data } = {}, ...node }: Node) => ({ ...node, data });
 const plainEdge = ({ selected: _s, ...edge }: Edge) => edge;
 
 export function graphKey({ nodes, edges }: Graph) {
@@ -165,7 +166,7 @@ export class CanvasSaver {
     const body = JSON.stringify({ nodes, edges, revision, ...(overwrite ? {} : { replaces }) });
     const keepalive = leaving && new Blob([body]).size < KEEPALIVE_BYTES;
     if (leaving) this.leftWith = keepalive ? key : null;
-    else this.show({ state: 'saving' });
+    else if (this.status.state !== 'failed') this.show({ state: 'saving' }); // the notice stays until it worked
 
     const answer = await requestJson<{ revision: string }>(`/api/workflows/${this.options.workflowId}/graph`, {
       method: 'PUT',

@@ -16,7 +16,8 @@ npm run dev
 1. Branch from `main`: `feat/...`, `fix/...` or `chore/...`.
 2. Keep business rules in `src/modules/*`; route handlers and server actions
    only parse input, call a module and shape the response.
-3. Every query filters by `workspaceId`; use `requireWorkspace(minRole)`.
+3. Every query filters by `workspaceId`; use `requireWorkspace(minRole)`, and in
+   pages `pageAccess(minRole)`, which gives a reason to show instead of throwing.
 4. Add or update tests with the change. Integration tests need
    `TEST_DATABASE_URL` pointing at a disposable local database.
 5. Schema change → `npx prisma migrate dev --name <what_changed>`; never edit

@@ -57,3 +57,14 @@
 | 53 | Playwright went from 1.59 to 1.65 | CI installs the browser that belongs to it: Chromium 158 instead of 147, close to the 159 all tests ran on here |
 | 54 | The store id has to be in `CHROME_EXTENSION_IDS` before submitting | The server refuses unknown ids, so reviewers could not connect |
 | 55 | Changes waiting for autosave are saved at once when a run starts or the canvas closes | They were lost otherwise |
+| 56 | Every change of the steps gives a workflow a new `revision`, and a save, Undo or Publish names the one it started from. `updatedAt` was not enough: it also changes with the name and with tidying up | Nobody overwrites work they have not seen. The browser chooses the new revision itself, so it knows its own save again when only the answer was lost |
+| 57 | In a conflict the canvas asks: load the newer version, or keep mine. The two are not merged | Merging two versions of connected steps can give a workflow nobody meant |
+| 58 | The canvas is saved with a plain request instead of a server action | Only that can still be sent while a page closes, and it says why it failed. Over 60 KB browsers don't send it, so they ask before leaving; the work is also kept in the tab |
+| 59 | A run no longer replaces the steps on the canvas, it only shows its results on them | What was changed while it ran was lost |
+| 60 | The website's Undo uses the version kept on the server, as the extension does. The steps no longer go to the Create screen | One way to undo, and keys in steps stay on the server. This replaces the last sentence of 32 |
+| 61 | What the AI said a tool does is kept with the workflow. It becomes the description at the next publish, unless somebody wrote one since | The explanation was lost with every reload |
+| 62 | Results, saved run state, inputs, review values and records are `json`, not `jsonb` | jsonb sorts keys by length. Nothing searches in these columns. Answers from before keep the sorted order |
+| 63 | Viewers and the data export get HTTP steps with only the server's name: headers, bodies and the rest of the address are dots | A key can be in any of them. Whoever may edit a workflow sees everything, and Export JSON on the canvas has everything |
+| 64 | Below 1024 px the menu is a drawer | At 768 px the menu left 512 px, too little for the tables |
+| 65 | A person a full team has no seat for is written to the activity log, once a day | The owner did not hear that somebody could not get in |
+| 66 | Requests that got no answer are repeated for as long as the page is open, more slowly | The run goes on at the server, so there is always something to wait for |

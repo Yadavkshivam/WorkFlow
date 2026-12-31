@@ -73,6 +73,7 @@ describe('useAutosave', () => {
     edit('edited', { executionStatus: 'running' });
     await wait(1_200);
     expect(server.saves).toEqual(['edited']);
+    expect(server.requests[0].nodes[0].data).toEqual({ text: 'edited' }); // not that it was running
     edit('edited', { executionStatus: 'success', output: 'x', result: 'x' });
     await wait(5_000);
     expect(server.saves).toEqual(['edited']);
