@@ -34,10 +34,11 @@ On commit 8c7cb40, from a clean install:
 | Automated tests | 774 passed, 1 skipped (needs a real AI key) |
 | Chrome extension tests | 117 passed |
 | GitHub: build and tests, extension, Docker image, secret scan | All green, including `prisma migrate deploy` on an empty database |
-| Real browser: website, server, attacks, calculation, extension, outages | 244 passed, 0 failed (one outdated check was corrected and its file run again) |
+| Real browser: website, server, attacks, calculation, extension, outages | 243 passed, 0 failed (one outdated check was corrected and its file run again) |
+| One check per old bug | 22 passed, 0 failed |
 | Real Chrome with side panel and right-click, folder and store zip | 46 passed, 0 failed |
 
-**Not finished on this commit when this was written:** one check per old bug, canvas, roles, phone, times, old data, invoices. On builds from earlier the same day they passed: old bugs 22, canvas 25, roles 14, phone 12, times and texts 15, invoices 9. Old data: 13 of 14; the last one was a mistake in the check and had not been run again.
+**Not finished on this commit when this was written:** canvas, roles, phone, times, old data, invoices. On builds from earlier the same day they passed: canvas 25, roles 14, phone 12, times and texts 15, invoices 9. Old data: 13 of 14; the last one was a mistake in the check and had not been run again.
 
 ## Bugs
 
