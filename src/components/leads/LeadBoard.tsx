@@ -129,7 +129,7 @@ export function LeadBoard({ slug, leads, canEdit }: { slug: string; leads: Board
                 if (id) move(id, stage);
                 setDragging(null);
               }}
-              className={`rounded-xl border p-2 min-h-[200px] transition-colors ${overStage === stage ? "border-purple-500 bg-purple-500/5" : "border-zinc-800 bg-zinc-900/40"}`}
+              className={`min-w-0 rounded-xl border p-2 min-h-[200px] transition-colors ${overStage === stage ? "border-purple-500 bg-purple-500/5" : "border-zinc-800 bg-zinc-900/40"}`}
             >
               <h2 className="px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">
                 {STAGE_LABELS[stage]} <span className="text-zinc-600">{column.length}</span>
@@ -144,10 +144,10 @@ export function LeadBoard({ slug, leads, canEdit }: { slug: string; leads: Board
                       setDragging(lead.id);
                     }}
                     onDragEnd={() => setDragging(null)}
-                    className={`rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 text-sm ${dragging === lead.id ? "opacity-50" : ""} ${canEdit ? "cursor-grab" : ""}`}
+                    className={`rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 text-sm [overflow-wrap:anywhere] ${dragging === lead.id ? "opacity-50" : ""} ${canEdit ? "cursor-grab" : ""}`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <Link href={`/w/${slug}/leads/${lead.id}`} className="font-medium text-white hover:underline break-words">
+                    <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                      <Link href={`/w/${slug}/leads/${lead.id}`} className="min-w-0 font-medium text-white hover:underline">
                         {lead.name}
                       </Link>
                       {lead.qualificationStatus === "PENDING" ? (
