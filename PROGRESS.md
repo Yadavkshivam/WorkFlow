@@ -5,7 +5,7 @@ problem once, then solve it on any web page without switching tabs. Everything s
 no tool is built for one use only.
 
 Status values: Not started / Built / QA passed. Evidence is listed in `docs/qa/`.
-QA results of round 1 (commit 3077a02) are under each criterion; details in `docs/qa/round-1.md`, defects in `BUGS.md`.
+**Round 2: every criterion that failed in round 1 was fixed and checked again, and all bugs named below as open are fixed. See `docs/qa/round-2.md`.** QA results of round 1 (commit 3077a02) are under each criterion; details in `docs/qa/round-1.md`, defects in `BUGS.md`.
 
 ## Phase 1. Side panel that never loses a run — Built
 - 1.1 Clicking the toolbar icon opens the side panel. It stays open while the user moves between tabs and pages.
