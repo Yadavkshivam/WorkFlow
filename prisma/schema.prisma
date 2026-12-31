@@ -258,14 +258,15 @@ model WorkflowRun {
   // Goes up with every retry; a worker started for an older attempt must not touch the run.
   attempt      Int       @default(0)
   nodeDetails  Json      @default("[]") // Detailed status per node
-  outputs      Json? // Full per-node outputs; the workflow definition is never mutated by a run
+  // @db.Json here and below: jsonb would sort the fields of an answer by the length of their names.
+  outputs      Json?     @db.Json // Full per-node outputs; the workflow definition is never mutated by a run
   definition   Json? // Snapshot of { nodes, edges } the run executed
   // Set when the run was started from a published app; null for canvas runs.
   appVersionId String?
-  inputs       Json? // Validated form inputs of an app run (large files replaced by a marker)
+  inputs       Json?     @db.Json // Validated form inputs of an app run (large files replaced by a marker)
   // Full outputs of finished steps and skipped steps, so a run can resume after
   // a review or retry from the failed step without repeating earlier steps.
-  state        Json?
+  state        Json?     @db.Json
   source       String    @default("canvas") // canvas | app | api | chrome | schedule | mcp | test
   testCaseId   String?
 
@@ -644,7 +645,7 @@ model WorkflowReview {
   nodeId       String
   title        String
   instructions String?
-  value        Json? // what the step received; the reviewer may edit it
+  value        Json?     @db.Json // what the step received; the reviewer may edit it
   status       String    @default("PENDING") // PENDING | APPROVED | REJECTED
   decidedById  String?
   decidedAt    DateTime?
@@ -666,7 +667,7 @@ model AppRecord {
   runId       String?
   nodeId      String? // the Save Record step that wrote it
   collection  String   @default("records")
-  data        Json
+  data        Json     @db.Json
   createdAt   DateTime @default(now())
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

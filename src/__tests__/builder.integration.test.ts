@@ -209,6 +209,7 @@ describeDb('guided Create screen', () => {
 
     const tried = await finished((await (await practise(view.workflowId, { photo: PHOTO })).json()).runId);
     expect(tried).toEqual(expect.objectContaining({ status: 'success', result: { numbers: ['+40', '-60'], total: -20 } }));
+    expect(Object.keys(tried.result)).toEqual(['numbers', 'total']); // what was read before what was made of it (BUG-8)
 
     const published = ok(await publishFromBuilder(view.workflowId, { name: 'Profit', description: '', apiEnabled: false }) as any) as any;
     expect(published.published.slug).toBe('profit');

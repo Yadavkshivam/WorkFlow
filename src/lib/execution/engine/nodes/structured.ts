@@ -35,7 +35,9 @@ async function generateMetered(request: Parameters<StructuredAI['generate']>[0],
   const { getStructuredAI } = await import('@/integrations/ai/structured-ai');
   return meteredAiCall(runtime, async () => {
     const { values, tokens } = await getStructuredAI().generate(request);
-    return { value: values, tokens };
+    // In the order of the design, whatever order the model answered in.
+    const designed = request.fields.filter(({ name }) => name in values).map(({ name }) => [name, values[name]]);
+    return { value: { ...Object.fromEntries(designed), ...values }, tokens };
   });
 }
 
