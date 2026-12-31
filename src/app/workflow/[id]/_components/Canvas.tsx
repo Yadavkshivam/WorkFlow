@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, type ComponentType } from 'react';
-import { ReactFlow, MiniMap, Controls, Background, Panel, ReactFlowProvider, ConnectionLineType, type Edge, type Node, type NodeTypes } from '@xyflow/react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { ReactFlow, MiniMap, Controls, Background, Panel, ReactFlowProvider, ConnectionLineType, useNodesInitialized, useReactFlow, type Edge, type Node, type NodeTypes } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/workflowStore';
 import { isEmptyCanvas } from '@/modules/apps/assistant-spec';
@@ -95,6 +95,17 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Shows the whole workflow once every step has its size. React Flow's own
+  // `fitView` runs when the first step has one, and shows only that step.
+  const { fitView } = useReactFlow();
+  const measured = useNodesInitialized();
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (!ready || !measured || fitted.current) return;
+    fitted.current = true;
+    void fitView({ padding: 0.1, maxZoom: 1 });
+  }, [ready, measured, fitView]);
+
   const { isExecuting, notice, runWorkflow } = useWorkflowRun({ workflowId, activeRun, ready });
   const { status, save, keepMine, loadTheirs } = useAutosave({
     workflowId, revision, nodes, edges, ready: ready && canEdit, restore: (graph) => initializeWorkflow(graph.nodes, graph.edges), onSaved: () => flashSaved(1200),
@@ -108,7 +119,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
 
   const selectedNodeIds = nodes.filter((node) => node.selected).map((node) => node.id);
 
-  // Drawn once its steps are there: fitView looks at the first ones it gets.
+  // Not before this workflow is in the store: it still holds the one opened before.
   if (!ready) return <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950" />;
 
   return (
@@ -124,8 +135,6 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
         nodesConnectable={canEdit}
         deleteKeyCode={null}
         connectionLineType={ConnectionLineType.SmoothStep}
-        fitView
-        fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
         minZoom={0.1}
         proOptions={{ hideAttribution: true }}
       >

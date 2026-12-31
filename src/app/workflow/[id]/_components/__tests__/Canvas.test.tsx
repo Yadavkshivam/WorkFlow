@@ -12,10 +12,14 @@ jest.mock('@/actions/apps', () => ({}));
 
 // The drawing area measures things, which jsdom can't: this shows the steps only.
 const mockFlow = jest.fn();
+const mockFitView = jest.fn();
+let mockMeasured = false;
 jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
+    useNodesInitialized: () => mockMeasured,
+    useReactFlow: () => ({ fitView: mockFitView }),
     ReactFlow: (props: { nodes: Node[]; nodeTypes: Record<string, ComponentType<object>>; children: React.ReactNode }) => {
       mockFlow(props);
       return (
@@ -41,14 +45,24 @@ const show = (canEdit: boolean) => render(<CanvasWrapper workflowId="w" initialN
 
 beforeEach(() => {
   mockFlow.mockClear();
+  mockFitView.mockClear();
+  mockMeasured = false;
   global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })) as never;
 });
 
-it('is drawn once the steps are there, so that all of them are in view (BUG-13)', () => {
+it('shows the whole workflow, once all of its steps have a size (BUG-13)', () => {
   useWorkflowStore.getState().resetToInitial(); // what the canvas before it left
-  show(true);
+  const { rerender } = show(true);
   expect(mockFlow.mock.calls[0][0].nodes).toEqual(nodes);
-  expect(mockFlow.mock.calls[0][0]).toEqual(expect.objectContaining({ fitView: true, minZoom: 0.1, fitViewOptions: expect.objectContaining({ maxZoom: 1 }) }));
+  expect(mockFlow.mock.calls[0][0].minZoom).toBe(0.1); // a long one fits too
+  expect(mockFlow.mock.calls[0][0].fitView).toBeUndefined(); // this one looks at the first step only
+  expect(mockFitView).not.toHaveBeenCalled();
+  const again = () => rerender(<CanvasWrapper workflowId="w" initialNodes={nodes} initialEdges={[]} revision="r" />);
+  mockMeasured = true;
+  again();
+  expect(mockFitView).toHaveBeenCalledWith(expect.objectContaining({ maxZoom: 1 }));
+  again();
+  expect(mockFitView).toHaveBeenCalledTimes(1); // and never moves it under the person's hands
 });
 
 describe('for a Viewer (BUG-17)', () => {
