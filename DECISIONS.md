@@ -80,3 +80,5 @@
 | 77 | The AI gets only the server of an HTTP address; login, path and query values are placeholders. Test values of form fields named like a key are hidden from Viewers and in the export | The path is the key of Slack and Zapier style webhooks. Hiding all test values would leave Viewers with forms they can't understand |
 | 78 | The canvas reloads its page once, when it is closed, and shows the last 100 runs | After every save it loaded all steps with their pictures again |
 | 79 | A local `npm test` without `TEST_DATABASE_URL` says that database tests are skipped | It was green without them |
+| 80 | A filter in an address is read once and cleaned (`oneParam`); an unknown status is no filter | An address somebody edits or a bot tries is no reason for a crash page |
+| 81 | Every date a person sees is in their own time zone, also a day without a time, and people are shown by name | The invoice pages still had UTC days and internal ids |

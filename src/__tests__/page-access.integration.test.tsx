@@ -27,6 +27,9 @@ import IndexPage from '@/app/w/page';
 import CreateRedirect from '@/app/create/page';
 import UsagePage from '@/app/w/[slug]/usage/page';
 import ExportsPage from '@/app/w/[slug]/invoices/exports/page';
+import InvoicesPage from '@/app/w/[slug]/invoices/page';
+import LeadsPage from '@/app/w/[slug]/leads/page';
+import CreatePage from '@/app/w/[slug]/create/page';
 import WorkflowPage from '@/app/workflow/[id]/page';
 import ConnectChromePage from '@/app/connect/chrome/page';
 
@@ -87,5 +90,19 @@ describeDb('people who may not', () => {
     await db.workspace.updateMany({ where: { clerkOrgId: 'org_seats' }, data: { deletedAt: new Date() } });
     inTeam('user_boss', 'org:admin');
     for (const [name, page] of outside()) expect([name, await html(page())]).toEqual([name, expect.stringContaining('This workspace was deleted by its owner.')]);
+  });
+
+  it('hand-typed or odd filters in an address give the page, not a crash (BUG-24)', async () => {
+    mockSession = { userId: 'user_filters', orgId: null, orgRole: null, orgSlug: null };
+    const twice = ['a', 'b'];
+    for (const searchParams of [{ status: 'nonsense' }, { status: ['APPROVED', 'FAILED'] }, { q: twice }, { q: '\u0000' }, { q: 'a\u0000\ud83d' }, { exceptions: ['1', '1'] }]) {
+      expect(await html(InvoicesPage({ params: Promise.resolve({ slug: 'me' }), searchParams: Promise.resolve(searchParams) } as never))).toContain('Invoices');
+    }
+    for (const searchParams of [{ q: twice }, { q: '\u0000' }, { mine: ['1', '1'] }]) {
+      expect(await html(LeadsPage({ searchParams: Promise.resolve(searchParams) }))).toContain('Leads');
+    }
+    for (const workflow of ['\u0000', ['x', 'y'], 'nothing']) {
+      expect((await CreatePage({ searchParams: Promise.resolve({ workflow }) })).props).toMatchObject({ initial: null });
+    }
   });
 });

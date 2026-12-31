@@ -1,3 +1,4 @@
+import { listMembers } from "@/lib/members";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -75,6 +76,9 @@ export default async function InvoiceReviewPage({ params }: { params: Promise<{ 
   const po = invoice.purchaseOrder;
   const lineMatches = po ? matchLines(invoice.lines, po.lines) : [];
 
+  const names = new Map((await listMembers(workspace.id)).map((member) => [member.userId, member.name]));
+  const nameOf = (id: string | null) => (id === null ? null : names.get(id) ?? id);
+
   return (
     <div className="min-h-full bg-zinc-950 text-white">
       <AutoRefresh active={processing} />
@@ -150,11 +154,11 @@ export default async function InvoiceReviewPage({ params }: { params: Promise<{ 
                 version: invoice.version,
                 errors: errors.length,
                 approvedAt: invoice.approvedAt?.toISOString() ?? null,
-                approvedBy: invoice.approvedById,
+                approvedBy: nameOf(invoice.approvedById),
                 approvalOverride: invoice.approvalOverride,
                 approvalNote: invoice.approvalNote,
                 rejectedAt: invoice.rejectedAt?.toISOString() ?? null,
-                rejectedBy: invoice.rejectedById,
+                rejectedBy: nameOf(invoice.rejectedById),
                 rejectionReason: invoice.rejectionReason,
                 exportedAt: invoice.exportedAt?.toISOString() ?? null,
               }}

@@ -1,3 +1,4 @@
+import { LocalTime } from "@/components/LocalTime";
 import { OrganizationProfile } from "@clerk/nextjs";
 import { db } from "@/lib/db";
 import { pageAccess } from "@/lib/auth/page-access";
@@ -96,7 +97,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <tr key={member.id} className="border-b border-zinc-900 text-zinc-300">
                     <td className="py-2 pr-4 font-mono text-xs">{member.clerkUserId}</td>
                     <td className="py-2 pr-4">{member.role.toLowerCase()}</td>
-                    <td className="py-2">{member.createdAt.toISOString().slice(0, 10)}</td>
+                    <td className="py-2"><LocalTime iso={member.createdAt} style="date" /></td>
                   </tr>
                 ))}
               </tbody>

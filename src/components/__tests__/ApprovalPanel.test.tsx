@@ -146,7 +146,9 @@ describe('ApprovalPanel', () => {
       { isAdmin: true }
     );
 
-    expect(screen.getByText(/Approved with override by/)).toHaveTextContent('ana@acme.test on 2026-03-04');
+    expect(screen.getByText(/Approved with override by/)).toHaveTextContent('ana@acme.test on Mar 4, 2026');
+    // The moment itself is kept, so the day is that of the person looking (BUG-25).
+    expect(screen.getByText('Mar 4, 2026')).toHaveAttribute('datetime', '2026-03-04T10:00:00.000Z');
     expect(screen.getByText('Note: Checked')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Reopen for review' }));
@@ -160,12 +162,12 @@ describe('ApprovalPanel', () => {
     rerender(
       <ApprovalPanel
         invoiceId="inv-1"
-        state={makeState({ status: 'EXPORTED', approvedBy: 'a', approvedAt: '2026-03-04', exportedAt: '2026-03-05T00:00:00Z' })}
+        state={makeState({ status: 'EXPORTED', approvedBy: 'a', approvedAt: '2026-03-04', exportedAt: '2026-03-05T12:00:00Z' })}
         canOperate
         isAdmin
       />
     );
-    expect(screen.getByText('Exported on 2026-03-05.')).toBeInTheDocument();
+    expect(screen.getByText(/^Exported on/)).toHaveTextContent('Exported on Mar 5, 2026.');
     expect(screen.queryByRole('button', { name: 'Reopen for review' })).not.toBeInTheDocument();
   });
 

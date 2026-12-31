@@ -1,3 +1,4 @@
+import { oneParam } from "@/lib/search-params";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -24,11 +25,12 @@ async function loadUpcomingReminders(workspaceId: string, userId: string) {
   return reminders.map((reminder) => ({ ...reminder, overdue: reminder.dueAt <= now }));
 }
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; mine?: string }> }) {
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; mine?: string | string[] }> }) {
   const { ctx, problem } = await pageAccess();
   if (problem) return <AccessNotice problem={problem} />;
   const { workspace, role, userId } = ctx;
-  const params = await searchParams;
+  const asked = await searchParams;
+  const params = { q: oneParam(asked.q), mine: oneParam(asked.mine) };
   const base = `/w/${workspace.slug}/leads`;
 
   const where: Prisma.LeadWhereInput = { workspaceId: workspace.id };
@@ -61,9 +63,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <Link href={`${base}/settings`} className="px-3 py-1.5 rounded-full text-xs border border-zinc-700 text-zinc-400 hover:text-white">
             Sources and settings
           </Link>
-          <form action={base} className="ml-auto">
+          <form action={base} className="w-full sm:ml-auto sm:w-auto">
             {params.mine === "1" ? <input type="hidden" name="mine" value="1" /> : null}
-            <input name="q" defaultValue={params.q ?? ""} placeholder="Search name, company or email" className="w-72 rounded-md bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-500" />
+            <input name="q" defaultValue={params.q ?? ""} placeholder="Search name, company or email" className="w-full sm:w-72 rounded-md bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-sm text-white placeholder:text-zinc-500" />
           </form>
         </div>
 

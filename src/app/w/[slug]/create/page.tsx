@@ -1,3 +1,4 @@
+import { oneParam } from '@/lib/search-params';
 import type { Metadata } from 'next';
 import { ProblemBuilder } from '@/components/builder/ProblemBuilder';
 import { pageAccess } from '@/lib/auth/page-access';
@@ -19,9 +20,9 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
     return <p className="mx-auto max-w-3xl px-4 sm:px-8 py-10 text-zinc-400">Your role can use published apps but not create them. Ask an Admin for access.</p>;
   }
 
-  const { workflow } = await searchParams;
+  const workflow = oneParam((await searchParams).workflow);
   let initial = null;
-  if (typeof workflow === 'string') {
+  if (workflow) {
     try {
       initial = await getBuilderView(workspace.id, workflow);
     } catch (error) {

@@ -3,6 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { pageAccess } from "@/lib/auth/page-access";
 import { AccessNotice } from "@/components/workspace/AccessNotice";
+import { LocalTime } from "@/components/LocalTime";
+import { listMembers } from "@/lib/members";
 import { EmptyState } from "@/components/workspace/ComingSoon";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +18,8 @@ export default async function InvoiceExportsPage() {
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+
+  const names = new Map((await listMembers(workspace.id)).map((member) => [member.userId, member.name]));
 
   return (
     <div className="min-h-full bg-zinc-950 text-white">
@@ -36,7 +40,7 @@ export default async function InvoiceExportsPage() {
             <table className="w-full text-sm">
               <thead className="text-left text-zinc-500">
                 <tr className="border-b border-zinc-800">
-                  <th className="py-2 pr-4 font-medium">Created (UTC)</th>
+                  <th className="py-2 pr-4 font-medium">Created</th>
                   <th className="py-2 pr-4 font-medium">Format</th>
                   <th className="py-2 pr-4 font-medium">Invoices</th>
                   <th className="py-2 pr-4 font-medium">By</th>
@@ -46,10 +50,10 @@ export default async function InvoiceExportsPage() {
               <tbody>
                 {exports.map((item) => (
                   <tr key={item.id} className="border-b border-zinc-900 text-zinc-300">
-                    <td className="py-2 pr-4 whitespace-nowrap">{item.createdAt.toISOString().replace("T", " ").slice(0, 16)}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap"><LocalTime iso={item.createdAt} /></td>
                     <td className="py-2 pr-4">{item.format === "SUMMARY" ? "One row per invoice" : "One row per line"}</td>
                     <td className="py-2 pr-4">{item.invoiceCount}</td>
-                    <td className="py-2 pr-4 font-mono text-xs text-zinc-500">{item.createdById}</td>
+                    <td className="py-2 pr-4 text-xs text-zinc-500">{names.get(item.createdById) ?? item.createdById}</td>
                     <td className="py-2"><a className="underline" href={`/api/invoices/exports/${item.id}`}>Download</a></td>
                   </tr>
                 ))}

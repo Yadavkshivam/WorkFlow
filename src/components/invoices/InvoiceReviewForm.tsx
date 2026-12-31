@@ -148,11 +148,11 @@ export function InvoiceReviewForm({
                 <tr key={index}>
                   <td className="py-1 pr-2 text-zinc-500">{index + 1}</td>
                   <td className="py-1 pr-2">
-                    <input value={line.description} disabled={readOnly} onChange={(e) => setLine(index, "description", e.target.value)} className={`${inputClass} border-zinc-800 text-xs`} />
+                    <input value={line.description} disabled={readOnly} onChange={(e) => setLine(index, "description", e.target.value)} className={`${inputClass} min-w-40 border-zinc-800 text-xs`} />
                   </td>
                   {(["quantity", "unitPrice", "taxRate", "amount"] as const).map((key) => (
                     <td key={key} className="py-1 pr-2">
-                      <input value={line[key] ?? ""} disabled={readOnly} onChange={(e) => setLine(index, key, e.target.value)} className={`${inputClass} border-zinc-800 font-mono text-xs`} />
+                      <input value={line[key] ?? ""} disabled={readOnly} onChange={(e) => setLine(index, key, e.target.value)} className={`${inputClass} min-w-20 border-zinc-800 font-mono text-xs`} />
                     </td>
                   ))}
                   <td className="py-1">

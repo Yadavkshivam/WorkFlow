@@ -10,6 +10,8 @@ import { AutoRefresh } from "@/components/invoices/AutoRefresh";
 import { StatusChip } from "@/components/invoices/StatusChip";
 import { ExportButton } from "@/components/invoices/ExportButton";
 import { errorCount, type InvoiceException } from "@/modules/invoices/checks";
+import { LocalTime } from "@/components/LocalTime";
+import { oneParam } from "@/lib/search-params";
 import { formatDate } from "@/modules/invoices/normalize";
 
 export const dynamic = "force-dynamic";
@@ -27,12 +29,15 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; exceptions?: string }>;
+  searchParams: Promise<Partial<Record<"status" | "q" | "exceptions", string | string[]>>>;
 }) {
   const { ctx, problem } = await pageAccess();
   if (problem) return <AccessNotice problem={problem} />;
   const { workspace, role } = ctx;
-  const params = await searchParams;
+  const asked = await searchParams;
+  const status = oneParam(asked.status);
+  // A status that does not exist is no filter, like in the row of filters above the list.
+  const params = { status: STATUS_FILTERS.some((filter) => filter.value === status) ? status : undefined, q: oneParam(asked.q), exceptions: oneParam(asked.exceptions) };
   const canEdit = hasRole(role, "OPERATOR");
 
   const where: Prisma.InvoiceWhereInput = { workspaceId: workspace.id };
@@ -154,7 +159,7 @@ export default async function InvoicesPage({
                         "—"
                       )}
                     </td>
-                    <td className="py-2 whitespace-nowrap text-xs text-zinc-500">{row.createdAt.toISOString().slice(0, 10)}</td>
+                    <td className="py-2 whitespace-nowrap text-xs text-zinc-500"><LocalTime iso={row.createdAt} style="date" /></td>
                   </tr>
                 ))}
               </tbody>

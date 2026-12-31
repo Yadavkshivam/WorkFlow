@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalTime } from "@/components/LocalTime";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { approveInvoiceAction, rejectInvoiceAction, reopenInvoiceAction } from "@/actions/invoices";
@@ -48,10 +49,10 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
     return (
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm space-y-1">
         <p className="text-emerald-300 font-semibold">
-          Approved{state.approvalOverride ? " with override" : ""} by <span className="font-mono text-xs">{state.approvedBy}</span> on {state.approvedAt?.slice(0, 10)}
+          Approved{state.approvalOverride ? " with override" : ""} by {state.approvedBy} on <LocalTime iso={state.approvedAt} style="date" />
         </p>
         {state.approvalNote ? <p className="text-zinc-300">Note: {state.approvalNote}</p> : null}
-        {state.exportedAt ? <p className="text-zinc-400">Exported on {state.exportedAt.slice(0, 10)}.</p> : null}
+        {state.exportedAt ? <p className="text-zinc-400">Exported on <LocalTime iso={state.exportedAt} style="date" />.</p> : null}
         {isAdmin && state.status === "APPROVED" ? (
           <button type="button" className={`${secondary} mt-2`} disabled={pending} onClick={() => run(() => reopenInvoiceAction(invoiceId, state.version))}>
             Reopen for review
@@ -66,7 +67,7 @@ export function ApprovalPanel({ invoiceId, state, canOperate, isAdmin }: { invoi
     return (
       <div className="rounded-xl border border-zinc-700 p-4 text-sm space-y-1">
         <p className="text-zinc-200 font-semibold">
-          Rejected by <span className="font-mono text-xs">{state.rejectedBy}</span> on {state.rejectedAt?.slice(0, 10)}
+          Rejected by {state.rejectedBy} on <LocalTime iso={state.rejectedAt} style="date" />
         </p>
         <p className="text-zinc-400">Reason: {state.rejectionReason}</p>
         {isAdmin ? (
