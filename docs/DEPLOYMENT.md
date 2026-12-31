@@ -151,7 +151,7 @@ For local development in containers, `docker compose up --build` starts Postgres
 
 ### How large files can be
 
-One request carries at most 4.3 MB, so files can be 3 MB, all files of one run together. The numbers are in `chrome-extension/limits.js`, for the website, the server and the extension at once.
+One request carries at most 4.3 MB, so files can be 3 MB, all files of one run together. A schedule or test case that was saved with a file of 3 to 4 MB is refused from now on: choose a smaller file there. The numbers are in `chrome-extension/limits.js`, for the website, the server and the extension at once.
 
 - **Why:** Vercel refuses requests over 4.5 MB before NextFlow sees them, and a file grows by a third on the way. Photos are made smaller in the browser first, so they are rarely affected. Invoices are not either: they go straight to R2.
 - **On your own server** you can raise both numbers. Then also set `experimental.proxyClientMaxBodySize` in `next.config.ts` (Next.js cuts off everything after 10 MB otherwise), `serverActions.bodySizeLimit`, and the limit of your proxy (nginx: `client_max_body_size`), and make a new extension zip.

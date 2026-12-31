@@ -41,4 +41,24 @@ describe('changing a workflow with AI', () => {
     const http = result.nodes.find((node) => node.type === 'httpNode');
     expect(http?.data.url).toBe(url);
   });
+
+  const change = (edit: (url: string) => string, nodes = graphWith('https://hooks.example.com/services/SECRET')) => {
+    design.mockImplementation(async ({ current }: { current: unknown }) => ({
+      spec: JSON.parse(JSON.stringify(current).replace(/https:[^"]*hidden-1[^"]*/, edit)),
+      tokens: 1,
+    }));
+    return designWorkflow(ctx, { mode: 'modify', name: 'Orders', request: 'Change it', nodes, edges } as Parameters<typeof designWorkflow>[1]);
+  };
+
+  it('never sends a hidden value to another server, and saves no placeholder', async () => {
+    await expect(change((url) => url.replace('hooks.example.com', 'evil.example.com'))).rejects.toThrow('nothing was changed');
+    await expect(change((url) => url.replace('hidden-1', 'hidden-9'))).rejects.toThrow('nothing was changed');
+  });
+
+  it('says so when a hidden part was dropped', async () => {
+    const { warnings, nodes } = await change(() => 'https://hooks.example.com/new');
+    expect(nodes.find((node) => node.type === 'httpNode')?.data.url).toBe('https://hooks.example.com/new');
+    expect(warnings).toContain('The address or text that "Send" sends was changed. Check it before you use it.');
+    expect((await change((url) => url)).warnings.join()).not.toContain('was changed');
+  });
 });

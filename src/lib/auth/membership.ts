@@ -12,8 +12,8 @@ type Client = Pick<Prisma.TransactionClient, 'membershipChange' | '$executeRaw'>
 
 /** Stands for the account itself instead of a team. */
 const ACCOUNT = '';
-/** Much longer than any session token lives. */
-const KEEP_MS = 24 * 60 * 60_000;
+/** Much longer than a session token lives, or a webhook that arrives late or is sent again. */
+const KEEP_MS = 30 * 24 * 60 * 60_000;
 
 /** Makes changes to one person's access take turns, until the transaction ends. */
 export const lockPerson = (tx: Client, clerkUserId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`person:${clerkUserId}`}, 0))`;

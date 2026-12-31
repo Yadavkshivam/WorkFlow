@@ -51,18 +51,19 @@ function redactHeaders(headers: unknown) {
 }
 
 // Query values and token-like text in an HTTP step's URL and body are
-// replaced by numbered placeholders, kept here per node, and put back after.
-type HiddenValues = Map<string, Map<string, string>>;
+// replaced by placeholders with a number of their own, and put back after: also
+// when the model moved them to another step, but only for the same server, so
+// that no key is ever sent to another one.
+type HiddenValues = Map<string, { value: string; nodeId: string; server: string }>;
+
+const PLACEHOLDER = /\[hidden-\d+\]/g;
+const serverOf = (url: unknown) => String(url ?? '').match(/^\s*(?:https?:\/\/)?(?:[^@/?#]*@)?([^/?#]*)/i)![1].toLowerCase();
 
 const TOKEN = /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}/g;
 
-function hideIn(text: unknown, store: Map<string, string>, mode: 'url' | 'body') {
+function hideIn(text: unknown, keep: (value: string) => string, mode: 'url' | 'body') {
   if (typeof text !== 'string' || !text) return text;
-  const hide = (value: string) => {
-    const placeholder = `[hidden-${store.size + 1}]`;
-    store.set(placeholder, value);
-    return placeholder;
-  };
+  const hide = (value: string) => keep(value); // replace() gives more arguments
   // Up to the "?" of an address comes its path, which is the key of many webhooks.
   let inPath = mode === 'url';
   const hideInUrl = (part: string, first: boolean) => {
@@ -95,28 +96,48 @@ function forModel(nodes: Node[], hidden: HiddenValues) {
       return { ...node, data: { ...node.data, fields: dataFields(node.data).map((field) => ({ ...field, value: '' })) } };
     }
     if (node.type === 'httpNode') {
-      const store = new Map<string, string>();
-      hidden.set(node.id, store);
       const data = (node.data ?? {}) as Record<string, unknown>;
+      const keep = (value: string) => {
+        const placeholder = `[hidden-${hidden.size + 1}]`;
+        hidden.set(placeholder, { value, nodeId: node.id, server: serverOf(data.url) });
+        return placeholder;
+      };
       return {
         ...node,
-        data: { ...data, headers: redactHeaders(data.headers), url: hideIn(data.url, store, 'url'), body: hideIn(data.body, store, 'body') },
+        data: { ...data, headers: redactHeaders(data.headers), url: hideIn(data.url, keep, 'url'), body: hideIn(data.body, keep, 'body') },
       };
     }
     return node;
   });
 }
 
-// Puts back URL and body values the model kept as placeholders.
+// Puts back URL and body values the model kept as placeholders. One that can't
+// be put back would be saved as the address: then nothing is changed at all.
 function restoreHidden(nodes: Node[], hidden: HiddenValues) {
-  return nodes.map((node) => {
-    const store = hidden.get(node.id);
-    if (node.type !== 'httpNode' || !store || store.size === 0) return node;
+  const warnings: string[] = [];
+  const restored = nodes.map((node) => {
+    if (node.type !== 'httpNode') return node;
     const data = (node.data ?? {}) as Record<string, unknown>;
+    const server = serverOf(data.url);
+    const used = new Set<string>();
     const put = (value: unknown) =>
-      typeof value === 'string' ? value.replace(/\[hidden-\d+\]/g, (placeholder) => store.get(placeholder) ?? placeholder) : value;
-    return { ...node, data: { ...data, url: put(data.url), body: put(data.body) } };
+      typeof value === 'string'
+        ? value.replace(PLACEHOLDER, (placeholder) => {
+            const kept = hidden.get(placeholder);
+            if (!kept || kept.server !== server) {
+              throw new InputError('The AI mixed up a web address in this workflow, so nothing was changed. Say it in other words, or change that step in the advanced editor.');
+            }
+            used.add(placeholder);
+            return kept.value;
+          })
+        : value;
+    const next = { ...node, data: { ...data, url: put(data.url), body: put(data.body) } };
+    if ([...hidden].some(([placeholder, { nodeId }]) => nodeId === node.id && !used.has(placeholder))) {
+      warnings.push(`The address or text that "${String(data.label ?? 'HTTP')}" sends was changed. Check it before you use it.`);
+    }
+    return next;
   });
+  return { nodes: restored, warnings };
 }
 
 // Puts the real header values back where the model kept a hidden one.
@@ -169,13 +190,14 @@ export async function designWorkflow(ctx: WorkspaceContext, input: DesignInput):
   if (!built.nodes.some((node) => node.id === DEFAULT_INPUTS_ID || node.type === 'requestInputs')) {
     throw new InputError('The assistant did not produce a form. Try describing the inputs.');
   }
+  const restored = modify ? restoreHidden(restoreHeaders(built.nodes, input.nodes), hidden) : { nodes: built.nodes, warnings: [] };
   const publishProblems = checkWorkflowForPublish(built.nodes, built.edges).errors.map((error) => `Before publishing: ${error}`);
 
   return {
-    nodes: modify ? restoreHidden(restoreHeaders(built.nodes, input.nodes), hidden) : built.nodes,
+    nodes: restored.nodes,
     edges: built.edges,
     summary: built.summary,
     name: built.name,
-    warnings: [...new Set([...built.warnings, ...publishProblems])],
+    warnings: [...new Set([...built.warnings, ...restored.warnings, ...publishProblems])],
   };
 }

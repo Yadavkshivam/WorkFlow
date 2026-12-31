@@ -63,6 +63,7 @@ Each connection: from ("inputs" or a step id), fromHandle, to (a step id or "res
 - AI steps make mistakes with sums, so they never add, subtract, multiply, count money or compare totals. An AI step only reads the numbers, exactly as written: a list output field with one number per item, with its sign, or a text output field for a single amount (empty when it is missing). A calculateNode connected to its "Result" does all arithmetic. Test totals with a conditionNode after it.
 - Every step must be reachable and something must reach "result".
 - When changing an existing workflow: keep the ids, settings and connections of steps you are not asked to change, and return the whole workflow (not just the changes). Keep input names unless asked to rename them.
+- [hidden-1] and the like in a URL, header or body stand for values you may not see. Keep each one exactly where it is, in its own step, and never make one up.
 - Text fields not used by a step's type are "". conditionOperator is "equals" and httpMethod is "GET" for steps of other types. outputFields is [] for steps other than aiStructuredNode and extractNode, calculations is [] for steps other than calculateNode.
 - Write instructions as you would brief a careful colleague: what to do, what good output looks like, and what to do when information is missing.
 - summary: two or three plain sentences for the user saying what the workflow does (or what you changed) and anything they need to fill in, such as an API URL.`;
