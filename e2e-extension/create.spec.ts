@@ -63,7 +63,7 @@ test('from a problem in words to a tool in the list and the right-click menu', a
   await panel.getByRole('textbox', { name: 'Name', exact: true }).fill('My profit');
   await button(panel, 'Publish').click();
   await expect(panel.getByText('Published. It is ready to use')).toBeVisible();
-  expect(nextflow.asked[2]).toEqual({ name: 'My profit', description: 'Adds up your notes.', acknowledgeBreaking: false });
+  expect(nextflow.asked[2]).toEqual({ name: 'My profit', acknowledgeBreaking: false, revision: 'r2' });
   // Its form is open, ready to use.
   await expect(panel.getByRole('heading', { level: 1 })).toHaveText('My profit');
   await panel.locator('#appForm [name=note]').fill('+1');
@@ -332,6 +332,36 @@ test('text and pictures from a page work in the practice form too', async ({ ext
   await button(panel, 'Try it').click();
   await expect(panel.locator('#tryResult')).toContainText('Better text');
   expect(nextflow.runs[0].inputs).toEqual({ note: '+40 and -60', photo: expect.stringMatching(/^data:image\/png;base64,/) });
+});
+
+// A colleague's unfinished change went live, or was taken back, without a word (R-4).
+test('a tool that was changed elsewhere is looked at before it is published or taken back', async ({ extension, nextflow }) => {
+  nextflow.drafts = [{ ...structuredClone(rewriterDraft), before: {} }];
+  const panel = await extension.openPanel();
+  await button(panel, /^Rewriter/).click();
+  await button(panel, 'Improve this tool').click();
+  await expect(steps(panel)).toHaveCount(1);
+  await changeBox(panel).fill('my words');
+  const elsewhere = (label: string) => Object.assign(nextflow.drafts[0], { revision: (nextflow.drafts[0].revision ?? 0) + 1, summary: label, steps: [...nextflow.drafts[0].steps, { id: label, label, does: 'x' }] });
+
+  elsewhere('Sends it to everybody');
+  await button(panel, 'Publish the update').click();
+  await expect(panel.locator('#newer')).toContainText('changed somewhere else');
+  expect(nextflow.tools[0].version).toBe(REWRITER.version);
+  await expect(steps(panel)).toHaveCount(1);
+  await button(panel, 'Open the newer version').click();
+  await expect(steps(panel)).toHaveText([/Rewrite/, /Sends it to everybody/]);
+  await expect(panel.locator('#draftSummary')).toHaveText('Sends it to everybody');
+  await expect(panel.locator('#newer')).toBeHidden();
+  await expect(changeBox(panel)).toHaveValue('my words');
+
+  elsewhere('One more');
+  await button(panel, 'Undo the last change').click();
+  await expect(panel.locator('#newer')).toContainText('changed somewhere else');
+  expect(nextflow.drafts[0].steps).toHaveLength(3);
+  await button(panel, 'Open the newer version').click();
+  await button(panel, 'Publish the update').click();
+  await expect(panel.getByText('Published.')).toBeVisible();
 });
 
 test('fits 320 pixels and has no accessibility problems', async ({ extension, nextflow }) => {

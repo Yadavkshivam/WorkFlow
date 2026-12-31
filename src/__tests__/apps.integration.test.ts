@@ -190,6 +190,18 @@ describeDb('published workflow apps', () => {
     expect((await waitForRun(firstRunId)).version).toBe(1);
   });
 
+  it('publishes from the canvas only what is on it (R-4)', async () => {
+    asAlice();
+    const { workflowId: id } = ok(await createWorkflowFromTemplate('resume-screener'));
+    const { nodes, edges } = await db.workflow.findUniqueOrThrow({ where: { id } });
+    const mine = await saveCanvas(id, nodes, edges);
+    const theirs = await saveCanvas(id, nodes, edges); // somebody else, between my save and my publish
+    expect(await publishWorkflowApp(id, { name: 'Unseen' }, mine.revision)).toEqual({ ok: false, error: expect.stringContaining('changed somewhere else') });
+    expect(await db.workflowApp.count({ where: { workflowId: id } })).toBe(0);
+    expect((await publishWorkflowApp(id, { name: 'Unseen' }, theirs.revision)).ok).toBe(true);
+    await deleteWorkflow(id);
+  });
+
   it('refuses to publish an incomplete workflow', async () => {
     asAlice();
     const workflow = await db.workflow.findUniqueOrThrow({ where: { id: workflowId } });

@@ -8,6 +8,13 @@ export class ConflictError extends Error {
   readonly status = 409;
 }
 
+/** What the person was looking at is not the newest version any more. */
+export class ChangedElsewhereError extends ConflictError {
+  constructor() {
+    super('This workflow was changed somewhere else in the meantime. Reload the page and try again.');
+  }
+}
+
 export class NotFoundError extends Error {
   readonly status = 404;
 }

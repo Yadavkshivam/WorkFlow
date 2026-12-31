@@ -107,7 +107,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
   }, [ready, measured, fitView]);
 
   const { isExecuting, notice, runWorkflow } = useWorkflowRun({ workflowId, activeRun, ready });
-  const { status, save, keepMine, loadTheirs } = useAutosave({
+  const { status, save, saveRevision, keepMine, loadTheirs } = useAutosave({
     workflowId, revision, nodes, edges, ready: ready && canEdit, restore: (graph) => initializeWorkflow(graph.nodes, graph.edges), onSaved: () => flashSaved(1200),
   });
   useCanvasShortcuts({ enabled: canEdit, undo, redo, deleteSelection });
@@ -185,7 +185,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges,
       {assistantOpen && (
         <AssistantPanel workflowId={workflowId} workflowName={workflowName} disabled={isExecuting} onClose={() => setAssistantOpen(false)} />
       )}
-      {publishOpen && <PublishDialog workflowId={workflowId} save={save} onClose={() => setPublishOpen(false)} />}
+      {publishOpen && <PublishDialog workflowId={workflowId} save={saveRevision} onClose={() => setPublishOpen(false)} />}
     </div>
   );
 }

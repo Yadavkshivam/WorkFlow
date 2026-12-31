@@ -19,6 +19,8 @@ const EXAMPLES = [
   ['Farmer', 'I upload a photo of my mandi receipt. Show the crop, weight, rate, deductions and the amount I should get.'],
 ];
 
+// What the AI said it does. A draft kept by an older version has it beside the view.
+const summaryOf = (draft) => draft.view?.summary ?? draft.summary;
 const nameOf = (draft) => draft.view?.published?.name ?? (draft.name || draft.view?.name || 'New tool');
 
 /**
@@ -49,7 +51,7 @@ export function setUpCreate(ui) {
         el('li', {}, [
           el('button', { class: 'card', type: 'button', onclick: () => openDraft(draft.id) }, [
             el('strong', { text: nameOf(draft) }),
-            el('span', { class: draft.error ? 'error' : 'muted', text: draft.pending ? 'Working on it…' : draft.error || draft.summary || draft.request || 'Not published yet' }),
+            el('span', { class: draft.error ? 'error' : 'muted', text: draft.pending ? 'Working on it…' : draft.error || summaryOf(draft) || draft.request || 'Not published yet' }),
           ]),
         ])
       )
@@ -135,15 +137,15 @@ export function setUpCreate(ui) {
       shown = `${draft.id} ${draft.turn}`;
       $('change').value = draft.request;
       $('toolName').value = draft.name;
-      $('breaking').hidden = true;
+      $('breaking').hidden = $('newer').hidden = true;
       $('tryResult').replaceChildren();
       if (form) form.result = null;
       if (draft.runId && form && !form.running) void followTry(draft.id, draft.runId);
     }
     if (!view) return;
 
-    $('draftSummary').textContent = draft.summary;
-    $('draftSummary').hidden = !draft.summary;
+    $('draftSummary').textContent = summaryOf(draft);
+    $('draftSummary').hidden = !summaryOf(draft);
     $('draftSteps').replaceChildren(...view.steps.map((step) => el('li', { text: step.label === step.does ? step.label : `${step.label} · ${step.does}` })));
     $('draftProblem').hidden = view.problems.length === 0;
     if (!form.element.isConnected) $('trySlot').replaceChildren(form.element);
@@ -219,27 +221,51 @@ export function setUpCreate(ui) {
     if (busy) return;
     busy = what;
     ui.showMessage('');
+    $('newer').hidden = true;
     const draft = current();
     render();
     try {
       await work(draft);
     } catch (error) {
-      say(draft.id, error.message);
+      if (error.kind === 'changed' && open === draft.id) offerNewer(draft.id, error.message);
+      else say(draft.id, error.message);
     }
     busy = '';
     render();
   }
 
+  // Changed on the canvas, on the website or by somebody else: nothing is done
+  // to a version the person has not seen.
+  function offerNewer(id, text) {
+    const openNewer = async () => {
+      $('newer').hidden = true;
+      try {
+        const view = await insist(async () => getDraftView(await getSettings(), drafts.find((draft) => draft.id === id).workflowId));
+        // What is in the boxes stays, also when it was typed a moment ago.
+        const typed = { request: $('change').value, name: $('toolName').value };
+        await updateDraft(id, (now) => ({ ...typed, view, runId: null, error: '', turn: now.turn + 1 }));
+        await reload();
+        render();
+        $('title').focus();
+      } catch (error) {
+        say(id, error.message);
+      }
+    };
+    $('newer').replaceChildren(el('p', { text: `${text} Look at it before you go on.` }), el('button', { type: 'button', class: 'secondary', text: 'Open the newer version', onclick: openNewer }));
+    $('newer').hidden = false;
+    $('newer').scrollIntoView({ block: 'nearest' });
+  }
+
   const undo = () =>
-    during('undo', async ({ id, workflowId }) => {
+    during('undo', async ({ id, workflowId, view: seen }) => {
       const key = crypto.randomUUID();
-      const view = await insist(async () => undoChange(await getSettings(), workflowId, key));
-      await updateDraft(id, (now) => ({ view, summary: now.summaryBefore ?? '', summaryBefore: '', history: now.history.slice(0, -1), runId: null, error: '', turn: now.turn + 1 }));
+      const view = await insist(async () => undoChange(await getSettings(), workflowId, { key, revision: seen.revision }));
+      await updateDraft(id, (now) => ({ view, history: now.history.slice(0, -1), runId: null, error: '', turn: now.turn + 1 }));
       await reload();
     });
 
   const publish = (acknowledgeBreaking = false) =>
-    during('publish', async ({ id, workflowId, summary }) => {
+    during('publish', async ({ id, workflowId, view: seen }) => {
       const name = $('toolName').value.trim();
       if (!name) {
         $('toolName').disabled = false;
@@ -249,7 +275,7 @@ export function setUpCreate(ui) {
       clearTimeout(timers.name);
       $('breaking').hidden = true;
       const key = crypto.randomUUID();
-      const body = JSON.stringify({ name, description: summary, acknowledgeBreaking });
+      const body = JSON.stringify({ name, acknowledgeBreaking, revision: seen.revision });
       const { breaking, view } = await insist(async () => publishDraft(await getSettings(), workflowId, { key, body }));
       if (breaking) {
         $('breaking').hidden = false;

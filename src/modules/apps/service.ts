@@ -4,7 +4,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
-import { ConflictError, NotFoundError } from '@/lib/errors';
+import { ChangedElsewhereError, ConflictError, NotFoundError } from '@/lib/errors';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { dispatchWorkflowRun } from '@/lib/execution/runner';
 import { canonicalNodeType } from '@/lib/execution/engine';
@@ -23,6 +23,7 @@ export const publishSettingsSchema = z.object({
   acknowledgeBreaking: z.boolean().optional().default(false),
 });
 
+export type PublishOptions = { sameName?: boolean; revision?: string };
 export type PublishSettings = z.input<typeof publishSettingsSchema>;
 
 export type PublishOutcome =
@@ -92,17 +93,21 @@ async function publishTransaction<T>(work: (tx: Prisma.TransactionClient) => Pro
  * the same one, so a tool is not called two things. A workflow renamed on
  * purpose keeps its name; `sameName` (the Create screen, where people see only
  * one name) gives both the same.
+ *
+ * `revision` is the version the person has seen. It is compared on the very row
+ * that is copied, so nobody publishes somebody else's unfinished change.
  */
-export async function publishApp(ctx: WorkspaceContext, workflowId: string, input: PublishSettings, { sameName = false } = {}): Promise<PublishOutcome> {
+export async function publishApp(ctx: WorkspaceContext, workflowId: string, input: PublishSettings, { sameName = false, revision }: PublishOptions = {}): Promise<PublishOutcome> {
   const parsed = publishSettingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errors: parsed.error.issues.map((issue) => issue.message) };
   const settings = parsed.data;
 
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId: ctx.workspace.id },
-    select: { id: true, name: true, nodes: true, edges: true, explanation: true },
+    select: { id: true, name: true, nodes: true, edges: true, explanation: true, revision: true },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
+  if (revision !== undefined && revision !== workflow.revision) throw new ChangedElsewhereError();
 
   const check = checkWorkflowForPublish(workflow.nodes, workflow.edges);
   if (check.errors.length > 0) return { ok: false, errors: check.errors };

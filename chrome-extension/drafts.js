@@ -92,7 +92,6 @@ async function follow(id) {
         workflowId: view.workflowId,
         name: now.name || view.name,
         summary,
-        summaryBefore: now.summary,
         history: [...now.history, now.request].slice(-10),
         request: '',
         pending: null,

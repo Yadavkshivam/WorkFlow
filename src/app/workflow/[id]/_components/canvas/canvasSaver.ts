@@ -106,6 +106,11 @@ export class CanvasSaver {
     return this.replaces.length > 1 || graphKey(this.graph) !== this.savedKey;
   }
 
+  /** The version on the server that holds everything on the canvas, or null while something is not saved. */
+  get savedRevision() {
+    return this.dirty ? null : this.replaces[0];
+  }
+
   private show(status: SaveStatus) {
     this.status = status;
     this.options.onStatus(status);

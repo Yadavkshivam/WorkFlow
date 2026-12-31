@@ -6,7 +6,7 @@ import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { hasRole } from '@/lib/auth/roles';
 import { recordAudit } from '@/lib/audit';
 import { db } from '@/lib/db';
-import { ConflictError, InputError, NotFoundError } from '@/lib/errors';
+import { ChangedElsewhereError, ConflictError, InputError, NotFoundError } from '@/lib/errors';
 import { asJson } from '@/lib/json';
 import { asRecord } from '@/lib/execution/node-data';
 import { logger } from '@/lib/logger';
@@ -18,7 +18,7 @@ import { designWorkflow } from './designer';
 import { inputsForHistory, validateInputs, type PublishedField } from './fields';
 import { checkWorkflowForPublish, injectInputs } from './graph';
 import { getAppRun, type PublishSettings } from './service';
-import { CHANGED_ELSEWHERE, nextRevision } from '@/modules/workflows/graph';
+import { nextRevision } from '@/modules/workflows/graph';
 import { descriptionFrom, explanationOf, newExplanation } from './explanation';
 import { publishAndTest } from './tests';
 import { getTriggerSettings, updateTriggerSettings } from './triggers';
@@ -44,11 +44,6 @@ export type BuilderView = {
   // on the server: they can hold keys of other services.
   revision: string;
 };
-
-/** The Chrome extension gets the summary next to the view, and keeps no revision. */
-export function viewForExtension({ revision: _revision, summary: _summary, ...view }: BuilderView) {
-  return view;
-}
 
 export const buildSchema = z.object({
   workflowId: z.string().min(1).optional(),
@@ -165,7 +160,7 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
     where: { id: workflow.id, workspaceId, updatedAt: workflow.updatedAt },
     data: { nodes: asJson(design.nodes), edges: asJson(design.edges), undo: asJson({ nodes: workflow.nodes, edges: workflow.edges }), explanation: newExplanation(design.summary, workflow.explanation), ...nextRevision(), ...remember(requestId, design.summary) },
   });
-  if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
+  if (count === 0) throw new ChangedElsewhereError();
   return { summary: design.summary, view: await getBuilderView(workspaceId, workflow.id) };
 }
 
@@ -177,11 +172,11 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
 export async function undoLastChange(ctx: WorkspaceContext, workflowId: string, { requestId, seen }: { requestId?: string; seen?: string } = {}) {
   const { undo, lastChange, explanation, revision, updatedAt } = await loadWorkflow(ctx.workspace.id, workflowId);
   if (savedBefore(lastChange, requestId) !== null) return getBuilderView(ctx.workspace.id, workflowId);
-  if (seen !== undefined && seen !== revision) throw new ConflictError(CHANGED_ELSEWHERE);
+  if (seen !== undefined && seen !== revision) throw new ChangedElsewhereError();
   if (!undo) throw new ConflictError('There is nothing to undo any more.');
   const { nodes, edges } = undo as { nodes: Prisma.InputJsonValue; edges: Prisma.InputJsonValue };
   const { count } = await db.workflow.updateMany({ where: { id: workflowId, workspaceId: ctx.workspace.id, updatedAt }, data: { nodes, edges, undo: Prisma.DbNull, explanation: asJson(explanationOf(explanation)?.before) ?? Prisma.DbNull, ...nextRevision(), ...remember(requestId, '') } });
-  if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
+  if (count === 0) throw new ChangedElsewhereError();
   return getBuilderView(ctx.workspace.id, workflowId);
 }
 
@@ -245,8 +240,7 @@ export type PublishDraftOutcome = { ok: true; view: BuilderView } | { ok: false;
 
 /** Publishes from the guided screen, which only asks for a name. */
 export async function publishDraft(ctx: WorkspaceContext, workflowId: string, input: z.output<typeof publishDraftSchema>): Promise<PublishDraftOutcome> {
-  const { explanation, revision } = await loadWorkflow(ctx.workspace.id, workflowId);
-  if (input.revision !== undefined && input.revision !== revision) throw new ConflictError(CHANGED_ELSEWHERE);
+  const { explanation } = await loadWorkflow(ctx.workspace.id, workflowId);
   // What was chosen elsewhere for a published app stays.
   const before = await db.workflowApp.findFirst({ where: { workflowId, workspaceId: ctx.workspace.id }, select: { icon: true, layout: true, description: true } });
   const outcome = await publishAndTest(ctx, workflowId, {
@@ -254,7 +248,7 @@ export async function publishDraft(ctx: WorkspaceContext, workflowId: string, in
     description: cut(input.description || descriptionFrom(explanation, before?.description), 280),
     ...(before ? ({ icon: before.icon, layout: before.layout } as Pick<PublishSettings, 'icon' | 'layout'>) : {}),
     acknowledgeBreaking: input.acknowledgeBreaking,
-  }, { sameName: true });
+  }, { sameName: true, revision: input.revision });
   if (!outcome.ok) return 'breaking' in outcome ? outcome : { ok: false, error: outcome.errors.join(' ') };
   // The app is live already: a problem here must not report the publish as
   // failed. The view says whether API keys can use it.

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { errorResponse } from '@/lib/api-errors';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
-import { ConflictError, ForbiddenError, InputError, NotFoundError, QuotaExceededError } from '@/lib/errors';
+import { ChangedElsewhereError, ConflictError, ForbiddenError, InputError, NotFoundError, QuotaExceededError } from '@/lib/errors';
 import { withIdempotency, type JsonResult } from '@/lib/idempotency';
 import { rateLimit } from '@/lib/rate-limit';
 import { readBodyLimited } from '@/lib/request-body';
@@ -41,6 +41,8 @@ export async function builderGet(req: Request, label: string, work: (ctx: Worksp
 // becomes a 500, which a repeat with the same Idempotency-Key tries again.
 function refusal(error: unknown): JsonResult {
   if (error instanceof NotFoundError || error instanceof QuotaExceededError || error instanceof ForbiddenError) return { status: error.status, body: { error: error.message } };
+  // `changed`: the panel offers to open the newer version.
+  if (error instanceof ChangedElsewhereError) return { status: 422, body: { error: 'This tool was changed somewhere else in the meantime.', changed: true } };
   // A conflict is no 409 here: that means "still working on it" (withIdempotency).
   if (error instanceof InputError || error instanceof ConflictError || error instanceof ExtractionError) return { status: 422, body: { error: error.message } };
   if (error instanceof ZodError) return { status: 422, body: { error: 'Some fields are invalid.' } };

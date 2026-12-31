@@ -11,7 +11,7 @@ const POST_TIMEOUT_MS = 90_000;
 const DESIGN_TIMEOUT_MS = 130_000;
 
 export class ApiError extends Error {
-  // kind: offline | unreachable | not-nextflow | auth | gone | limit | busy | server | invalid
+  // kind: offline | unreachable | not-nextflow | auth | gone | limit | busy | server | changed | invalid
   constructor(message, { kind, retry = false, retryAfterMs, fieldErrors } = {}) {
     super(message);
     Object.assign(this, { kind, retry, retryAfterMs, fieldErrors });
@@ -57,6 +57,7 @@ function errorFor(response, data, { baseUrl, person }) {
   }
   if (status === 402) return new ApiError(`Limit reached. ${said}`, { kind: 'limit' });
   if (status === 404) return new ApiError(said, { kind: 'gone' });
+  if (data.changed) return new ApiError(said, { kind: 'changed' });
   return new ApiError(said, { kind: 'invalid', fieldErrors: data.fieldErrors });
 }
 
@@ -153,7 +154,9 @@ const workflow = (id, path = '') => builder(`/${encodeURIComponent(id)}${path}`)
 // Answers { summary, view }. `body` holds { workflowId?, request, history, lastRunId? }.
 export const describeProblem = (settings, { key, body }) => request(settings, builder(), { ...once(key, body), timeout: DESIGN_TIMEOUT_MS });
 export const getDraftView = async (settings, id) => (await request(settings, workflow(id))).view;
-export const undoChange = async (settings, id, key) => (await request(settings, workflow(id, '/undo'), once(key, '{}'))).view;
+// `revision` (view.revision) is the version on the screen. When the tool was
+// changed elsewhere since, undo and publish are refused with kind 'changed'.
+export const undoChange = async (settings, id, { key, revision }) => (await request(settings, workflow(id, '/undo'), once(key, JSON.stringify({ revision })))).view;
 // Answers { view }, or { breaking } when people already use the form as it was.
 export const publishDraft = (settings, id, { key, body }) => request(settings, workflow(id, '/publish'), once(key, body));
 export const startTry = async (settings, id, { key, body }) => (await request(settings, workflow(id, '/runs'), once(key, body))).runId;

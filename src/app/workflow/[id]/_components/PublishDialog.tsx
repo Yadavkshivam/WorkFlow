@@ -35,7 +35,7 @@ export function PublishDialog({
   onClose,
 }: {
   workflowId: string;
-  save: () => Promise<boolean>; // what is on the canvas; true when it worked
+  save: () => Promise<string | null>; // saves the canvas; the revision that is, or null when it didn't work
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -80,11 +80,12 @@ export function PublishDialog({
     setErrors([]);
     try {
       // Publish freezes the saved workflow, so save what is on the canvas first.
-      if (!(await save())) {
+      const revision = await save();
+      if (!revision) {
         setErrors(['The canvas could not be saved, so nothing was published. Close this window to see why.']);
         return;
       }
-      const outcome = await publishWorkflowApp(workflowId, { name, description, icon, layout, acknowledgeBreaking });
+      const outcome = await publishWorkflowApp(workflowId, { name, description, icon, layout, acknowledgeBreaking }, revision);
       if (outcome.ok) {
         setBreaking([]);
         setPublished({ slug: outcome.slug, version: outcome.version });

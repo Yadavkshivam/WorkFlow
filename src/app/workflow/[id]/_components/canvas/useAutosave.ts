@@ -81,11 +81,13 @@ export function useAutosave({ workflowId, revision, nodes, edges, ready, restore
     if (graph) saverRef.current?.change(graph);
     return (await saverRef.current?.save()) ?? false;
   }, []);
+  /** Saves now, and says which revision that is; null when it could not be saved. */
+  const saveRevision = useCallback(async () => ((await save()) ? (saverRef.current?.savedRevision ?? null) : null), [save]);
   const keepMine = useCallback(() => void saverRef.current?.overwrite(), []);
   const loadTheirs = useCallback(() => {
     saverRef.current?.giveUp();
     window.location.reload();
   }, []);
 
-  return { status, save, keepMine, loadTheirs };
+  return { status, save, saveRevision, keepMine, loadTheirs };
 }

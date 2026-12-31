@@ -58,11 +58,12 @@ export async function loadPublishState(workflowId: string) {
 
 export async function publishWorkflowApp(
   workflowId: string,
-  settings: PublishSettings
+  settings: PublishSettings,
+  revision?: string // of what is on the canvas
 ): Promise<PublishOutcome | { ok: false; error: string }> {
   try {
     const ctx = await requireWorkspace('OPERATOR');
-    const outcome = await publishAndTest(ctx, workflowId, settings);
+    const outcome = await publishAndTest(ctx, workflowId, settings, { revision });
     if (outcome.ok) revalidateApps(workflowId);
     return outcome;
   } catch (error) {

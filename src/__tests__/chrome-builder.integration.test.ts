@@ -57,8 +57,11 @@ const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
 
 const describeIt = (key: string, body: unknown, idempotencyKey?: string) => describeRoute(post(key, body, idempotencyKey));
 const view = (key: string, workflowId: string) => viewRoute(get(key), params({ workflowId }));
-const undo = (key: string, workflowId: string, idempotencyKey?: string) => undoRoute(post(key, {}, idempotencyKey), params({ workflowId }));
-const publish = (key: string, workflowId: string, body: unknown) => publishRoute(post(key, body), params({ workflowId }));
+/** The version on the screen: the newest, as when the draft was just opened, unless a test says otherwise. */
+const revisionOf = async (workflowId: string) => (await db.workflow.findUnique({ where: { id: workflowId }, select: { revision: true } }))?.revision ?? 'none';
+const undo = async (key: string, workflowId: string, idempotencyKey?: string, revision?: string) =>
+  undoRoute(post(key, { revision: revision ?? (await revisionOf(workflowId)) }, idempotencyKey), params({ workflowId }));
+const publish = async (key: string, workflowId: string, body: object) => publishRoute(post(key, { revision: await revisionOf(workflowId), ...body }), params({ workflowId }));
 const tryIt = (key: string, workflowId: string, inputs: unknown, idempotencyKey?: string) => tryRoute(post(key, { inputs }, idempotencyKey), params({ workflowId }));
 const tryStatus = (key: string, runId: string) => tryStatusRoute(get(key), params({ runId }));
 
@@ -106,6 +109,7 @@ describeDb('creating tools from the Chrome extension', () => {
     expect(made.summary).toBeTruthy();
     expect(made.view).toEqual(expect.objectContaining({ fields: [expect.objectContaining({ name: 'details' })], problems: [], published: null, canUndo: false }));
     expect(made.view.graph).toBeUndefined();
+    expect(made.view.summary).toBe(made.summary);
     const { workflowId } = made.view;
     expect(await db.auditLog.count({ where: { action: 'workflow.created_from_description', targetId: workflowId, actorId: 'user_ann' } })).toBe(1);
 
@@ -119,7 +123,7 @@ describeDb('creating tools from the Chrome extension', () => {
     expect(changed.view.steps).toHaveLength(made.view.steps.length + 1);
     expect(changed.view.canUndo).toBe(true);
     const undone = await answer(await undo(key, workflowId));
-    expect(undone.view).toEqual(made.view);
+    expect(undone.view).toEqual({ ...made.view, revision: expect.any(String) });
     expect((await answer(await undo(key, workflowId), 422)).error).toContain('nothing to undo');
 
     const published = await answer(await publish(key, workflowId, { name: 'Rewriter', description: made.summary }));
@@ -176,6 +180,25 @@ describeDb('creating tools from the Chrome extension', () => {
     expect((await saveCanvas(made.workflowId, saved.nodes, saved.edges)).status).toBe(200);
     expect((await answer(await view(key, made.workflowId))).view.canUndo).toBe(false);
     expect((await undo(key, made.workflowId)).status).toBe(422);
+  });
+
+  it('neither publishes nor takes back what the person has not seen (R-4)', async () => {
+    const key = await chromeOf('user_ann');
+    const { view: seen } = await answer(await describeIt(key, { request: 'Summarise my notes' }));
+    const { view: later } = await answer(await describeIt(key, { workflowId: seen.workflowId, request: 'Also save each result' })); // a colleague, on the website
+    const before = await db.workflow.findUniqueOrThrow({ where: { id: seen.workflowId } });
+    const changed = { error: expect.stringContaining('changed somewhere else'), changed: true };
+    expect(await answer(await publish(key, seen.workflowId, { name: 'Mine', revision: seen.revision }), 422)).toEqual(changed);
+    expect(await answer(await undo(key, seen.workflowId, undefined, seen.revision), 422)).toEqual(changed);
+    // Not saying which version it is does not get around it.
+    expect((await publish(key, seen.workflowId, { name: 'Mine', revision: undefined })).status).toBe(422);
+    expect((await undoRoute(post(key, {}), params({ workflowId: seen.workflowId }))).status).toBe(422);
+    expect(await db.workflow.findUniqueOrThrow({ where: { id: seen.workflowId } })).toEqual(before);
+    expect(await db.workflowApp.count({ where: { workflowId: seen.workflowId } })).toBe(0);
+
+    // The newer version opened, and the explanation of the AI that belongs to it is published.
+    await answer(await publish(key, seen.workflowId, { name: 'Mine', revision: later.revision }));
+    expect((await db.workflowApp.findUniqueOrThrow({ where: { workflowId: seen.workflowId } })).description).toBe(later.summary);
   });
 
   describe('who may', () => {
@@ -275,11 +298,12 @@ describeDb('creating tools from the Chrome extension', () => {
       await answer(await describeIt(key, change, 'change-2'));
       expect(design).toHaveBeenCalledTimes(2);
 
-      const undone = await answer(await undo(key, made.workflowId, 'undo-1'));
+      const seen = await revisionOf(made.workflowId);
+      const undone = await answer(await undo(key, made.workflowId, 'undo-1', seen));
       const back = await saved();
       expect(back).toEqual({ ...after, undo: null });
       await crashed('undo-1');
-      expect(await answer(await undo(key, made.workflowId, 'undo-1'))).toEqual(undone);
+      expect(await answer(await undo(key, made.workflowId, 'undo-1', seen))).toEqual(undone);
       expect(await saved()).toEqual(back);
     });
 

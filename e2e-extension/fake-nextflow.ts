@@ -22,7 +22,7 @@ export const tool = (name: string, fields: Field[], more: Partial<Tool> = {}): T
 });
 
 /** A draft as the server keeps it. `before` is what Undo goes back to. */
-export type Draft = { id: string; name: string; summary: string; steps: { id: string; label: string; does: string }[]; fields: Field[]; problems: string[]; before: Partial<Draft> | null; slug: string | null };
+export type Draft = { revision?: number; id: string; name: string; summary: string; steps: { id: string; label: string; does: string }[]; fields: Field[]; problems: string[]; before: Partial<Draft> | null; slug: string | null };
 
 export const REWRITER = tool('Rewriter', [
   field('style', 'text'),
@@ -149,8 +149,9 @@ export class FakeNextFlow {
     const view = (draft: Draft) => ({
       workflowId: draft.id, name: draft.name, steps: draft.steps, fields: draft.fields, problems: draft.problems,
       published: draft.slug ? { slug: draft.slug, name: this.tools.find((item) => item.slug === draft.slug)?.name ?? draft.name, apiEnabled: false } : null,
-      canUndo: draft.before !== null,
+      canUndo: draft.before !== null, summary: draft.summary, revision: `r${draft.revision ?? 0}`,
     });
+    const changed = (draft: Draft) => (input.revision === `r${draft.revision ?? 0}` ? null : input.revision ? { status: 422, body: { error: 'This tool was changed somewhere else in the meantime.', changed: true } } : { status: 422, body: { error: 'Some fields are invalid.' } });
     if (id === 'runs') {
       const run = this.runs.find((item) => item.id === action);
       return run ? { status: 200, body: { runId: run.id, status: run.status, result: run.result, error: run.error } } : { status: 404, body: { error: 'Run not found' } };
@@ -160,7 +161,7 @@ export class FakeNextFlow {
       let draft = this.drafts.find((item) => item.id === input.workflowId) ?? null;
       if (input.workflowId && !draft) return { status: 404, body: { error: 'Workflow not found.' } };
       const made = this.design(input.request, draft);
-      if (draft) Object.assign(draft, { before: { steps: draft.steps, fields: draft.fields, problems: draft.problems } }, made);
+      if (draft) Object.assign(draft, { before: { steps: draft.steps, fields: draft.fields, problems: draft.problems, summary: draft.summary }, revision: (draft.revision ?? 0) + 1 }, made);
       else {
         draft = {
           id: `wf-${this.drafts.length + 1}`, name: 'Profit Checker', summary: 'Adds up your notes.', problems: [], before: null, slug: null,
@@ -174,8 +175,10 @@ export class FakeNextFlow {
     if (!draft) return { status: 404, body: { error: 'Workflow not found.' } };
     if (!action) return { status: 200, body: { view: view(draft) } };
     if (action === 'undo') {
+      const no = changed(draft);
+      if (no) return no;
       if (!draft.before) return { status: 422, body: { error: 'There is nothing to undo any more.' } };
-      Object.assign(draft, draft.before, { before: null });
+      Object.assign(draft, draft.before, { before: null, revision: (draft.revision ?? 0) + 1 });
       return { status: 200, body: { view: view(draft) } };
     }
     if (action === 'runs') {
@@ -187,6 +190,8 @@ export class FakeNextFlow {
     }
     // publish
     this.asked.push(input);
+    const no = changed(draft);
+    if (no) return no;
     const old = this.tools.find((item) => item.slug === draft.slug);
     const gone = old?.fields.filter((item) => !draft.fields.some((now) => now.name === item.name)) ?? [];
     if (gone.length > 0 && !input.acknowledgeBreaking) return { status: 200, body: { breaking: gone.map((item) => `Input "${item.name}" was removed or renamed.`) } };

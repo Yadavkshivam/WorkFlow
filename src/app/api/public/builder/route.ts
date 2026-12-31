@@ -1,4 +1,4 @@
-import { buildFromRequest, buildSchema, viewForExtension } from '@/modules/apps/builder';
+import { buildFromRequest, buildSchema } from '@/modules/apps/builder';
 import { builderPost, done } from './handler';
 
 export const runtime = 'nodejs';
@@ -9,5 +9,5 @@ export const maxDuration = 120;
 export const POST = (req: Request) =>
   builderPost(req, { name: 'describe', label: 'Building from the extension failed' }, async (ctx, body, claimId) => {
     const { summary, view } = await buildFromRequest(ctx, buildSchema.parse(body), claimId);
-    return done({ summary, view: viewForExtension(view) });
+    return done({ summary, view });
   });

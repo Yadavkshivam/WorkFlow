@@ -3,11 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { ConflictError, NotFoundError } from '@/lib/errors';
+import { ChangedElsewhereError, NotFoundError } from '@/lib/errors';
 import { asJson } from '@/lib/json';
 import { workflowEdgeSchema, workflowNodeSchema } from '@/lib/workflow-schema';
-
-export const CHANGED_ELSEWHERE = 'This workflow was changed somewhere else in the meantime. Reload the page and try again.';
 
 /** For every write of nodes or edges: marks that the workflow is another one now. */
 export const nextRevision = () => ({ revision: randomUUID() });
@@ -32,5 +30,5 @@ export async function saveGraph(workspaceId: string, workflowId: string, input: 
   });
   if (count > 0) return;
   if ((await db.workflow.count({ where })) === 0) throw new NotFoundError('Workflow not found.');
-  throw new ConflictError(CHANGED_ELSEWHERE);
+  throw new ChangedElsewhereError();
 }

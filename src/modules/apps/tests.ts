@@ -7,7 +7,7 @@ import { InputError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { validateInputs } from './fields';
 import { parseInputSchema, resultFromRun } from './graph';
-import { publishApp, startAppRunAs, type PublishSettings } from './service';
+import { publishApp, startAppRunAs, type PublishOptions, type PublishSettings } from './service';
 import { checkAll, expectationSchema, type Expectation } from './test-checks';
 import { asRecord } from '@/lib/execution/node-data';
 import { asJson } from '@/lib/json';
@@ -87,7 +87,7 @@ export async function runTestCases(ctx: { workspaceId: string; userId: string },
 }
 
 /** Publishes the saved workflow, then runs the app's test cases against the new version. */
-export async function publishAndTest(ctx: WorkspaceContext, workflowId: string, settings: PublishSettings, options?: { sameName?: boolean }) {
+export async function publishAndTest(ctx: WorkspaceContext, workflowId: string, settings: PublishSettings, options?: PublishOptions) {
   const outcome = await publishApp(ctx, workflowId, settings, options);
   if (outcome.ok) {
     // The new version is live already; a problem starting tests must not report the publish as failed.
