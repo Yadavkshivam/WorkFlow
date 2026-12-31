@@ -169,10 +169,27 @@ One request carries at most 4.3 MB, so files can be 3 MB, all files of one run t
 
 1. Back up the database (Neon: create a branch).
 2. Run `npm run check:env` with the production settings; new since the last release: `CHROME_EXTENSION_IDS`, `NEXT_PUBLIC_CHROME_STORE_URL` (both optional), and `user.deleted` in the Clerk webhook.
-3. **Migrations first**: `DATABASE_URL="<direct neon url>" npx prisma migrate deploy`. They only add tables, columns and indexes, so the version that is still running keeps working. New code on the old schema does not.
+3. **Migrations first**: `DATABASE_URL="<direct neon url>" npx prisma migrate deploy`. The version that is still running works with the new schema; new code on the old schema does not. All but one only add tables, columns and indexes. **The exception is `20261231040000_answers_keep_their_order`: read the next section before you run it.**
 4. Deploy the web app.
 5. Redeploy the Trigger.dev tasks, if you use them: they run the same workflow steps, and an old task doesn't know the Calculate step.
 6. When files in `chrome-extension/` changed: raise `version` in `manifest.json`, make a new zip and upload it.
+
+### The migration that stops the app for a while
+
+`20261231040000_answers_keep_their_order` changes the type of five columns. Postgres writes `WorkflowReview`, `AppRecord` and `WorkflowRun` anew for that, and lets nobody read or write them until all three are done. Runs, results, history, approvals and records don't answer meanwhile, and running workflows can fail.
+
+1. **Look how large they are:**
+   `SELECT relname, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class WHERE relname IN ('WorkflowRun', 'AppRecord', 'WorkflowReview');`
+   Runs keep the photos and PDFs that were submitted, so a thousand runs with a photo can be 1 GB.
+2. **Free space:** at least the size of these tables again, until it is done. On Neon it also counts as written data in the history you pay for.
+3. **Time:** 1 GB took 26 seconds in a test on a small computer (Postgres 16, 1,000 runs of 1 MB). A small Neon compute can be slower: try it on a Neon branch of your production data first, which also shows the time.
+4. **When:** at a quiet hour. Pause the schedulers that call `/api/cron/*`, and wait until no run is going (`SELECT count(*) FROM "WorkflowRun" WHERE status = 'running';`). A few seconds need no announcement; for minutes, tell people.
+5. **If it says `canceling statement due to lock timeout`:** something used a table for more than 10 seconds. Nothing was changed. Prisma has noted the migration as failed and does nothing more until you run
+   `npx prisma migrate resolve --rolled-back 20261231040000_answers_keep_their_order`
+   and then `npx prisma migrate deploy` again. The same goes for a full disk or a lost connection: it happens whole or not at all.
+6. **If the tables are too large for a pause** (tens of GB): don't run it as it is. Add new `json` columns, copy in parts while the app runs, and swap the names; ask a developer. Deleting old runs first may be enough.
+
+Checked by hand here with `psql`, not with Prisma against Neon.
 
 ## Rollback
 

@@ -4,7 +4,7 @@
  * Settings outside src/ that broke before and that no other test runs.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -50,6 +50,19 @@ describe('the glob in Sentry’s build plugin', () => {
     const { stdout, stderr } = spawnSync(process.execPath, ['-e', script], { cwd: root, encoding: 'utf8' });
     expect(stderr).toBe('');
     expect(JSON.parse(stdout)).toEqual([[path.join(root, 'src/lib/json.ts')], true, false, false]);
+  });
+});
+
+describe('migrations', () => {
+  // The guide said that none of them stops the running app; one did (R-5).
+  it('that write a table anew give up on a lock and are explained in the guide', () => {
+    const names = readdirSync(path.resolve(__dirname, '../../../prisma/migrations')).filter((name) => /^\d{14}_/.test(name));
+    const rewriting = names.filter((name) => /ALTER COLUMN "?\w+"? (SET DATA )?TYPE/i.test(read(`prisma/migrations/${name}/migration.sql`)));
+    expect(rewriting).toEqual(['20261231040000_answers_keep_their_order']);
+    for (const name of rewriting) {
+      expect(read(`prisma/migrations/${name}/migration.sql`)).toMatch(/^SET lock_timeout = '\d+s';$/m);
+      expect(read('docs/DEPLOYMENT.md')).toContain(`migrate resolve --rolled-back ${name}`);
+    }
   });
 });
 
