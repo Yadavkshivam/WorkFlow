@@ -5,6 +5,7 @@ import { processScheduledSends } from '@/modules/leads/scheduled-send';
 import { purgeExpiredIdempotencyKeys } from '@/lib/idempotency';
 import { purgeDeletedWorkspaces } from '@/modules/workspace/lifecycle';
 import { expireAbandonedUploads } from '@/modules/invoices/service';
+import { purgeOldMembershipChanges } from '@/lib/auth/membership';
 import { purgeExpiredConnectCodes } from '@/modules/apps/chrome';
 import { failStaleRuns } from '@/lib/execution/runner';
 
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
   const followUps = await processScheduledSends();
   const expiredIdempotencyKeys = await purgeExpiredIdempotencyKeys();
   const expiredConnectCodes = await purgeExpiredConnectCodes();
+  await purgeOldMembershipChanges();
   const expiredUploads = await expireAbandonedUploads();
   const stuckRunsFailed = await failStaleRuns();
   const erasedWorkspaces = await purgeDeletedWorkspaces();

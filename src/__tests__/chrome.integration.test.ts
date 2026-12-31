@@ -5,7 +5,7 @@
  * and everything that ends it, against a real Postgres.
  *   TEST_DATABASE_URL=postgresql://postgres:devpass@localhost:55432/nextflow_test?sslmode=disable npx jest --runInBand chrome.integration
  */
-type MockSession = { userId: string | null; orgId: string | null; orgRole: string | null; orgSlug: string | null };
+type MockSession = { userId: string | null; orgId: string | null; orgRole: string | null; orgSlug: string | null; sessionClaims?: { iat: number } };
 let mockSession: MockSession = { userId: null, orgId: null, orgRole: null, orgSlug: null };
 let mockEvent: unknown = null;
 
@@ -32,6 +32,7 @@ jest.mock('@clerk/nextjs/server', () => ({
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
+import { purgeOldMembershipChanges } from '@/lib/auth/membership';
 import { IN_PROGRESS_LEASE_MS } from '@/lib/idempotency';
 import { addApiKey, createWorkflowFromTemplate, loadApiKeys, publishWorkflowApp, removeApiKey, unpublishWorkflowApp } from '@/actions/apps';
 import { connectChrome, loadChromes, removeChrome } from '@/actions/chrome';
@@ -143,7 +144,7 @@ describeDb('Chrome connections', () => {
   beforeAll(async () => {
     process.env.AI_PROVIDER = 'mock';
     delete process.env.TRIGGER_PROJECT_REF;
-    await db.$executeRawUnsafe('TRUNCATE "WorkflowApp", "WorkflowAppVersion", "WorkflowRun", "Workflow", "AuditLog", "Member", "Workspace" CASCADE');
+    await db.$executeRawUnsafe('TRUNCATE "WorkflowApp", "WorkflowAppVersion", "WorkflowRun", "Workflow", "MembershipChange", "AuditLog", "Member", "Workspace" CASCADE');
   });
   afterAll(async () => {
     delete process.env.AI_PROVIDER;
@@ -325,19 +326,66 @@ describeDb('Chrome connections', () => {
       expect((await clerkWebhook(new Request('http://localhost') as never)).status).toBe(200);
       expect((await listApps(key)).status).toBe(401);
       expect((await exchange({ code, verifier })).status).toBe(400);
-      // Coming back later doesn't bring the old connection to life.
+      // The session token from before lives on for a minute, and an open tab uses it (R-3).
+      await expect(getActiveWorkspace()).rejects.toThrow('not a member of this workspace any more');
+      expect(await db.member.count({ where: { clerkUserId: 'user_erin' } })).toBe(0);
+      const team = await db.workspace.findFirstOrThrow({ where: { clerkOrgId: 'org_chrome' } });
+      expect(await pressConnect(newRequest().fields, team.id)).toContain('not a member of this workspace any more');
+      expect((await listApps(key)).status).toBe(401);
+      // Coming back later, with a new token, doesn't bring the old connection to life.
       asErin();
+      mockSession.sessionClaims = { iat: Date.now() / 1000 + 1 };
       await getActiveWorkspace();
       expect((await listApps(key)).status).toBe(401);
       expect(await db.auditLog.findFirst({ where: { action: 'member.removed' } })).toEqual(expect.objectContaining({ meta: { chromesDisconnected: expect.any(Number) } }));
     });
 
+    it('a lowered role, also for the session token from before it (R-3)', async () => {
+      const says = async (type: string, role: string, timestamp: number) => {
+        mockEvent = { type: `organizationMembership.${type}`, timestamp, data: { role, organization: { id: 'org_dora', name: 'Acme Ltd' }, public_user_data: { user_id: 'user_dora' } } };
+        expect((await clerkWebhook(new Request('http://localhost') as never)).status).toBe(200);
+      };
+      const roleNow = async () => (await db.member.findFirst({ where: { clerkUserId: 'user_dora' } }))?.role;
+      const token = (orgRole: string, at: number) => {
+        mockSession = { userId: 'user_dora', orgId: 'org_dora', orgRole, orgSlug: 'dora-team', sessionClaims: { iat: Math.floor(at / 1000) } };
+      };
+      const start = Date.now() - 60_000;
+      token('org:member', start);
+      const { key } = await connect();
+      await says('updated', 'org:viewer', start + 10_000);
+      expect((await listApps(key)).status).toBe(401);
+      expect((await getActiveWorkspace()).role).toBe('VIEWER'); // the old token says Operator
+      expect([await roleNow(), (await listApps(key)).status]).toEqual(['VIEWER', 401]);
+      expect(await pressConnect(newRequest().fields)).toMatch(/OPERATOR/);
+
+      // A late delivery of older news changes nothing; a newer token counts again.
+      await says('updated', 'org:admin', start + 5_000);
+      expect(await roleNow()).toBe('VIEWER');
+      token('org:member', start + 20_000);
+      expect((await getActiveWorkspace()).role).toBe('OPERATOR');
+      expect((await listApps(key)).status).toBe(200);
+
+      // Removed and invited again.
+      await says('deleted', 'org:member', start + 30_000);
+      await expect(getActiveWorkspace()).rejects.toThrow('not a member');
+      await says('created', 'org:member', start + 31_000);
+      expect((await getActiveWorkspace()).role).toBe('OPERATOR');
+      expect((await listApps(key)).status).toBe(401); // the connection is gone for good
+      expect(await purgeOldMembershipChanges(new Date(start + 25 * 3_600_000))).toBeGreaterThan(0);
+    });
+
     it('deleting the account or the workspace', async () => {
       personal('user_gone')();
       const gone = await connect();
+      const { verifier, fields } = newRequest();
+      const code = new URL(await pressConnect(fields)).searchParams.get('code');
       mockEvent = { type: 'user.deleted', data: { id: 'user_gone' } };
       await clerkWebhook(new Request('http://localhost') as never);
       expect((await listApps(gone.key)).status).toBe(401);
+      // Neither a code from before nor the session that still runs gives a new key (R-7).
+      expect(await db.chromeConnectCode.count({ where: { userId: 'user_gone' } })).toBe(0);
+      expect((await exchange({ code, verifier })).status).toBe(400);
+      expect(await pressConnect(newRequest().fields)).toBe('This account was deleted.');
 
       personal('user_closing')();
       const closing = await connect();

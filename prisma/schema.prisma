@@ -724,6 +724,18 @@ model WorkspaceApiKey {
 
 // One press of "Connect" on /connect/chrome. The extension swaps the code for
 // its key within minutes, once, and only with the secret it kept (PKCE).
+// What Clerk's webhook said last about a person in a team, or about their
+// account (clerkOrgId ""). See src/lib/auth/membership.ts.
+model MembershipChange {
+  clerkOrgId  String
+  clerkUserId String
+  role        WorkspaceRole? // null: removed
+  changedAt   DateTime
+
+  @@id([clerkOrgId, clerkUserId])
+  @@index([changedAt])
+}
+
 model ChromeConnectCode {
   id          String   @id @default(uuid())
   workspaceId String

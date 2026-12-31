@@ -41,7 +41,7 @@ if (has('APP_URL')) {
 need('APP_ENCRYPTION_KEY', 'encrypts webhook secrets (openssl rand -base64 32)');
 if (has('APP_ENCRYPTION_KEY') && Buffer.from(env.APP_ENCRYPTION_KEY, 'base64').length !== 32) problems.push('APP_ENCRYPTION_KEY must be 32 bytes, base64-encoded');
 need('CRON_SECRET', 'protects /api/cron/reminders and /api/cron/apps');
-want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled');
+want('CLERK_WEBHOOK_SIGNING_SECRET', 'needed if Clerk Organizations (team workspaces) are enabled, and for personal accounts too: without it (and the user.deleted event) the Chrome extension of a deleted account keeps working');
 
 // Chrome extension
 want('CHROME_EXTENSION_IDS', 'lets people connect the Chrome extension with one click; they need a pasted API key otherwise');

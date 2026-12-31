@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
+import { accountIsGone, lockPerson } from '@/lib/auth/membership';
 import { hasRole } from '@/lib/auth/roles';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
 import { randomToken, safeEqual } from '@/lib/crypto';
@@ -76,6 +77,8 @@ export async function approveConnection(ctx: WorkspaceContext, request: ConnectR
   const limit = await rateLimit('chrome-connect', ctx.userId, 20, 600);
   if (!limit.allowed) throw new InputError(`Too many attempts. Try again in ${Math.ceil(limit.resetSeconds / 60)} minutes.`);
 
+  if (await accountIsGone(db, ctx.userId)) throw new InputError('This account was deleted.');
+
   const code = randomToken(32);
   const owner = { workspaceId: ctx.workspace.id, userId: ctx.userId };
   // Only the latest attempt of a person counts.
@@ -101,12 +104,13 @@ export async function exchangeCode({ code, verifier, device }: z.output<typeof e
   // Any attempt uses the code up, also one with the wrong secret. Of two at the same moment, one gets it.
   const { count } = await db.chromeConnectCode.deleteMany({ where: { id: found.id, expiresAt: { gt: new Date() } } });
   if (count === 0 || !safeEqual(sha256(verifier, 'base64url'), found.challenge)) return null;
-  const person = await personContext(found.workspace, found.userId);
-  if (!person) return null;
-
   const owner = { workspaceId: found.workspaceId, userId: found.userId };
   const { key, ...stored } = newKey();
-  await db.$transaction(async (tx) => {
+  const connected = await db.$transaction(async (tx) => {
+    // Takes turns with the webhook that ends the connections of people who left:
+    // either it finds this one, or it is known here that they left.
+    await lockPerson(tx, found.userId);
+    if ((await accountIsGone(tx, found.userId)) || !(await personContext(found.workspace, found.userId, tx))) return false;
     // At the limit, the browsers that were not used for longest make room.
     const active = await tx.workspaceApiKey.findMany({ where: { ...owner, revokedAt: null }, select: { id: true, lastUsedAt: true, createdAt: true } });
     const lastUse = (item: (typeof active)[number]) => (item.lastUsedAt ?? item.createdAt).getTime();
@@ -118,7 +122,9 @@ export async function exchangeCode({ code, verifier, device }: z.output<typeof e
       select: { id: true },
     });
     await recordAudit({ workspaceId: found.workspaceId, actorId: found.userId, action: 'chrome.connected', targetType: 'chrome_connection', targetId: id }, tx);
+    return true;
   });
+  if (!connected) return null;
 
   const contact = await fetchUserContact(found.userId).catch(() => null);
   return { key, workspace: found.workspace.name, account: contact?.email ?? contact?.name ?? '' };
@@ -145,6 +151,12 @@ export async function disconnectLeaver(tx: Prisma.TransactionClient, workspaceId
   const { count } = await tx.workspaceApiKey.updateMany({ where: { workspaceId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
   await tx.chromeConnectCode.deleteMany({ where: { workspaceId, userId } });
   return count;
+}
+
+/** Ends every connection of someone whose account is gone, and what could still become one. */
+export async function disconnectPerson(tx: Prisma.TransactionClient, userId: string) {
+  await tx.workspaceApiKey.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+  await tx.chromeConnectCode.deleteMany({ where: { userId } });
 }
 
 /** The person's own connections; an Admin sees everyone's. */

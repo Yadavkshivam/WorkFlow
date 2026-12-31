@@ -6,7 +6,7 @@ import { InputError, NotFoundError } from '@/lib/errors';
 import { randomToken } from '@/lib/crypto';
 import { hasRole } from '@/lib/auth/roles';
 import type { WorkspaceContext } from '@/lib/auth/workspace';
-import type { Workspace } from '@prisma/client';
+import type { Prisma, Workspace } from '@prisma/client';
 import { cut } from '@/lib/text';
 
 // Two kinds of keys, in one table. Only a SHA-256 hash of either is stored.
@@ -69,11 +69,11 @@ export async function revokeApiKey(ctx: { workspaceId: string; userId: string },
  * The person's rights in the workspace at this moment, or null when they may
  * not run tools there (left, only a viewer, or the workspace is closed).
  */
-export async function personContext(workspace: Workspace, userId: string): Promise<WorkspaceContext | null> {
+export async function personContext(workspace: Workspace, userId: string, client: Pick<Prisma.TransactionClient, 'member'> = db): Promise<WorkspaceContext | null> {
   if (workspace.deletedAt) return null;
   const role = workspace.personalOwnerId
     ? workspace.personalOwnerId === userId && 'OWNER'
-    : (await db.member.findUnique({ where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } }, select: { role: true } }))?.role;
+    : (await client.member.findUnique({ where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } }, select: { role: true } }))?.role;
   return role && hasRole(role, 'OPERATOR') ? { userId, workspace, role } : null;
 }
 

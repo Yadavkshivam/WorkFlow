@@ -3,6 +3,7 @@ import { auth, clerkClient } from '@clerk/nextjs/server';
 import { Prisma, type Workspace, type WorkspaceRole } from '@prisma/client';
 import { db } from '@/lib/db';
 import { ForbiddenError, QuotaExceededError, UnauthorizedError } from '@/lib/errors';
+import { currentRole, lockPerson } from './membership';
 import { hasRole, orgWorkspaceSlug, personalWorkspaceSlug, roleFromClerkOrgRole } from './roles';
 import { assertSeatAvailable, noteRefusedMember } from '@/modules/billing/seats';
 
@@ -55,7 +56,8 @@ async function resolveOrgWorkspace(
   userId: string,
   orgId: string,
   orgRole: string | null | undefined,
-  orgSlug: string | null | undefined
+  orgSlug: string | null | undefined,
+  issuedAt: Date | null
 ): Promise<WorkspaceContext> {
   let workspace = await db.workspace.findUnique({ where: { clerkOrgId: orgId } });
 
@@ -83,29 +85,27 @@ async function resolveOrgWorkspace(
 
   // The role in the verified Clerk session is authoritative; mirror it locally
   // so members can be listed without calling Clerk.
-  const role = roleFromClerkOrgRole(orgRole);
-  const member = await db.member.findUnique({
-    where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },
-    select: { role: true },
+  const said = roleFromClerkOrgRole(orgRole);
+  const where = { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } };
+  const member = await db.member.findUnique({ where, select: { role: true } });
+  if (member?.role === said) return { userId, workspace, role: said };
+
+  // Unless Clerk has told us something else since the session token was made.
+  const { id: workspaceId } = workspace;
+  const role = await db.$transaction(async (tx) => {
+    await lockPerson(tx, userId);
+    const now = await currentRole(tx, { clerkOrgId: orgId, clerkUserId: userId, role: said, issuedAt });
+    if (now === null) return null;
+    const existing = await tx.member.findUnique({ where, select: { role: true } });
+    // A new member must fit within the plan's seats; the org owner always gets in.
+    if (!existing && now !== 'OWNER') await assertSeatAvailable(workspaceId, tx);
+    if (existing?.role !== now) await tx.member.upsert({ where, update: { role: now }, create: { workspaceId, clerkUserId: userId, role: now } });
+    return now;
+  }).catch(async (error) => {
+    if (error instanceof QuotaExceededError) await noteRefusedMember(workspaceId, userId);
+    throw error;
   });
-
-  // A new member must fit within the plan's seats; the org owner always gets in.
-  if (!member && role !== 'OWNER') {
-    try {
-      await assertSeatAvailable(workspace.id);
-    } catch (error) {
-      if (error instanceof QuotaExceededError) await noteRefusedMember(workspace.id, userId);
-      throw error;
-    }
-  }
-
-  if (!member || member.role !== role) {
-    await db.member.upsert({
-      where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },
-      update: { role },
-      create: { workspaceId: workspace.id, clerkUserId: userId, role },
-    });
-  }
+  if (role === null) throw new ForbiddenError('You are not a member of this workspace any more.');
 
   return { userId, workspace, role };
 }
@@ -116,11 +116,11 @@ async function resolveOrgWorkspace(
  * Every business query must be scoped to `workspace.id` from this result.
  */
 export async function getActiveWorkspace(): Promise<WorkspaceContext> {
-  const { userId, orgId, orgRole, orgSlug } = await auth();
+  const { userId, orgId, orgRole, orgSlug, sessionClaims } = await auth();
   if (!userId) throw new UnauthorizedError();
 
   if (orgId) {
-    return resolveOrgWorkspace(userId, orgId, orgRole, orgSlug);
+    return resolveOrgWorkspace(userId, orgId, orgRole, orgSlug, typeof sessionClaims?.iat === 'number' ? new Date(sessionClaims.iat * 1000) : null);
   }
 
   return resolvePersonalWorkspace(userId);

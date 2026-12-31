@@ -35,7 +35,7 @@ const inOrg = (userId: string, orgRole: string) => (mockSession = { userId, orgI
 describeDb('workspace lifecycle', () => {
   beforeEach(async () => {
     process.env.RATE_LIMIT_ALLOW_MEMORY = 'true';
-    await db.$executeRawUnsafe('TRUNCATE "Workspace" CASCADE');
+    await db.$executeRawUnsafe('TRUNCATE "MembershipChange", "Workspace" CASCADE');
   });
 
   afterAll(async () => {

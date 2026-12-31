@@ -4,7 +4,8 @@ import { db } from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { orgWorkspaceSlug, roleFromClerkOrgRole } from '@/lib/auth/roles';
 import { logger } from '@/lib/logger';
-import { disconnectLeaver } from '@/modules/apps/chrome';
+import { currentRole, lockPerson, noteChange } from '@/lib/auth/membership';
+import { disconnectLeaver, disconnectPerson } from '@/modules/apps/chrome';
 import { assertSeatAvailable } from '@/modules/billing/seats';
 import { QuotaExceededError } from '@/lib/errors';
 
@@ -29,6 +30,9 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
+
+  // When it happened, not when it arrived: deliveries can be late or out of order.
+  const changedAt = new Date(evt.timestamp || Date.now());
 
   try {
     switch (evt.type) {
@@ -59,6 +63,11 @@ export async function POST(req: NextRequest) {
         if (!userId) break;
         const workspace = await upsertOrgWorkspace(evt.data.organization);
         const role = roleFromClerkOrgRole(evt.data.role);
+        const news = await db.$transaction(async (tx) => {
+          await lockPerson(tx, userId);
+          return noteChange(tx, { clerkOrgId: evt.data.organization.id, clerkUserId: userId, role, changedAt });
+        });
+        if (!news) break;
         // Any event that would add a new member (created, or an updated event for
         // someone refused earlier) must fit within the plan's seats.
         if (role !== 'OWNER') {
@@ -76,6 +85,9 @@ export async function POST(req: NextRequest) {
           }
         }
         await db.$transaction(async (tx) => {
+          await lockPerson(tx, userId);
+          // Removed while the seats were counted?
+          if ((await currentRole(tx, { clerkOrgId: evt.data.organization.id, clerkUserId: userId, role, issuedAt: changedAt })) !== role) return;
           await tx.member.upsert({
             where: { workspaceId_clerkUserId: { workspaceId: workspace.id, clerkUserId: userId } },
             update: { role },
@@ -98,9 +110,12 @@ export async function POST(req: NextRequest) {
 
       case 'organizationMembership.deleted': {
         const userId = evt.data.public_user_data?.user_id;
+        if (!userId) break;
         const workspace = await db.workspace.findUnique({ where: { clerkOrgId: evt.data.organization.id } });
-        if (!userId || !workspace) break;
         await db.$transaction(async (tx) => {
+          await lockPerson(tx, userId);
+          const news = await noteChange(tx, { clerkOrgId: evt.data.organization.id, clerkUserId: userId, role: null, changedAt });
+          if (!news || !workspace) return;
           await tx.member.deleteMany({ where: { workspaceId: workspace.id, clerkUserId: userId } });
           // Someone who left must stop getting this workspace's lead reminders,
           // and leads' replies must stop going to them.
@@ -118,7 +133,13 @@ export async function POST(req: NextRequest) {
 
       case 'user.deleted': {
         // The account is gone, so its Chrome extensions stop too. Teams also get organizationMembership.deleted.
-        if (evt.data.id) await db.workspaceApiKey.updateMany({ where: { userId: evt.data.id, revokedAt: null }, data: { revokedAt: new Date() } });
+        const userId = evt.data.id;
+        if (!userId) break;
+        await db.$transaction(async (tx) => {
+          await lockPerson(tx, userId);
+          await noteChange(tx, { clerkUserId: userId, role: null, changedAt });
+          await disconnectPerson(tx, userId);
+        });
         break;
       }
 
