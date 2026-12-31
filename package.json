@@ -76,6 +76,9 @@
     "typescript": "^5"
   },
   "overrides": {
+    "@sentry/bundler-plugins": {
+      "glob": "15.0.15"
+    },
     "effect": "3.22.6",
     "mysql2": "3.27.0"
   },

@@ -27,6 +27,32 @@ describe('servers for tests', () => {
   });
 });
 
+// Sentry's build plugin asks for a glob with a known hole (GHSA-ph72-6qx5-m2gq,
+// BUG-22). package.json gives it exactly 15.0.15: from 15.0.16 on its filter for
+// source maps breaks. What it uses must work.
+describe('the glob in Sentry’s build plugin', () => {
+  const plugin = path.resolve(__dirname, '../../../node_modules/@sentry/bundler-plugins');
+
+  it('is a repaired version', () => {
+    const { version } = JSON.parse(read('package-lock.json')).packages['node_modules/@sentry/bundler-plugins/node_modules/glob'];
+    const [major, minor, patch] = version.split('.').map(Number);
+    expect(major * 1e6 + minor * 1e3 + patch).toBeGreaterThan(15_000_003);
+  });
+
+  it('finds and filters source maps as the plugin does', () => {
+    const script = `
+      const { globFiles } = require(${JSON.stringify(path.join(plugin, 'build/cjs/core/glob.js'))});
+      const filter = require(${JSON.stringify(path.join(plugin, 'build/cjs/core/upload-filter.js'))});
+      const createUploadFilter = filter.createUploadFilter;
+      const keep = createUploadFilter({ sourcemaps: { assets: ['src/lib/**'], ignore: ['**/auth/**'] } });
+      globFiles('src/lib/{json,auth/roles}.ts', { ignore: ['**/auth/**'] }).then((files) => console.log(JSON.stringify([files, keep('src/lib/json.ts'), keep('src/lib/auth/roles.ts'), keep('src/app/page.tsx')])));`;
+    const root = path.resolve(__dirname, '../../..');
+    const { stdout, stderr } = spawnSync(process.execPath, ['-e', script], { cwd: root, encoding: 'utf8' });
+    expect(stderr).toBe('');
+    expect(JSON.parse(stdout)).toEqual([[path.join(root, 'src/lib/json.ts')], true, false, false]);
+  });
+});
+
 describe('continuous integration', () => {
   it('tests the extension in a browser it installs itself', () => {
     const job = read('.github/workflows/ci.yml').split('  chrome-extension:')[1].split('  docker-image:')[0];
