@@ -12,6 +12,7 @@ export type CanvasToolbarProps = {
   onToggleAssistant: () => void;
   isSaving: boolean;
   savedOk: boolean;
+  unsaved?: boolean;
   onSave: () => void;
   onExport: () => void;
   onImport: () => void;
@@ -54,11 +55,12 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
         <button
           disabled={isSaving}
           onClick={props.onSave}
-          className={`${iconButton} rounded-l-lg ${savedOk ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
-          title={isSaving ? 'Saving…' : savedOk ? 'Saved' : 'Save layout'}
+          className={`${iconButton} relative rounded-l-lg ${savedOk ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
+          title={isSaving ? 'Saving…' : props.unsaved ? 'Not saved yet' : savedOk ? 'Saved' : 'Save layout'}
           aria-label="Save layout"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : savedOk ? <CheckCircle className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+          {props.unsaved && !isSaving && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" />}
         </button>
         <button onClick={props.onExport} className={iconButton} title="Export JSON" aria-label="Export JSON">
           <Download className="w-4 h-4" />

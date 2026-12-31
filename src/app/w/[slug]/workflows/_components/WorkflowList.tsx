@@ -179,7 +179,7 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
                   >
                     <button
                       onClick={() => { setEditingId(wf.id); setEditName(wf.name); }}
-                      aria-label={`Rename ${wf.name}`}
+                      aria-label="Rename"
                       className="p-1.5 text-zinc-500 hover:text-zinc-200 rounded-md hover:bg-zinc-800 transition-colors"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -187,7 +187,7 @@ export function WorkflowList({ initialWorkflows, canEdit = true }: { initialWork
                     <button
                       onClick={() => handleDelete(wf.id)}
                       disabled={deletingId === wf.id}
-                      aria-label={`Delete ${wf.name}`}
+                      aria-label="Delete"
                       className="p-1.5 text-zinc-500 hover:text-red-400 rounded-md hover:bg-red-900/20 transition-colors"
                     >
                       {deletingId === wf.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}

@@ -24,7 +24,8 @@ jest.mock('@clerk/nextjs/server', () => ({
 import { db } from '@/lib/db';
 import { settleBackgroundJobs } from '@/test-utils/settle';
 import { ForbiddenError, getActiveWorkspace } from '@/lib/auth/workspace';
-import { createWorkflow, deleteWorkflow, renameWorkflow, updateWorkflow } from '@/actions/workflow';
+import { createWorkflow, deleteWorkflow, renameWorkflow } from '@/actions/workflow';
+import { saveCanvas } from '@/test-utils/save-canvas';
 import { getWorkflowRuns } from '@/actions/workflowRun';
 import { GET as getRun, POST as executeWorkflow } from '@/app/api/execute/route';
 
@@ -103,7 +104,8 @@ describeDb('workspace isolation', () => {
     expect(visibleToBob.map((wf) => wf.id)).not.toContain(aliceWorkflowId);
 
     await renameWorkflow(aliceWorkflowId, 'renamed by bob');
-    await updateWorkflow(aliceWorkflowId, [], []);
+    expect((await saveCanvas(aliceWorkflowId, [], [])).status).toBe(404);
+    expect((await saveCanvas(aliceWorkflowId, [], [], null)).status).toBe(404);
     await deleteWorkflow(aliceWorkflowId);
 
     const untouched = await db.workflow.findUniqueOrThrow({ where: { id: aliceWorkflowId } });
@@ -181,6 +183,7 @@ describeDb('workspace isolation', () => {
     await expect(createWorkflow('viewer flow')).rejects.toBeInstanceOf(ForbiddenError);
     await expect(deleteWorkflow(teamWorkflow.id)).rejects.toBeInstanceOf(ForbiddenError);
 
+    expect((await saveCanvas(teamWorkflow.id, [], [])).status).toBe(403);
     const res = await executeWorkflow(executeRequest(teamWorkflow.id));
     expect(res.status).toBe(403);
 

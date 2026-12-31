@@ -35,3 +35,18 @@ export function withExecutionStatus(nodes: Node[], activeIds: Set<string>, statu
     },
   }));
 }
+
+/**
+ * Puts the status and results of a run on the steps that are on the canvas now.
+ * Only those: the run works on a copy of the workflow, and taking over that
+ * copy would undo what was changed since it started.
+ */
+export function withRunResults(nodes: Node[], runNodes: Node[]) {
+  const byId = new Map(runNodes.map((node) => [node.id, node.data ?? {}]));
+  return nodes.map((node) => {
+    const run = byId.get(node.id);
+    if (!run) return node;
+    const { output, result, executionStatus, executionError } = run;
+    return { ...node, data: { ...node.data, output, result, executionStatus, executionError } };
+  });
+}

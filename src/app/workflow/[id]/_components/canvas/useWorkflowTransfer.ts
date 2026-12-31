@@ -2,7 +2,6 @@
 
 import { useRef, type ChangeEvent } from 'react';
 import { useReactFlow, type Edge, type Node } from '@xyflow/react';
-import { updateWorkflow } from '@/actions/workflow';
 import { workflowTransferSchema } from '@/lib/workflow-schema';
 import { buildWorkflowTransferPayload, sanitizeWorkflowGraph } from '@/lib/workflow-normalize';
 
@@ -22,12 +21,11 @@ type Options = {
   workflowId: string;
   nodes: Node[];
   edges: Edge[];
-  initializeWorkflow: (nodes: Node[], edges: Edge[]) => void;
-  onSaved: () => void;
+  replaceGraph: (nodes: Node[], edges: Edge[]) => void;
 };
 
-/** JSON export (download) and import (file picker, validated and saved). */
-export function useWorkflowTransfer({ workflowId, nodes, edges, initializeWorkflow, onSaved }: Options) {
+/** JSON export (download) and import (file picker, validated). */
+export function useWorkflowTransfer({ workflowId, nodes, edges, replaceGraph }: Options) {
   const { fitView } = useReactFlow();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -49,9 +47,7 @@ export function useWorkflowTransfer({ workflowId, nodes, edges, initializeWorkfl
     try {
       const graph = parseWorkflowFile(JSON.parse(await file.text()));
       const sanitized = sanitizeWorkflowGraph(graph.nodes, graph.edges);
-      initializeWorkflow(sanitized.nodes, sanitized.edges); // atomic update, history reset
-      await updateWorkflow(workflowId, sanitized.nodes as Node[], sanitized.edges as Edge[]);
-      onSaved();
+      replaceGraph(sanitized.nodes, sanitized.edges); // one step, saved like any other change
       setTimeout(() => fitView({ padding: 0.2, duration: 800 }), 200);
     } catch (error) {
       console.error('Import Error:', error);

@@ -1,7 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronRight, CheckCircle2, XCircle, Clock } from 'lucide-react';
+
+import { pollUntilDone } from '@/lib/requests';
+import { loadCanvasRun, runEnded } from './canvas/useWorkflowRun';
 
 type NodeDetail = {
   id: string;
@@ -42,6 +46,18 @@ function formatRunTimestamp(date: Date | string) {
 
 export function HistoryPanel({ runs }: { runs: Run[] }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Also runs that were started elsewhere: the published tool, a schedule.
+  const running = runs?.find((run) => run.status === 'running')?.id;
+  useEffect(() => {
+    if (!running) return;
+    const stop = new AbortController();
+    void pollUntilDone((signal) => loadCanvasRun(running, signal), { isDone: runEnded, everyMs: 4_000, signal: stop.signal }).then((answer) => {
+      if (answer?.ok) router.refresh();
+    });
+    return () => stop.abort();
+  }, [running, router]);
 
   if (!runs || runs.length === 0) {
     return (

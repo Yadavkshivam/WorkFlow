@@ -50,7 +50,7 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
       // History only needs summaries; full outputs and definition snapshots stay on the server.
       runs: {
         orderBy: { startedAt: "desc" },
-        select: { id: true, startedAt: true, status: true, duration: true, scope: true, nodeDetails: true },
+        select: { id: true, startedAt: true, status: true, duration: true, scope: true, source: true, nodeDetails: true },
       },
     },
   });
@@ -69,8 +69,10 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
     : normalizeWorkflowGraph(savedNodes as any, savedEdges as any);
 
   if (normalizedGraph.changed) {
+    // Tidying up is no change of the workflow, so its revision stays; and it
+    // must not undo one that was made since it was read.
     await db.workflow.updateMany({
-      where: { id: workflow.id, workspaceId },
+      where: { id: workflow.id, workspaceId, revision: workflow.revision },
       data: {
         ...(shouldRepairSample ? { name: repairedSample!.name } : {}),
         nodes: normalizedGraph.nodes as any,
@@ -98,6 +100,8 @@ async function WorkflowCanvas({ id, workspaceId, backHref }: { id: string; works
           workflowName={workflow.name}
           initialNodes={displayNodes as typeof normalizedGraph.nodes}
           initialEdges={normalizedGraph.edges}
+          revision={workflow.revision}
+          activeRun={workflow.runs.find((run) => run.source === "canvas" && run.status === "running")?.id ?? null}
         />
       </div>
 

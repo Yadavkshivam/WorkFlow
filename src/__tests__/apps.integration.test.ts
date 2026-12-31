@@ -22,7 +22,8 @@ import { db } from '@/lib/db';
 import { executeRun } from '@/lib/execution/run-executor';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { createWorkflowFromTemplate, publishWorkflowApp, unpublishWorkflowApp, loadPublishState } from '@/actions/apps';
-import { deleteWorkflow, updateWorkflow } from '@/actions/workflow';
+import { deleteWorkflow } from '@/actions/workflow';
+import { saveCanvas } from '@/test-utils/save-canvas';
 import { POST as startRun, GET as listRuns } from '@/app/api/apps/[appId]/runs/route';
 import { GET as getRun } from '@/app/api/apps/runs/[runId]/route';
 import { POST as executeCanvas, GET as canvasStatus } from '@/app/api/execute/route';
@@ -171,7 +172,7 @@ describeDb('published workflow apps', () => {
         ? { ...node, data: { fields: node.data.fields.filter((field: any) => field.name !== 'customer_plan') } }
         : node
     );
-    await updateWorkflow(workflowId, nodes, workflow.edges as any[]);
+    await saveCanvas(workflowId, nodes, workflow.edges as any[]);
 
     const blocked = await publishWorkflowApp(workflowId, { name: 'Support Triage', icon: 'inbox' });
     expect(blocked).toEqual({ ok: false, breaking: ['Input "customer_plan" was removed or renamed.'] });
@@ -192,10 +193,10 @@ describeDb('published workflow apps', () => {
   it('refuses to publish an incomplete workflow', async () => {
     asAlice();
     const workflow = await db.workflow.findUniqueOrThrow({ where: { id: workflowId } });
-    await updateWorkflow(workflowId, workflow.nodes as any[], []);
+    await saveCanvas(workflowId, workflow.nodes as any[], []);
     const outcome = await publishWorkflowApp(workflowId, { name: 'Support Triage' });
     expect(outcome).toEqual({ ok: false, errors: ['Connect a step to the Response node so the app has a result to show.'] });
-    await updateWorkflow(workflowId, workflow.nodes as any[], workflow.edges as any[]);
+    await saveCanvas(workflowId, workflow.nodes as any[], workflow.edges as any[]);
   });
 
   it('keeps apps inside their workspace', async () => {
@@ -329,7 +330,7 @@ describeDb('published workflow apps', () => {
   it('retries a failed run from the failed step without repeating earlier steps', async () => {
     asAlice();
     const id = ok(await createWorkflowFromTemplate('resume-screener')).workflowId;
-    await updateWorkflow(
+    await saveCanvas(
       id,
       [
         { id: 'in', type: 'requestInputs', position: { x: 0, y: 0 }, data: { fields: [{ id: 'q', name: 'q', type: 'text_field', value: '' }] } },
@@ -401,7 +402,7 @@ describeDb('published workflow apps', () => {
   it('keeps one record per Save Record step', async () => {
     asAlice();
     const id = ok(await createWorkflowFromTemplate('resume-screener')).workflowId;
-    await updateWorkflow(
+    await saveCanvas(
       id,
       [
         { id: 'in', type: 'requestInputs', position: { x: 0, y: 0 }, data: { fields: [{ id: 'a', name: 'a', type: 'text_field', value: '' }, { id: 'b', name: 'b', type: 'text_field', value: '' }] } },
@@ -608,7 +609,7 @@ describeDb('published workflow apps', () => {
     expect((await db.workflow.findUniqueOrThrow({ where: { id } })).nodes).toEqual(fresh.nodes);
 
     // Saved and published, the generated workflow works as an app.
-    await updateWorkflow(id, changed.nodes as any, changed.edges as any);
+    await saveCanvas(id, changed.nodes as any, changed.edges as any);
     expect((await publishWorkflowApp(id, { name: 'Contract terms' })).ok).toBe(true);
 
     expect(await assistWorkflow(id, { request: 'x', mode: 'create', nodes: [], edges: [] })).toEqual({ ok: false, error: 'Some fields are invalid.' });

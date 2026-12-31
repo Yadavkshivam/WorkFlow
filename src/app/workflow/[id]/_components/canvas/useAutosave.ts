@@ -1,59 +1,91 @@
 'use client';
 
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Edge, Node } from '@xyflow/react';
-import { updateWorkflow } from '@/actions/workflow';
-
-const AUTOSAVE_DELAY_MS = 1200;
+import { CanvasSaver, takeLeftover, type Graph, type SaveStatus } from './canvasSaver';
 
 type Options = {
   workflowId: string;
+  revision: string; // of the graph the page was opened with
   nodes: Node[];
   edges: Edge[];
-  hydratedRef: MutableRefObject<boolean>;
-  paused: boolean; // while a run is in progress the server owns node state
-  skipNextRef: MutableRefObject<boolean>;
+  ready: boolean; // the store holds this workflow
+  restore: (graph: Graph) => void; // puts back work that was not saved when this tab left
   onSaved: () => void;
 };
 
-/** Saves the canvas shortly after the last change, and at once when a run starts or the canvas closes. */
-export function useAutosave({ workflowId, nodes, edges, hydratedRef, paused, skipNextRef, onSaved }: Options) {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The save that is still waiting, with the graph as the person left it.
-  const waitingRef = useRef<(() => Promise<void>) | null>(null);
-  const saveNow = () => {
-    const save = waitingRef.current;
-    waitingRef.current = null;
-    return save?.();
-  };
+/**
+ * Keeps the workflow saved while it is edited: shortly after the last change,
+ * at once when the canvas or the page closes, and again when the connection is
+ * back. `status` says where it stands (see CanvasSaver).
+ */
+export function useAutosave({ workflowId, revision, nodes, edges, ready, restore, onSaved }: Options) {
+  const router = useRouter();
+  const saverRef = useRef<CanvasSaver | null>(null);
+  const [status, setStatus] = useState<SaveStatus>({ state: 'saved' });
+  const callbacks = useRef({ onSaved, restore });
+  useEffect(() => {
+    callbacks.current = { onSaved, restore };
+  });
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
-    if (paused) {
-      // After the run, the canvas shows what the run used: this is the last chance.
-      void saveNow();
-      return;
-    }
-    if (skipNextRef.current) {
-      skipNextRef.current = false;
-      return;
-    }
-    if (timerRef.current) clearTimeout(timerRef.current);
-    waitingRef.current = async () => {
-      try {
-        await updateWorkflow(workflowId, nodes, edges);
-        onSaved();
-      } catch (error) {
-        console.error('Autosave failed', error);
-      }
-    };
-    timerRef.current = setTimeout(saveNow, AUTOSAVE_DELAY_MS);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-    // onSaved is a fresh closure each render; saving depends only on the graph.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflowId, nodes, edges, paused, hydratedRef, skipNextRef]);
+    if (!ready) return;
+    let open = true;
+    const leftover = takeLeftover(workflowId, revision);
+    const saver = new CanvasSaver({
+      workflowId,
+      revision,
+      saved: { nodes, edges },
+      replaces: leftover ? [...leftover.replaces, leftover.revision].filter(Boolean) : undefined,
+      onStatus: (next) => open && setStatus(next),
+      onSaved: () => {
+        router.refresh(); // pages opened earlier would show the old version again
+        if (open) callbacks.current.onSaved();
+      },
+    });
+    saverRef.current = saver;
+    if (leftover) callbacks.current.restore(leftover);
 
-  useEffect(() => () => void saveNow(), []);
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (saver.leave()) event.preventDefault();
+    };
+    const onPageHide = () => void saver.leave();
+    const onVisible = () => (document.visibilityState === 'hidden' ? void saver.leave() : saver.wake());
+    const onOnline = () => saver.wake();
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      open = false;
+      saverRef.current = null;
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+      void saver.close().then((fine) => {
+        if (!fine) alert('Your last change to this workflow was not saved: it was changed somewhere else in the meantime.');
+      });
+    };
+    // Once per opened canvas: nodes and edges are where it starts from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, workflowId]);
+
+  useEffect(() => {
+    saverRef.current?.change({ nodes, edges });
+  }, [nodes, edges]);
+
+  /** Saves now. True when everything is saved. */
+  const save = useCallback(async (graph?: Graph) => {
+    if (graph) saverRef.current?.change(graph);
+    return (await saverRef.current?.save()) ?? false;
+  }, []);
+  const keepMine = useCallback(() => void saverRef.current?.overwrite(), []);
+  const loadTheirs = useCallback(() => {
+    saverRef.current?.giveUp();
+    window.location.reload();
+  }, []);
+
+  return { status, save, keepMine, loadTheirs };
 }

@@ -1,102 +1,65 @@
 'use client';
 
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Edge, Node } from '@xyflow/react';
-import { API_BASE, getExecutionNodeIds, getInitialRunnableNodeIds, withExecutionStatus, type RunScope } from './execution';
+import type { Node } from '@xyflow/react';
+import { pollUntilDone, requestJson, sendJson } from '@/lib/requests';
+import { useWorkflowStore } from '@/store/workflowStore';
+import { API_BASE, getExecutionNodeIds, getInitialRunnableNodeIds, withExecutionStatus, withRunResults, type RunScope } from './execution';
 
-type Options = {
-  workflowId: string;
-  nodes: Node[];
-  edges: Edge[];
-  setNodes: (nodes: Node[]) => void;
-  setEdges: (edges: Edge[]) => void;
-  // Set before applying server state so autosave doesn't write it straight back.
-  skipNextAutosaveRef: MutableRefObject<boolean>;
-  onSaved: () => void;
-};
+type RunAnswer = { success: boolean; run?: { status: string }; workflow?: { nodes?: Node[] } };
 
-const POLL_MS = 1200;
+/** Status and results of a run (/api/execute). */
+export const loadCanvasRun = (runId: string, signal?: AbortSignal) =>
+  requestJson<RunAnswer>(`${API_BASE}/api/execute?runId=${encodeURIComponent(runId)}`, { cache: 'no-store', timeoutMs: 20_000, signal });
+export const runEnded = (answer: RunAnswer) => answer.run?.status !== 'running';
 
-/** Starts canvas runs and polls a background run until it finishes. */
-export function useWorkflowRun({ workflowId, nodes, edges, setNodes, setEdges, skipNextAutosaveRef, onSaved }: Options) {
+const canvasNodes = () => useWorkflowStore.getState().nodes;
+
+/**
+ * Starts canvas runs and shows how they go, also of the one that was going
+ * when the page opened (`activeRun`). Lost requests don't end the waiting.
+ */
+export function useWorkflowRun({ workflowId, activeRun = null, ready }: { workflowId: string; activeRun?: string | null; ready: boolean }) {
   const router = useRouter();
-  const [isExecuting, setIsExecuting] = useState(false);
-  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [activeRunId, setActiveRunId] = useState(activeRun);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!activeRunId) return;
-    const interval = window.setInterval(async () => {
-      try {
-        const response = await fetch(`${API_BASE}/api/execute?runId=${activeRunId}`, { cache: 'no-store' });
-        if (!(response.headers.get('content-type') || '').includes('application/json')) {
-          throw new Error('Run status endpoint returned a non-JSON response.');
-        }
-        const data = await response.json();
-        if (!data.success) throw new Error(data.error || 'Failed to fetch run status');
+    if (!activeRunId || !ready) return;
+    const stop = new AbortController();
+    void pollUntilDone((signal) => loadCanvasRun(activeRunId, signal), {
+      isDone: runEnded,
+      onUpdate: ({ workflow }) => useWorkflowStore.getState().setNodes(withRunResults(canvasNodes(), workflow?.nodes ?? [])),
+      onTrouble: (error) => setNotice(error && `${error} The run goes on, and its result appears here.`),
+      signal: stop.signal,
+    }).then((answer) => {
+      if (!answer) return;
+      setNotice(answer.ok ? null : answer.error);
+      if (!answer.ok) useWorkflowStore.getState().setNodes(withExecutionStatus(canvasNodes(), new Set(), 'idle'));
+      setActiveRunId(null);
+      router.refresh(); // the history
+    });
+    return () => stop.abort();
+  }, [activeRunId, ready, router]);
 
-        const workflowNodes = Array.isArray(data.workflow?.nodes) ? data.workflow.nodes : [];
-        const workflowEdges = Array.isArray(data.workflow?.edges) ? data.workflow.edges : [];
-        if (workflowNodes.length > 0) {
-          skipNextAutosaveRef.current = true;
-          setNodes(workflowNodes as Node[]);
-          setEdges(workflowEdges as Edge[]);
-        }
-        if (data.run?.status !== 'running') {
-          window.clearInterval(interval);
-          setActiveRunId(null);
-          setIsExecuting(false);
-          router.refresh();
-        }
-      } catch (error) {
-        console.error(error);
-        window.clearInterval(interval);
-        setActiveRunId(null);
-        setIsExecuting(false);
-      }
-    }, POLL_MS);
-    return () => window.clearInterval(interval);
-  }, [activeRunId, router, setEdges, setNodes, skipNextAutosaveRef]);
-
-  const runWorkflow = async (scope: RunScope, selectedNodeIds: string[]) => {
+  const runWorkflow = useCallback(async (scope: RunScope, selectedNodeIds: string[]) => {
+    const { nodes, edges, setNodes } = useWorkflowStore.getState();
     const targetNodeIds = scope === 'full' ? [] : selectedNodeIds;
-    let runStarted = false;
-    try {
-      setIsExecuting(true);
-      const initialRunnable = getInitialRunnableNodeIds(nodes, edges, scope, targetNodeIds);
-      setNodes(withExecutionStatus(nodes, initialRunnable, 'running'));
-
-      const res = await fetch(`${API_BASE}/api/execute`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodes, edges, workflowId, scope, targetNodeIds }),
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        if (Array.isArray(data.nodes)) {
-          // Finished inline: the response already has the final node states.
-          setNodes(data.nodes as Node[]);
-          setActiveRunId(null);
-          onSaved();
-          router.refresh();
-          return;
-        }
-        runStarted = true;
-        setActiveRunId(data.runId);
-        router.refresh();
-        return;
-      }
-      alert('Execution failed: ' + data.error);
-      setNodes(withExecutionStatus(nodes, initialRunnable, 'idle'));
-    } catch (error) {
-      console.error(error);
-      setNodes(withExecutionStatus(nodes, getExecutionNodeIds(nodes, scope, targetNodeIds), 'idle'));
-      alert('Execution failed — check the console for details.');
-    } finally {
-      if (!runStarted) setIsExecuting(false);
+    setStarting(true);
+    setNotice(null);
+    setNodes(withExecutionStatus(nodes, getInitialRunnableNodeIds(nodes, edges, scope, targetNodeIds), 'running'));
+    const answer = await sendJson<{ runId: string }>(`${API_BASE}/api/execute`, { nodes, edges, workflowId, scope, targetNodeIds }, { timeoutMs: 180_000 });
+    setStarting(false);
+    if (answer.ok) {
+      setActiveRunId(answer.data.runId);
+      router.refresh();
+      return;
     }
-  };
+    setNodes(withExecutionStatus(canvasNodes(), getExecutionNodeIds(nodes, scope, targetNodeIds), 'idle'));
+    setNotice(`The run could not be started. ${answer.error}`);
+  }, [router, workflowId]);
 
-  return { isExecuting, activeRunId, runWorkflow };
+  return { isExecuting: starting || activeRunId !== null, notice, runWorkflow };
 }

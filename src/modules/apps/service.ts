@@ -12,6 +12,8 @@ import { APP_ICONS, APP_LAYOUT_VALUES, slugify, STEP_NAMES } from './constants';
 import { breakingInputChanges, inputsForHistory, validateInputs, type PublishedField } from './fields';
 import { checkWorkflowForPublish, injectInputs, parseInputSchema, resultFromRun } from './graph';
 import { asRecord } from '@/lib/execution/node-data';
+import { asJson } from '@/lib/json';
+import { explanationOf } from './explanation';
 
 export const publishSettingsSchema = z.object({
   name: z.string().trim().min(1, 'Give the app a name.').max(60, 'Keep the name under 60 characters.'),
@@ -34,6 +36,7 @@ export async function getPublishState(workspaceId: string, workflowId: string) {
     select: {
       id: true,
       name: true,
+      explanation: true,
       app: {
         select: {
           id: true,
@@ -49,7 +52,7 @@ export async function getPublishState(workspaceId: string, workflowId: string) {
     },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
-  return { workflowName: workflow.name, app: workflow.app };
+  return { workflowName: workflow.name, explanation: explanationOf(workflow.explanation)?.text ?? '', app: workflow.app };
 }
 
 async function uniqueSlug(tx: Prisma.TransactionClient, workspaceId: string, name: string) {
@@ -97,7 +100,7 @@ export async function publishApp(ctx: WorkspaceContext, workflowId: string, inpu
 
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId: ctx.workspace.id },
-    select: { id: true, name: true, nodes: true, edges: true },
+    select: { id: true, name: true, nodes: true, edges: true, explanation: true },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
 
@@ -147,6 +150,9 @@ export async function publishApp(ctx: WorkspaceContext, workflowId: string, inpu
     if (workflow.name !== settings.name && (sameName || !existing || existing.name === workflow.name)) {
       await tx.workflow.update({ where: { id: workflowId }, data: { name: settings.name } });
     }
+
+    const explanation = explanationOf(workflow.explanation);
+    if (explanation && !explanation.published) await tx.workflow.update({ where: { id: workflowId }, data: { explanation: asJson({ ...explanation, published: true }) } });
 
     const last = await tx.workflowAppVersion.findFirst({
       where: { appId: app.id },

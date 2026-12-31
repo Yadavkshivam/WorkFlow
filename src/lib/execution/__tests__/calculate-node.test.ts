@@ -12,7 +12,6 @@ import { checkWorkflowForPublish } from '@/modules/apps/graph';
 import { buildWorkflowTransferPayload, normalizeWorkflowGraph } from '@/lib/workflow-normalize';
 import { parseWorkflowFile } from '@/app/workflow/[id]/_components/canvas/useWorkflowTransfer';
 
-jest.mock('@/actions/workflow', () => ({ updateWorkflow: jest.fn() }));
 
 const PHOTO = 'data:image/png;base64,iVBORw0KGgo=';
 const node = (id: string, type: string, data: Record<string, unknown> = {}): Node => ({ id, type, position: { x: 0, y: 0 }, data });

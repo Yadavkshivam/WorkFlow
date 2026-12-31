@@ -26,6 +26,7 @@ import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { describeProblem, publishFromBuilder, undoChange } from '@/actions/builder';
 import { loadAppRecords, publishWorkflowApp } from '@/actions/apps';
 import { renameWorkflow } from '@/actions/workflow';
+import { saveCanvas } from '@/test-utils/save-canvas';
 import * as assistant from '@/integrations/ai/workflow-assistant';
 import { POST as startPractice } from '@/app/api/builder/[workflowId]/runs/route';
 import { GET as practiceStatus } from '@/app/api/builder/runs/[runId]/route';
@@ -129,8 +130,30 @@ describeDb('guided Create screen', () => {
     expect(run.status).toBe('success');
     expect(await db.appRecord.count({ where: { workflowId } })).toBe(0);
 
-    const undone = ok(await undoChange(workflowId, before.graph as Parameters<typeof undoChange>[1]));
+    const undone = ok(await undoChange(workflowId, view.revision));
     expect(undone.steps).toEqual(before.steps);
+    expect(undone).toEqual({ ...before, revision: expect.any(String) });
+    expect(await undoChange(workflowId, undone.revision)).toEqual({ ok: false, error: expect.stringContaining('nothing to undo') });
+  });
+
+  it('never undoes or publishes work the person has not seen (BUG-5)', async () => {
+    asAlice();
+    const nodesOf = async (id: string) => (await db.workflow.findUniqueOrThrow({ where: { id } })).nodes;
+    const elsewhere = { ok: false, error: expect.stringContaining('changed somewhere else') };
+    const { view: made } = ok(await describeProblem({ request: 'Rewrite my sentence' }));
+    const tab1 = ok(await describeProblem({ workflowId: made.workflowId, request: 'Also save each result' })).view;
+    ok(await describeProblem({ workflowId: made.workflowId, request: 'Add a review before saving' })); // tab 2
+    const newest = await nodesOf(made.workflowId);
+    expect(await undoChange(made.workflowId, tab1.revision)).toEqual(elsewhere);
+    expect(await publishFromBuilder(made.workflowId, { name: 'Old', revision: tab1.revision })).toEqual(elsewhere);
+    expect(await nodesOf(made.workflowId)).toEqual(newest);
+
+    // The same for a change on the canvas.
+    const { workspace } = await getActiveWorkspace();
+    const seen = await getBuilderView(workspace.id, made.workflowId);
+    expect((await saveCanvas(made.workflowId, newest, [])).status).toBe(200);
+    expect(await undoChange(made.workflowId, seen.revision)).toEqual(elsewhere);
+    expect(await nodesOf(made.workflowId)).toEqual(newest);
   });
 
   it('does not overwrite an edit made elsewhere while the AI was working', async () => {
@@ -214,10 +237,38 @@ describeDb('guided Create screen', () => {
     expect(await nameOf()).toBe('Summary');
   });
 
+  it('keeps the explanation with the draft and publishes it as the description (BUG-6)', async () => {
+    asAlice();
+    const { workspace } = await getActiveWorkspace();
+    const { view: made, summary } = ok(await describeProblem({ request: 'Rewrite my sentence' }));
+    const opened = () => getBuilderView(workspace.id, made.workflowId);
+    const description = async () => (await db.workflowApp.findUniqueOrThrow({ where: { workflowId: made.workflowId } })).description;
+    const publish = async (extra: object = {}) => ok(await publishFromBuilder(made.workflowId, { name: 'Rewriter', ...extra }) as any);
+    expect(summary).toBeTruthy();
+    expect((await opened()).summary).toBe(summary);
+    await publish();
+    expect(await description()).toBe(summary);
+
+    // A description somebody chose stays until the AI explains it anew.
+    expect((await publishWorkflowApp(made.workflowId, { name: 'Rewriter', description: 'By hand' })).ok).toBe(true);
+    await publish();
+    expect(await description()).toBe('By hand');
+    const changed = ok(await describeProblem({ workflowId: made.workflowId, request: 'Also save each result' }));
+    expect(changed.summary).not.toBe(summary);
+    expect((await opened()).summary).toBe(changed.summary);
+    ok(await undoChange(made.workflowId, changed.view.revision));
+    expect((await opened()).summary).toBe(summary);
+    await publish();
+    expect(await description()).toBe('By hand');
+    ok(await describeProblem({ workflowId: made.workflowId, request: 'Also save each result' }));
+    await publish();
+    expect(await description()).toBe(changed.summary);
+  });
+
   it('keeps other workspaces and viewers out', async () => {
     asBob();
     expect(await describeProblem({ workflowId, request: 'Change it please' })).toEqual({ ok: false, error: 'Workflow not found.' });
-    expect(await undoChange(workflowId, { nodes: [], edges: [] })).toEqual({ ok: false, error: 'Workflow not found.' });
+    expect(await undoChange(workflowId, 'first')).toEqual({ ok: false, error: 'Workflow not found.' });
     expect((await practise(workflowId, { details: 'x' })).status).toBe(404);
     expect((await practiceStatus(new Request('http://localhost'), params({ runId: firstRunId }))).status).toBe(404);
 

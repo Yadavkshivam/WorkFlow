@@ -18,6 +18,8 @@ import { designWorkflow } from './designer';
 import { inputsForHistory, validateInputs, type PublishedField } from './fields';
 import { checkWorkflowForPublish, injectInputs } from './graph';
 import { getAppRun, type PublishSettings } from './service';
+import { CHANGED_ELSEWHERE, nextRevision } from '@/modules/workflows/graph';
+import { descriptionFrom, explanationOf, newExplanation } from './explanation';
 import { publishAndTest } from './tests';
 import { getTriggerSettings, updateTriggerSettings } from './triggers';
 
@@ -30,19 +32,20 @@ export type BuilderStep = { id: string; label: string; does: string };
 export type BuilderView = {
   workflowId: string;
   name: string;
+  summary: string; // what the AI said it does
   steps: BuilderStep[];
   fields: PublishedField[];
   problems: string[]; // what still stops it from being published
   published: { slug: string; name: string; apiEnabled: boolean } | null;
   canUndo: boolean; // undoLastChange would work
-  // Sent back to undo a change on the website; the server checks it again
-  // before saving. Can hold keys of HTTP steps, so it never goes to the Chrome
-  // extension (viewForExtension).
-  graph: { nodes: Node[]; edges: Edge[] };
+  // Which version of the steps this is; Undo and Publish on the website name it,
+  // so they never act on one the person has not seen. The steps themselves stay
+  // on the server: they can hold keys of other services.
+  revision: string;
 };
 
-/** The same without the graph. */
-export function viewForExtension({ graph: _graph, ...view }: BuilderView) {
+/** The Chrome extension gets the summary next to the view, and keeps no revision. */
+export function viewForExtension({ revision: _revision, summary: _summary, ...view }: BuilderView) {
   return view;
 }
 
@@ -81,7 +84,7 @@ function describeSteps(nodes: Node[], edges: Edge[]): BuilderStep[] {
 async function loadWorkflow(workspaceId: string, workflowId: string) {
   const workflow = await db.workflow.findFirst({
     where: { id: workflowId, workspaceId },
-    select: { id: true, name: true, nodes: true, edges: true, undo: true, lastChange: true, updatedAt: true, app: { select: { slug: true, name: true, isActive: true, apiEnabled: true } } },
+    select: { id: true, name: true, nodes: true, edges: true, undo: true, lastChange: true, explanation: true, revision: true, updatedAt: true, app: { select: { slug: true, name: true, description: true, isActive: true, apiEnabled: true } } },
   });
   if (!workflow) throw new NotFoundError('Workflow not found.');
   return workflow;
@@ -93,12 +96,13 @@ export async function getBuilderView(workspaceId: string, workflowId: string): P
   return {
     workflowId: workflow.id,
     name: workflow.name,
+    summary: explanationOf(workflow.explanation)?.text || workflow.app?.description || '',
     steps: describeSteps(check.nodes, check.edges),
     fields: check.fields,
     problems: check.errors,
     published: workflow.app?.isActive ? { slug: workflow.app.slug, name: workflow.app.name, apiEnabled: workflow.app.apiEnabled } : null,
     canUndo: workflow.undo !== null,
-    graph: { nodes: workflow.nodes as unknown as Node[], edges: workflow.edges as unknown as Edge[] },
+    revision: workflow.revision,
   };
 }
 
@@ -133,7 +137,7 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
     const design = await designWorkflow(ctx, { name: '', request: input.request, mode: 'create', ...startingGraph(), guided: true });
     const workflow = await db.$transaction(async (tx) => {
       const created = await tx.workflow.create({
-        data: { id: requestId, workspaceId, userId: ctx.userId, name: design.name, nodes: asJson(design.nodes), edges: asJson(design.edges), ...remember(requestId, design.summary) },
+        data: { id: requestId, workspaceId, userId: ctx.userId, name: design.name, nodes: asJson(design.nodes), edges: asJson(design.edges), explanation: newExplanation(design.summary), ...remember(requestId, design.summary) },
         select: { id: true },
       });
       await recordAudit({ workspaceId, actorId: ctx.userId, action: 'workflow.created_from_description', targetType: 'workflow', targetId: created.id }, tx);
@@ -158,32 +162,25 @@ export async function buildFromRequest(ctx: WorkspaceContext, input: z.output<ty
   // Someone may have edited it on the canvas while the AI was working.
   const { count } = await db.workflow.updateMany({
     where: { id: workflow.id, workspaceId, updatedAt: workflow.updatedAt },
-    data: { nodes: asJson(design.nodes), edges: asJson(design.edges), undo: asJson({ nodes: workflow.nodes, edges: workflow.edges }), ...remember(requestId, design.summary) },
+    data: { nodes: asJson(design.nodes), edges: asJson(design.edges), undo: asJson({ nodes: workflow.nodes, edges: workflow.edges }), explanation: newExplanation(design.summary, workflow.explanation), ...nextRevision(), ...remember(requestId, design.summary) },
   });
   if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
   return { summary: design.summary, view: await getBuilderView(workspaceId, workflow.id) };
 }
 
-const CHANGED_ELSEWHERE = 'This workflow was changed somewhere else in the meantime. Reload the page and try again.';
-
-/** Takes back the last change by the AI, from the version kept with the workflow. */
-export async function undoLastChange(ctx: WorkspaceContext, workflowId: string, requestId?: string) {
-  const { undo, lastChange, updatedAt } = await loadWorkflow(ctx.workspace.id, workflowId);
+/**
+ * Takes back the last change by the AI, from the version kept with the
+ * workflow. `seen` is the revision the person is looking at: when it is another
+ * one by now, the last change is not the one they mean.
+ */
+export async function undoLastChange(ctx: WorkspaceContext, workflowId: string, { requestId, seen }: { requestId?: string; seen?: string } = {}) {
+  const { undo, lastChange, explanation, revision, updatedAt } = await loadWorkflow(ctx.workspace.id, workflowId);
   if (savedBefore(lastChange, requestId) !== null) return getBuilderView(ctx.workspace.id, workflowId);
+  if (seen !== undefined && seen !== revision) throw new ConflictError(CHANGED_ELSEWHERE);
   if (!undo) throw new ConflictError('There is nothing to undo any more.');
   const { nodes, edges } = undo as { nodes: Prisma.InputJsonValue; edges: Prisma.InputJsonValue };
-  const { count } = await db.workflow.updateMany({ where: { id: workflowId, workspaceId: ctx.workspace.id, updatedAt }, data: { nodes, edges, undo: Prisma.DbNull, ...remember(requestId, '') } });
+  const { count } = await db.workflow.updateMany({ where: { id: workflowId, workspaceId: ctx.workspace.id, updatedAt }, data: { nodes, edges, undo: Prisma.DbNull, explanation: asJson(explanationOf(explanation)?.before) ?? Prisma.DbNull, ...nextRevision(), ...remember(requestId, '') } });
   if (count === 0) throw new ConflictError(CHANGED_ELSEWHERE);
-  return getBuilderView(ctx.workspace.id, workflowId);
-}
-
-/** Puts an earlier version of the draft back ("Undo" on the website). */
-export async function restoreDraft(ctx: WorkspaceContext, workflowId: string, graph: { nodes: Node[]; edges: Edge[] }) {
-  const { count } = await db.workflow.updateMany({
-    where: { id: workflowId, workspaceId: ctx.workspace.id },
-    data: { nodes: asJson(graph.nodes), edges: asJson(graph.edges), undo: Prisma.DbNull },
-  });
-  if (count === 0) throw new NotFoundError('Workflow not found.');
   return getBuilderView(ctx.workspace.id, workflowId);
 }
 
@@ -240,17 +237,20 @@ export const publishDraftSchema = z.object({
   description: z.string().default(''),
   apiEnabled: z.boolean().default(false),
   acknowledgeBreaking: z.boolean().optional(),
+  revision: z.string().max(60).optional(), // the one the person sees and wants to publish
 });
 
 export type PublishDraftOutcome = { ok: true; view: BuilderView } | { ok: false; error: string } | { ok: false; breaking: string[] };
 
 /** Publishes from the guided screen, which only asks for a name. */
 export async function publishDraft(ctx: WorkspaceContext, workflowId: string, input: z.output<typeof publishDraftSchema>): Promise<PublishDraftOutcome> {
+  const { explanation, revision } = await loadWorkflow(ctx.workspace.id, workflowId);
+  if (input.revision !== undefined && input.revision !== revision) throw new ConflictError(CHANGED_ELSEWHERE);
   // What was chosen elsewhere for a published app stays.
   const before = await db.workflowApp.findFirst({ where: { workflowId, workspaceId: ctx.workspace.id }, select: { icon: true, layout: true, description: true } });
   const outcome = await publishAndTest(ctx, workflowId, {
     name: input.name,
-    description: (input.description || before?.description || '').slice(0, 280),
+    description: (input.description || descriptionFrom(explanation, before?.description)).slice(0, 280),
     ...(before ? ({ icon: before.icon, layout: before.layout } as Pick<PublishSettings, 'icon' | 'layout'>) : {}),
     acknowledgeBreaking: input.acknowledgeBreaking,
   }, { sameName: true });

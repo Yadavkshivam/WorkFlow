@@ -26,7 +26,7 @@ jest.mock('next/navigation', () => {
 });
 
 const view = (extra: object = {}) => ({
-  workflowId: 'wf1', name: 'Profit checker', problems: [], published: null, graph: { nodes: [], edges: [] },
+  workflowId: 'wf1', name: 'Profit checker', problems: [], published: null, summary: 'Adds up your note.', canUndo: false, revision: 'r1',
   steps: [{ id: 'read', label: 'Read the numbers', does: 'AI reads the file or photo' }],
   fields: [{ id: 'note', name: 'note', label: 'Your note', type: 'text', required: true }],
   ...extra,
@@ -58,7 +58,7 @@ describe('ProblemBuilder', () => {
     await user.click(screen.getByRole('button', { name: 'Try it' }));
     expect(await screen.findByText('-20', undefined, { timeout: 5000 })).toBeInTheDocument();
 
-    jest.mocked(describeProblem).mockResolvedValueOnce({ ok: true, data: { summary: 'Now in Hindi too.', view: view() } } as never);
+    jest.mocked(describeProblem).mockResolvedValueOnce({ ok: true, data: { summary: 'Now in Hindi too.', view: view({ summary: 'Now in Hindi too.', canUndo: true, revision: 'r2' }) } } as never);
     await user.type(screen.getByLabelText('What should change?'), 'Also in Hindi');
     await user.click(screen.getByRole('button', { name: 'Change it' }));
     expect(await screen.findByText('Now in Hindi too.')).toBeInTheDocument();
@@ -68,11 +68,21 @@ describe('ProblemBuilder', () => {
     jest.mocked(undoChange).mockResolvedValueOnce({ ok: true, data: view() } as never);
     await user.click(screen.getByRole('button', { name: /Undo/ }));
     expect(await screen.findByText('Adds up your note.')).toBeInTheDocument();
+    expect(undoChange).toHaveBeenLastCalledWith('wf1', 'r2');
 
     // Pressing Create in the sidebar starts a new one.
     act(() => window.history.pushState(null, '', '/w/me/create'));
     expect(await screen.findByText('What problem do you want to solve?')).toBeInTheDocument();
   }, 15000);
+
+  it('opens a draft again with its explanation, and says when it was changed elsewhere (BUG-5, BUG-6)', async () => {
+    const user = userEvent.setup();
+    render(<ProblemBuilder slug="me" canAdmin initial={view({ canUndo: true }) as never} />);
+    expect(screen.getByText('Adds up your note.')).toBeInTheDocument();
+    jest.mocked(undoChange).mockResolvedValueOnce({ ok: false, error: 'This workflow was changed somewhere else in the meantime.' });
+    await user.click(screen.getByRole('button', { name: /Undo/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed somewhere else');
+  });
 
   it('keeps the words when building fails', async () => {
     const user = userEvent.setup();

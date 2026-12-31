@@ -226,6 +226,12 @@ model Workflow {
   // { id, summary } of the request from the Chrome extension that was saved
   // last. When it comes again (its answer got lost), it is not done twice.
   lastChange  Json?
+  // Another value after every change of nodes or edges (src/modules/workflows/graph.ts).
+  // A save names the one it started from, so it can't overwrite newer work.
+  revision    String   @default("first")
+  // { text, published, before } what the AI said the tool does. "published":
+  // the published tool has it as its description. "before": the one Undo brings back.
+  explanation Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

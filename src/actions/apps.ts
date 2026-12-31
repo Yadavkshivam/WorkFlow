@@ -35,6 +35,7 @@ export async function loadPublishState(workflowId: string) {
       data: {
         workflowName: state.workflowName,
         workspaceSlug: workspace.slug,
+        explanation: state.explanation.slice(0, 280),
         app: state.app
           ? {
               slug: state.app.slug,

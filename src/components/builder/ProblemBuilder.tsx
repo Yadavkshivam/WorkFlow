@@ -84,9 +84,7 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
   const router = useRouter();
   const [view, setView] = useState<BuilderView | null>(initial);
   const [request, setRequest] = useState('');
-  const [summary, setSummary] = useState('');
   const [history, setHistory] = useState<string[]>([]);
-  const [undo, setUndo] = useState<{ graph: BuilderView['graph']; summary: string } | null>(null);
   const [busy, setBusy] = useState<'build' | 'run' | 'publish' | 'undo' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,7 +125,6 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
         lastRunId: run && !isRunning(run) ? run.id : undefined,
       });
       if (!result.ok) return setError(result.error);
-      setUndo(view ? { graph: view.graph, summary } : null);
       applyView(result.data.view);
       if (!view) {
         setName(result.data.view.name);
@@ -135,7 +132,6 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
         // A reload (or coming back later) opens this draft again.
         window.history.replaceState(null, '', `/w/${slug}/create?workflow=${result.data.view.workflowId}`);
       }
-      setSummary(result.data.summary);
       setHistory((current) => [...current, text]);
       setRequest('');
     } catch {
@@ -146,16 +142,14 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
   };
 
   const undoLast = async () => {
-    if (!view || !undo || working) return;
+    if (!view?.canUndo || working) return;
     setBusy('undo');
     setError(null);
     try {
-      const result = await undoChange(view.workflowId, undo.graph as Parameters<typeof undoChange>[1]);
+      const result = await undoChange(view.workflowId, view.revision);
       if (!result.ok) return setError(result.error);
       applyView(result.data);
-      setSummary(undo.summary);
       setHistory((current) => current.slice(0, -1));
-      setUndo(null);
     } catch {
       setError('That did not go through. Check your connection and try again.');
     } finally {
@@ -195,7 +189,7 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
     setBusy('publish');
     setError(null);
     try {
-      const result = await publishFromBuilder(view.workflowId, { name: name.trim(), description: summary, apiEnabled, acknowledgeBreaking });
+      const result = await publishFromBuilder(view.workflowId, { name: name.trim(), apiEnabled, acknowledgeBreaking, revision: view.revision });
       if (!result.ok) {
         if ('breaking' in result && result.breaking) return setBreaking(result.breaking);
         return setError(('error' in result && result.error) || 'It could not be published. Try again.');
@@ -235,7 +229,7 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
           {busy === 'build' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {busy === 'build' ? 'Working on it… this can take a minute' : view ? 'Change it' : 'Build it for me'}
         </button>
-        {view && undo && (
+        {view?.canUndo && (
           <button type="button" onClick={undoLast} disabled={working} className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white disabled:opacity-50">
             <RotateCcw className="h-3.5 w-3.5" /> Undo the last change
           </button>
@@ -276,8 +270,8 @@ function Builder({ slug, canAdmin, initial = null, onCreated }: Props & { onCrea
       {view && (
         <>
           <Card step={1} title="What it does">
-            {summary && <p className="whitespace-pre-wrap text-zinc-200">{summary}</p>}
-            <ol className={`space-y-2 text-sm text-zinc-300 ${summary ? 'mt-4' : ''}`}>
+            {view.summary && <p className="whitespace-pre-wrap text-zinc-200">{view.summary}</p>}
+            <ol className={`space-y-2 text-sm text-zinc-300 ${view.summary ? 'mt-4' : ''}`}>
               {view.steps.map((step) => (
                 <li key={step.id} className="flex gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />

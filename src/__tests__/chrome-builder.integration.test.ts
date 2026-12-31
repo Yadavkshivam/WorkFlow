@@ -25,7 +25,7 @@ import { db } from '@/lib/db';
 import { getActiveWorkspace } from '@/lib/auth/workspace';
 import { IN_PROGRESS_LEASE_MS } from '@/lib/idempotency';
 import { addApiKey } from '@/actions/apps';
-import { updateWorkflow } from '@/actions/workflow';
+import { saveCanvas } from '@/test-utils/save-canvas';
 import { ExtractionError } from '@/integrations/ai/errors';
 import * as assistant from '@/integrations/ai/workflow-assistant';
 import { newKey } from '@/modules/apps/api-keys';
@@ -172,7 +172,7 @@ describeDb('creating tools from the Chrome extension', () => {
     const { view: made } = await answer(await describeIt(key, { request: 'Summarise my notes' }));
     await answer(await describeIt(key, { workflowId: made.workflowId, request: 'Also save each result' }));
     const saved = await db.workflow.findUniqueOrThrow({ where: { id: made.workflowId } });
-    await updateWorkflow(made.workflowId, saved.nodes as never, saved.edges as never);
+    expect((await saveCanvas(made.workflowId, saved.nodes, saved.edges)).status).toBe(200);
     expect((await answer(await view(key, made.workflowId))).view.canUndo).toBe(false);
     expect((await undo(key, made.workflowId)).status).toBe(422);
   });

@@ -2,7 +2,6 @@ import { parseWorkflowFile } from '../useWorkflowTransfer';
 
 // The module also exports a hook that saves through a server action; keep the
 // database out of this pure-function test.
-jest.mock('@/actions/workflow', () => ({ updateWorkflow: jest.fn() }));
 
 const nodes = [{ id: 'n1', type: 'groqNode', position: { x: 0, y: 0 }, data: {} }];
 const edges = [{ id: 'e1', source: 'n1', target: 'n2' }];

@@ -1,15 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { Edge, Node } from '@xyflow/react';
 import { z } from 'zod';
 import { requireWorkspace } from '@/lib/auth/workspace';
 import { actionError } from '@/lib/action-result';
-import { workflowEdgeSchema, workflowNodeSchema } from '@/lib/workflow-schema';
 import { ExtractionError } from '@/integrations/ai/invoice-extractor';
-import { buildFromRequest, buildSchema, publishDraft, publishDraftSchema, restoreDraft } from '@/modules/apps/builder';
-
-const graphSchema = z.object({ nodes: z.array(workflowNodeSchema).max(200), edges: z.array(workflowEdgeSchema).max(500) });
+import { buildFromRequest, buildSchema, publishDraft, publishDraftSchema, undoLastChange } from '@/modules/apps/builder';
 
 function failure(error: unknown, label: string) {
   // AI errors carry user-safe messages (bad key, busy, refused).
@@ -28,11 +24,13 @@ export async function describeProblem(input: z.input<typeof buildSchema>) {
   }
 }
 
-export async function undoChange(workflowId: string, graph: z.input<typeof graphSchema>) {
+/** `revision` is the version on the screen: Undo takes back that change and no other. */
+export async function undoChange(workflowId: string, revision: string) {
   try {
     const ctx = await requireWorkspace('OPERATOR');
-    const parsed = graphSchema.parse(graph);
-    return { ok: true as const, data: await restoreDraft(ctx, workflowId, { nodes: parsed.nodes as Node[], edges: parsed.edges as Edge[] }) };
+    const data = await undoLastChange(ctx, workflowId, { seen: z.string().parse(revision) });
+    revalidatePath('/w', 'layout');
+    return { ok: true as const, data };
   } catch (error) {
     return failure(error, 'Undoing a change failed');
   }

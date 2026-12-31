@@ -3,10 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Edge, Node } from '@xyflow/react';
 import { AlertTriangle, ExternalLink, Loader2, Rocket, X } from 'lucide-react';
 import { loadPublishState, publishWorkflowApp, unpublishWorkflowApp } from '@/actions/apps';
-import { updateWorkflow } from '@/actions/workflow';
 import { attempt } from '@/lib/requests';
 import { APP_ICONS, APP_LAYOUTS, type AppIcon as AppIconKey, type AppLayout } from '@/modules/apps/constants';
 import { APP_ICON_COMPONENTS } from '@/components/apps/AppIcon';
@@ -14,6 +12,7 @@ import { APP_ICON_COMPONENTS } from '@/components/apps/AppIcon';
 type PublishState = {
   workflowName: string;
   workspaceSlug: string;
+  explanation: string; // what the AI said it does
   app: {
     slug: string;
     name: string;
@@ -31,13 +30,11 @@ const input =
 
 export function PublishDialog({
   workflowId,
-  nodes,
-  edges,
+  save,
   onClose,
 }: {
   workflowId: string;
-  nodes: Node[];
-  edges: Edge[];
+  save: () => Promise<boolean>; // what is on the canvas; true when it worked
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -62,7 +59,7 @@ export function PublishDialog({
       const data = result.data as PublishState;
       setState(data);
       setName(data.app?.name ?? data.workflowName);
-      setDescription(data.app?.description ?? '');
+      setDescription(data.app ? data.app.description : data.explanation);
       if (data.app && (APP_ICONS as readonly string[]).includes(data.app.icon)) setIcon(data.app.icon as AppIconKey);
       if (data.app?.layout === 'list_detail') setLayout('list_detail');
     });
@@ -82,7 +79,10 @@ export function PublishDialog({
     setErrors([]);
     try {
       // Publish freezes the saved workflow, so save what is on the canvas first.
-      await updateWorkflow(workflowId, nodes, edges);
+      if (!(await save())) {
+        setErrors(['The canvas could not be saved, so nothing was published. Close this window to see why.']);
+        return;
+      }
       const outcome = await publishWorkflowApp(workflowId, { name, description, icon, layout, acknowledgeBreaking });
       if (outcome.ok) {
         setBreaking([]);

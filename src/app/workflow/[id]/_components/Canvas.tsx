@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ReactFlow, MiniMap, Controls, Background, Panel, ReactFlowProvider, ConnectionLineType, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/workflowStore';
-import { updateWorkflow } from '@/actions/workflow';
 import { isEmptyCanvas } from '@/modules/apps/assistant-spec';
 
 import { RequestInputsNode } from './nodes/RequestInputsNode';
@@ -23,6 +22,7 @@ import { PublishDialog } from './PublishDialog';
 import { AssistantPanel } from './AssistantPanel';
 import { AddNodeMenu } from './canvas/AddNodeMenu';
 import { CanvasToolbar } from './canvas/CanvasToolbar';
+import { SaveNotice } from './canvas/SaveNotice';
 import { useAutosave } from './canvas/useAutosave';
 import { useCanvasShortcuts } from './canvas/useCanvasShortcuts';
 import { useWorkflowRun } from './canvas/useWorkflowRun';
@@ -49,23 +49,23 @@ interface FlowCanvasProps {
   workflowName?: string;
   initialNodes: Node[];
   initialEdges: Edge[];
+  revision: string; // of these nodes and edges
+  activeRun?: string | null; // a run started here that is still going
 }
 
-function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges }: FlowCanvasProps) {
+function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges, revision, activeRun }: FlowCanvasProps) {
   const {
     nodes, edges, past, future,
     onNodesChange, onEdgesChange, onConnect,
-    initializeWorkflow, setNodes, setEdges, resetToInitial,
+    initializeWorkflow, replaceGraph, resetToInitial,
     undo, redo, deleteSelection,
   } = useWorkflowStore();
 
-  const [isSaving, setIsSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   // The assistant opens by itself on a new, empty workflow.
   const [assistantOpen, setAssistantOpen] = useState(() => isEmptyCanvas(initialNodes ?? []));
-  const didHydrateRef = useRef(false);
-  const skipNextAutosaveRef = useRef(false);
+  const [ready, setReady] = useState(false);
 
   const flashSaved = (ms = 2000) => {
     setSavedOk(true);
@@ -77,33 +77,22 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges 
     if (initialNodes && initialNodes.length > 0) {
       initializeWorkflow(initialNodes, initialEdges ?? []);
     } else {
-      skipNextAutosaveRef.current = true;
       resetToInitial();
     }
-    didHydrateRef.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { isExecuting, activeRunId, runWorkflow } = useWorkflowRun({
-    workflowId, nodes, edges, setNodes, setEdges, skipNextAutosaveRef, onSaved: () => flashSaved(),
-  });
-  useAutosave({
-    workflowId, nodes, edges, hydratedRef: didHydrateRef, paused: Boolean(activeRunId) || isExecuting, skipNextRef: skipNextAutosaveRef, onSaved: () => flashSaved(1200),
+  const { isExecuting, notice, runWorkflow } = useWorkflowRun({ workflowId, activeRun, ready });
+  const { status, save, keepMine, loadTheirs } = useAutosave({
+    workflowId, revision, nodes, edges, ready, restore: (graph) => initializeWorkflow(graph.nodes, graph.edges), onSaved: () => flashSaved(1200),
   });
   useCanvasShortcuts({ undo, redo, deleteSelection });
-  const { fileInputRef, exportJson, openFilePicker, importFile } = useWorkflowTransfer({ workflowId, nodes, edges, initializeWorkflow, onSaved: () => flashSaved(200) });
+  const { fileInputRef, exportJson, openFilePicker, importFile } = useWorkflowTransfer({ workflowId, nodes, edges, replaceGraph });
 
   const handleSave = async () => {
-    try {
-      setIsSaving(true);
-      await updateWorkflow(workflowId, nodes, edges);
-      flashSaved();
-    } catch (error) {
-      console.error(error);
-      alert('Failed to save workflow.');
-    } finally {
-      setIsSaving(false);
-    }
+    if (await save()) flashSaved();
   };
 
   const selectedNodeIds = nodes.filter((node) => node.selected).map((node) => node.id);
@@ -130,8 +119,9 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges 
           <CanvasToolbar
             assistantOpen={assistantOpen}
             onToggleAssistant={() => setAssistantOpen((open) => !open)}
-            isSaving={isSaving}
+            isSaving={status.state === 'saving'}
             savedOk={savedOk}
+            unsaved={status.state !== 'saved' && status.state !== 'saving'}
             onSave={handleSave}
             onExport={exportJson}
             onImport={openFilePicker}
@@ -147,6 +137,10 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges 
             onRun={() => runWorkflow('full', selectedNodeIds)}
             onPublish={() => setPublishOpen(true)}
           />
+          <div className="mt-2 flex flex-col items-end gap-2">
+            <SaveNotice status={status} onSave={handleSave} onKeepMine={keepMine} onLoadTheirs={loadTheirs} />
+            {notice && <p role="alert" className="max-w-lg rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 shadow-lg dark:border-amber-500/40 dark:bg-amber-950 dark:text-amber-100">{notice}</p>}
+          </div>
           <input ref={fileInputRef} type="file" accept="application/json,.json" className="hidden" onChange={importFile} />
         </Panel>
 
@@ -157,7 +151,7 @@ function FlowCanvas({ workflowId, workflowName = '', initialNodes, initialEdges 
       {assistantOpen && (
         <AssistantPanel workflowId={workflowId} workflowName={workflowName} disabled={isExecuting} onClose={() => setAssistantOpen(false)} />
       )}
-      {publishOpen && <PublishDialog workflowId={workflowId} nodes={nodes} edges={edges} onClose={() => setPublishOpen(false)} />}
+      {publishOpen && <PublishDialog workflowId={workflowId} save={save} onClose={() => setPublishOpen(false)} />}
     </div>
   );
 }
